@@ -83,11 +83,13 @@
 		["__CPU_DEFAULT_IRQ_PRIORITY__"]="(0)";
 		["__CPU_EXTRA_LDFLAGS__"]="-static";
 		["__CPU_FAMILY__"]="_POSIX_SIM_";
+		["__CPU_INIT_STACK_RAM_NAME__"]="\"SRAM\"";
 		["__CPU_NAME__"]="POSIX";
 		["__CPU_PREFFERED_APP_RAM__"]="\"SRAM\"";
 		["__CPU_PREFFERED_FAST_RAM__"]="\"SRAM\"";
 		["__CPU_PREFFERED_FS_RAM__"]="\"SRAM\"";
 		["__CPU_RAM_SIZE_KIB__"]="1024";
+		["__CPU_SRAM_NAME__"]="\"SRAM\"";
 	};
 	["config/sim-kernel/arch/posix/eth_flags.h"]={
 	};
