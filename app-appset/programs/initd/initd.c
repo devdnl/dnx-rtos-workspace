@@ -52,6 +52,17 @@
 /*==============================================================================
   Local symbolic constants/macros
 ==============================================================================*/
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+/*
+ * Example user of the second terminal (F2): shell without root privileges, the
+ * first terminal (F1) is the shell of root. Login with password: start
+ * "login -l" as root instead (accounts in /etc/passwd and /etc/shadow, see
+ * auth library, tools/mkpasswd.py).
+ */
+#define USER_UID  1000
+#define USER_GID  1000
+#define USER_HOME "/home/user"
+#endif
 
 /*==============================================================================
   Local types, enums definitions
@@ -114,6 +125,12 @@ static void create_base_file_system_structure(void)
         chmod("/tmp", 0777);  // temporary and runtime files of all users
         chmod("/run", 0777);
         mkdir("/bin", 0777); // this folder store programs of the main appset
+
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+        mkdir("/home", 0755);   // home folders of users
+        mkdir(USER_HOME, 0700); // home folder of example user (F2 terminal)
+        chown(USER_HOME, USER_UID, USER_GID);
+#endif
 
         mount("procfs", "", "/proc", "");
 
@@ -407,10 +424,15 @@ static void start_user_programs(void)
 
         /*
          * 2. Start second terminal emulator that can be accessed by clicking F2
-         *    key. Terminal is connected to the tty1.
+         *    key. Terminal is connected to the tty1. The shell works as example
+         *    user (without root privileges) when permissions are enabled.
          */
         static const process_attr_t attr1 = {
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+                .cwd = USER_HOME,
+#else
                 .cwd = "/",
+#endif
                 .fd_stderr = -1,
                 .fd_stdin = -1,
                 .fd_stdout = -1,
@@ -421,7 +443,11 @@ static void start_user_programs(void)
                 .priority = PRIORITY_NORMAL,
         };
 
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+        process_create_as("dsh", &attr1, USER_UID, USER_GID);
+#else
         process_create("dsh", &attr1);
+#endif
 
         /*
          * 3. Start user application that can be accessed by clicking F3
