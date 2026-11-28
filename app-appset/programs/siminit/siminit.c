@@ -51,6 +51,18 @@
 /*==============================================================================
   Local symbolic constants/macros
 ==============================================================================*/
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+/*
+ * Example user of the second terminal (F2): shell without root privileges, the
+ * first terminal (F1) is the shell of root. Login with password: start
+ * "login -l" as root instead (accounts in /etc/passwd and /etc/shadow, see
+ * auth library, tools/mkpasswd.py).
+ */
+#define USER_UID  1000
+#define USER_GID  1000
+#define USER_HOME "/home/user"
+#endif
+
 /* host disk with ROMFS image (simulator option: --disk 0=<file>:ro) */
 #define ROMFS_HOST_DISK 0
 
@@ -126,6 +138,12 @@ static void create_base_file_system_structure(void)
         mkdir("/etc", 0777);
         chmod("/tmp", 0777); // writable for all users
         chmod("/run", 0777);
+
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+        mkdir("/home", 0755);   // home folders of users
+        mkdir(USER_HOME, 0700); // home folder of example user (F2 terminal)
+        chown(USER_HOME, USER_UID, USER_GID);
+#endif
 
         mount("procfs", "", "/proc", "");
 
@@ -422,7 +440,17 @@ static void start_shell(const char *tty)
                 .priority = PRIORITY_NORMAL,
         };
 
-        process_create("dsh", &attr);
+#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
+        if (isstreq(tty, "/dev/tty1")) {
+                attr.cwd = USER_HOME;
+                process_create_as("dsh", &attr, USER_UID, USER_GID);
+
+        } else {
+#else
+        }
+#endif
+                process_create("dsh", &attr);
+        }
 }
 
 //==============================================================================
