@@ -159,8 +159,11 @@ this:SetToolTip("Directory of tmpfile() and tmpnam() (P_tmpdir). File system wit
 /*--
 this:AddWidget("Combobox", "Heap algorithm")
 this:AddItem("First fit", "1")
+this:AddItem("TLSF", "2")
 this:AddItem("System calls", "0")
 this:SetToolTip("First fit: heap of program is managed by libc in blocks allocated from the system. "..
+                "TLSF: as first fit, but constant time of allocation also in fragmented heap (about "..
+                "300 B more memory per program, more code). "..
                 "System calls: each allocation is done by the system (small code and less memory kept "..
                 "by programs, but much slower), e.g. for small microcontrollers or bootloader. "..
                 "All appsets of one system must use the same algorithm.")
@@ -169,11 +172,20 @@ this:SetToolTip("First fit: heap of program is managed by libc in blocks allocat
 
 /*--
 this:AddWidget("Spinbox", 0, 65536, "Heap spare block max size")
-this:SetToolTip("First fit: one empty memory block of heap not bigger than this size [B] is not returned "..
+this:SetToolTip("First fit and TLSF: one empty memory block of heap not bigger than this size [B] is not returned "..
                 "to the system, so repeated allocation and release does not call the system. "..
                 "0 releases empty blocks immediately.")
 --*/
 #define __LIBC_HEAP_SPARE_SIZE__ 4096
+
+/*--
+this:AddWidget("Spinbox", 0, 16777216, "Heap large block size")
+this:SetToolTip("First fit and TLSF: block of this size [B] or bigger gets own memory block of system, returned "..
+                "after release. Large blocks then do not leave holes in memory kept by small blocks. "..
+                "The value should be bigger than size of often allocated buffers. 0 disables "..
+                "(not recommended with TLSF: more memory is used).")
+--*/
+#define __LIBC_HEAP_LARGE_BLOCK_SIZE__ 4096
 
 /*--
 this:AddWidget("Combobox", "Heap sanity check on alloc and free")

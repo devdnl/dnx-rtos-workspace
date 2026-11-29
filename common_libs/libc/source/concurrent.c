@@ -386,7 +386,14 @@ mutex_t *mutex_new_fd(int fd)
 //==============================================================================
 mutex_t *mutex_new(enum mutex_type type)
 {
-        return mutex_new_fd(mut_open(type, 0));
+        int fd = mut_open(type, 0);
+
+        mutex_t *mutex = mutex_new_fd(fd);
+        if (!mutex && (fd >= 0)) {
+                close(fd);
+        }
+
+        return mutex;
 }
 
 //==============================================================================
@@ -615,7 +622,14 @@ sem_t *semaphore_new_fd(int fd)
 //==============================================================================
 sem_t *semaphore_new(const size_t ctr_max, const size_t ctr_init)
 {
-        return semaphore_new_fd(sem_open(ctr_max, ctr_init, 0));
+        int fd = sem_open(ctr_max, ctr_init, 0);
+
+        sem_t *sem = semaphore_new_fd(fd);
+        if (!sem && (fd >= 0)) {
+                close(fd);
+        }
+
+        return sem;
 }
 
 //==============================================================================
@@ -1041,7 +1055,14 @@ queue_t *queue_new_fd(int fd)
 //==============================================================================
 queue_t *queue_new(const size_t length, const size_t item_size)
 {
-        return queue_new_fd(q_open(length, item_size, 0));
+        int fd = q_open(length, item_size, 0);
+
+        queue_t *queue = queue_new_fd(fd);
+        if (!queue && (fd >= 0)) {
+                close(fd);
+        }
+
+        return queue;
 }
 
 //==============================================================================

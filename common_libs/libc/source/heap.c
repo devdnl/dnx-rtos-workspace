@@ -86,6 +86,10 @@
 #define HEAP_OVF_REGION_SIZE    __LIBC_HEAP_OVF_REGION_SIZE__
 #define HEAP_EMPTY_REGION_VALUE __LIBC_HEAP_EMPTY_REGION_VALUE__
 
+#ifndef __LIBC_HEAP_LARGE_BLOCK_SIZE__
+#define __LIBC_HEAP_LARGE_BLOCK_SIZE__ 0
+#endif
+
 #define HEAP_ALIGN      sizeof(int)
 #define HEAP_BLOCK_SIZE 4
 
@@ -125,6 +129,7 @@ typedef struct mem_heap {
         struct mem volatile *lfree;
         size_t size;
         size_t used;
+        bool large; //!< memory heap of single large block
         uint_aligned8_t ram_start[];
 } mem_heap_t;
 
@@ -1200,7 +1205,11 @@ void *_libc_heap_free(_libc_heap_t *heap, void *ptr)
                         mem_heap_free(mem, ptr);
 
                         if (mem_heap_get_used(mem) == 0) {
-                                release_empty(heap, mem, mem_prev);
+                                if (mem->large) {
+                                        remove_mem_heap(heap, mem, mem_prev);
+                                } else {
+                                        release_empty(heap, mem, mem_prev);
+                                }
                         }
 
                         break;
@@ -1245,13 +1254,25 @@ void *_libc_heap_malloc_aligned(_libc_heap_t *heap, size_t size, size_t align)
 
         void *ptr = NULL;
 
+        /*
+         * Large block has own memory heap: it does not leave holes in heaps
+         * that are kept by small blocks, and its memory returns to the system
+         * after release. Programs that selected bigger allocation block size
+         * use common heaps.
+         */
+#if __LIBC_HEAP_LARGE_BLOCK_SIZE__ > 0
+        bool large = (size >= __LIBC_HEAP_LARGE_BLOCK_SIZE__) and (size >= heap->alloc_block_size);
+#else
+        bool large = false;
+#endif
+
         protect(heap);
 
         mem_heap_t *mem = heap->mem;
         mem_heap_t *mem_last = heap->mem;
 
         while (mem) {
-                if (mem_heap_get_free(mem) >= size) {
+                if (not large and not mem->large and (mem_heap_get_free(mem) >= size)) {
                         ptr = mem_heap_malloc_aligned(mem, size, align);
                         if (ptr) {
                                 break;
@@ -1276,7 +1297,8 @@ void *_libc_heap_malloc_aligned(_libc_heap_t *heap, size_t size, size_t align)
                         required += align + SIZEOF_STRUCT_MEM + BLOCK_MIN_SIZE_ALIGNED;
                 }
 
-                size_t heap_size = ((required / heap->alloc_block_size) + 1) * heap->alloc_block_size;
+                size_t heap_size = large ? required
+                                         : ((required / heap->alloc_block_size) + 1) * heap->alloc_block_size;
 
                 mem = mem_heap_new(heap_size);
                 if (not mem and release_spare(heap)) {
@@ -1291,6 +1313,7 @@ void *_libc_heap_malloc_aligned(_libc_heap_t *heap, size_t size, size_t align)
                 }
 
                 if (mem) {
+                        mem->large = large;
                         ptr = mem_heap_malloc_aligned(mem, size, align);
 
                         if (ptr) {
@@ -1302,6 +1325,13 @@ void *_libc_heap_malloc_aligned(_libc_heap_t *heap, size_t size, size_t align)
                         } else {
                                 mem_heap_delete(mem);
                         }
+                }
+        }
+
+        /* system has no memory: use free space of any memory heap */
+        for (mem = heap->mem; mem and not ptr; mem = mem->next) {
+                if (mem_heap_get_free(mem) >= size) {
+                        ptr = mem_heap_malloc_aligned(mem, size, align);
                 }
         }
 
