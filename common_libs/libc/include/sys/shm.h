@@ -233,7 +233,7 @@ static inline int shmrm(const char *key)
 //==============================================================================
 static inline int shmat(const char *key, void **mem, size_t *size)
 {
-        int err = _libc_syscall(_LIBC_SYS_SHMATTACH, key, mem, &size);
+        int err = _libc_syscall(_LIBC_SYS_SHMATTACH, key, mem, size);
         return err ? -1 : 0;
 }
 
