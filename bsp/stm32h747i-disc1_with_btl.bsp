@@ -3,17 +3,25 @@
 	};
 	["config/app-appset/libc/libc_flags.h"]={
 		["__LIBC_COLOR_TERMINAL_ENABLE__"]="_YES_";
+		["__LIBC_ERRNO_STRING_LEN__"]="3";
+		["__LIBC_HEAP_ALGORITHM__"]="1";
 		["__LIBC_HEAP_EMPTY_REGION_VALUE__"]="0xFE";
 		["__LIBC_HEAP_OVERFLOW_CHECK__"]="_NO_";
 		["__LIBC_HEAP_OVF_REGION_SIZE__"]="8";
 		["__LIBC_HEAP_SANITY_CHECK__"]="_NO_";
+		["__LIBC_HEAP_SPARE_SIZE__"]="4096";
 		["__LIBC_IOCTL_REQUEST_FILE__"]="\"../../build/ioctl/ioctl_requests.h\"";
-		["__LIBC_PERMISSIONS_ENABLE__"]="_YES_";
 		["__LIBC_PASSWD_FILE__"]="\"/etc/passwd\"";
-		["__LIBC_SHADOW_FILE__"]="\"/etc/shadow\"";
 		["__LIBC_PASSWD_RW_FILE__"]="\"/mnt/etc/passwd\"";
+		["__LIBC_PERMISSIONS_ENABLE__"]="_YES_";
+		["__LIBC_PRINTF_FLOAT__"]="2";
+		["__LIBC_PRINTF_WIDE__"]="_YES_";
+		["__LIBC_SCANF_FLOAT__"]="_YES_";
+		["__LIBC_SHADOW_FILE__"]="\"/etc/shadow\"";
 		["__LIBC_SHADOW_RW_FILE__"]="\"/mnt/etc/shadow\"";
+		["__LIBC_STREAM_BUFFERING__"]="_YES_";
 		["__LIBC_SYSTEM_PROG__"]="\"dsh -e\"";
+		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
 		["__PROGRAMS_EXCLUDE_LIST__"]="\"siminit\"";
@@ -78,6 +86,8 @@
 		["__TTY_NUMBER_OF_TERM__"]="4";
 		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="40";
+	};
+	["config/app-kernel/arch/stm32h7/adc_flags.h"]={
 	};
 	["config/app-kernel/arch/stm32h7/afm_flags.h"]={
 		["__AFM_AXISRAML__"]="(0 << SYSCFG_CFGR_AXISRAML_Pos)";
@@ -1651,17 +1661,25 @@
 	};
 	["config/btl-appset/libc/libc_flags.h"]={
 		["__LIBC_COLOR_TERMINAL_ENABLE__"]="_YES_";
+		["__LIBC_ERRNO_STRING_LEN__"]="3";
+		["__LIBC_HEAP_ALGORITHM__"]="1";
 		["__LIBC_HEAP_EMPTY_REGION_VALUE__"]="0xFE";
 		["__LIBC_HEAP_OVERFLOW_CHECK__"]="_NO_";
 		["__LIBC_HEAP_OVF_REGION_SIZE__"]="8";
 		["__LIBC_HEAP_SANITY_CHECK__"]="_NO_";
+		["__LIBC_HEAP_SPARE_SIZE__"]="4096";
 		["__LIBC_IOCTL_REQUEST_FILE__"]="\"../../build/ioctl/ioctl_requests.h\"";
-		["__LIBC_PERMISSIONS_ENABLE__"]="_NO_";
 		["__LIBC_PASSWD_FILE__"]="\"/etc/passwd\"";
-		["__LIBC_SHADOW_FILE__"]="\"/etc/shadow\"";
 		["__LIBC_PASSWD_RW_FILE__"]="\"/mnt/etc/passwd\"";
+		["__LIBC_PERMISSIONS_ENABLE__"]="_NO_";
+		["__LIBC_PRINTF_FLOAT__"]="2";
+		["__LIBC_PRINTF_WIDE__"]="_YES_";
+		["__LIBC_SCANF_FLOAT__"]="_YES_";
+		["__LIBC_SHADOW_FILE__"]="\"/etc/shadow\"";
 		["__LIBC_SHADOW_RW_FILE__"]="\"/mnt/etc/shadow\"";
+		["__LIBC_STREAM_BUFFERING__"]="_YES_";
 		["__LIBC_SYSTEM_PROG__"]="\"dsh -e\"";
+		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/btl-appset/programs/programs_flags.h"]={
 		["__PROGRAMS_EXCLUDE_LIST__"]="\"\"";
@@ -1726,6 +1744,8 @@
 		["__TTY_NUMBER_OF_TERM__"]="4";
 		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="40";
+	};
+	["config/btl-kernel/arch/stm32h7/adc_flags.h"]={
 	};
 	["config/btl-kernel/arch/stm32h7/afm_flags.h"]={
 		["__AFM_AXISRAML__"]="(0 << SYSCFG_CFGR_AXISRAML_Pos)";
