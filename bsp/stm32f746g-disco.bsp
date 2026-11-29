@@ -177,10 +177,9 @@
 		["__CPU_PREFFERED_FAST_RAM__"]="\"DTCM\", \"SRAM1\", \"SRAM2\", \"SRAM\", \"SDRAM\", \"PSRAM\"";
 		["__CPU_PREFFERED_FS_RAM__"]="\"SDRAM\", \"PSRAM\", \"SRAM\", \"SRAM1\", \"SRAM2\", \"DTCM\"";
 		["__CPU_RAM1_RAM2_CACHE_DISABLE__"]="_NO_";
-		["__CPU_SDRAM_BUFFERABLE__"]="_NO_";
-		["__CPU_SDRAM_CACHEABLE__"]="_NO_";
+		["__CPU_SDRAM_BUFFERABLE__"]="_YES_";
+		["__CPU_SDRAM_CACHEABLE__"]="_YES_";
 		["__CPU_SDRAM_EXECUTABLE__"]="_NO_";
-		["__CPU_SDRAM_SHAREABLE__"]="_NO_";
 		["__CPU_SERIES__"]="_STM32F746xx";
 		["__CPU_SHOW_AND_CLEAR_RESET_SOURCE__"]="_YES_";
 		["__CPU_SRAM1_NAME__"]="\"SRAM1\"";

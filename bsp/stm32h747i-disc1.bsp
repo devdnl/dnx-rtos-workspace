@@ -226,10 +226,9 @@
 		["__CPU_PREFFERED_APP_RAM__"]="\"SDRAM\", \"PSRAM\", \"SRAM\", \"AXISRAM\", \"SRAM1\", \"SRAM2\", \"SRAM3\", \"SRAM4\", \"DTCM\"";
 		["__CPU_PREFFERED_FAST_RAM__"]="\"DTCM\", \"AXISRAM\", \"SRAM1\", \"SRAM2\", \"SRAM3\", \"SRAM4\", \"SDRAM\", \"PSRAM\", \"SRAM\"";
 		["__CPU_PREFFERED_FS_RAM__"]="\"SDRAM\", \"PSRAM\", \"SRAM\", \"AXISRAM\", \"SRAM1\", \"SRAM2\", \"SRAM3\", \"SRAM4\", \"DTCM\"";
-		["__CPU_SDRAM_BUFFERABLE__"]="_NO_";
-		["__CPU_SDRAM_CACHEABLE__"]="_NO_";
+		["__CPU_SDRAM_BUFFERABLE__"]="_YES_";
+		["__CPU_SDRAM_CACHEABLE__"]="_YES_";
 		["__CPU_SDRAM_EXECUTABLE__"]="_NO_";
-		["__CPU_SDRAM_SHAREABLE__"]="_NO_";
 		["__CPU_SERIES__"]="_STM32H747xx";
 		["__CPU_SHOW_AND_CLEAR_RESET_SOURCE__"]="_YES_";
 		["__CPU_SRAM1_NAME__"]="\"SRAM1\"";
@@ -1398,7 +1397,7 @@
 		["__FLATFS_LOG_ENABLE__"]="_NO_";
 	};
 	["config/app-kernel/filesystems/ramfs_flags.h"]={
-		["__RAMFS_FILE_CHAIN_SIZE__"]="64";
+		["__RAMFS_FILE_CHAIN_SIZE__"]="1024";
 	};
 	["config/app-kernel/filesystems/romfs_flags.h"]={
 		["__ROMFS_CFG_EXEC_FILES__"]="_YES_";
