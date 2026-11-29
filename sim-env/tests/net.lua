@@ -15,7 +15,7 @@ local dnx = require("dnx")
 local test, expect = T.test, T.expect
 
 local DEV = "192.168.77.50" -- netdev of test board
-local SYS = "192.168.77.2" -- system (app-romfs/netmgr.conf)
+local SYS = "192.168.77.2" -- system (app-romfs/sim/netmgr.conf)
 
 -- test control device ------------------------------------------------------------
 local ctl

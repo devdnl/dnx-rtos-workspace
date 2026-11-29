@@ -466,7 +466,7 @@ static void start_user_programs(void)
                 .priority = PRIORITY_NORMAL,
         };
 
-        process_create("netmgr --daemon /etc/netmgr-static.conf", &attr2);
+        process_create("netmgr --daemon /etc/netmgr.conf", &attr2);
 }
 
 //==============================================================================

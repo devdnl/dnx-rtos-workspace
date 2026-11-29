@@ -73,8 +73,14 @@ end
 test("Accounts and identity", function()
     os.remove(PASSWD)
     os.remove(SHADOW)
-    run_input("passwd -s shell,sudo bob", "bobpw\n")
-    run_input("passwd -u 2000 -G 2000 -s shell alice", "alicepw\n")
+    -- new account files must not be copies of default accounts
+    T.default_accounts(false)
+    local created, err = pcall(function()
+        run_input("passwd -s shell,sudo bob", "bobpw\n")
+        run_input("passwd -u 2000 -G 2000 -s shell alice", "alicepw\n")
+    end)
+    T.default_accounts(true)
+    expect(created, tostring(err))
 
     local out = run("passwd -l")
     expect(out:find("bob%s+1000%s+1000%s+/%s+%-%s+shell") and out:find("alice%s+2000%s+2000%s+/%s+%-%s+shell"), "list: " .. out)

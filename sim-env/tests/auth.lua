@@ -112,6 +112,7 @@ test("Random generator", function()
 end)
 
 test("No accounts", function()
+    T.default_accounts(false) -- until the end of tests
     os.remove(PASSWD)
     os.remove(SHADOW)
     local ok, out = run("passwd -l")
@@ -249,6 +250,7 @@ test("Limit of failed logins", function()
 end)
 
 test("Close", function()
+    T.default_accounts(true)
     for i, pid in ipairs(servers) do
         dnx.proc.kill(pid)
         dnx.proc.wait(pid, 3000)

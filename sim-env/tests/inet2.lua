@@ -2,7 +2,7 @@
   Second network interface of the TCP/IP stack (lwIP) executed in dnx RTOS
   (lua program) with board boards/test.lua: network "inet" (/dev/eth,
   192.168.77.0/24) and network "inet1" (W5500 on SPI:0, segment "lan2"
-  192.168.78.0/24), both configured by netmgr (app-romfs/netmgr.conf: inet1
+  192.168.78.0/24), both configured by netmgr (app-romfs/sim/netmgr.conf: inet1
   is configured when the test creates /dev/eth-w5500). Both networks are used
   at the same time: ping from devices of both segments, TCP echo by nc,
   routing of socket opened on other network than destination, link of W5500

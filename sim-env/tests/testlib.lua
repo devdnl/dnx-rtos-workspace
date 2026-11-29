@@ -44,6 +44,16 @@ function T.summary()
     )
 end
 
+-- Default accounts of the system are files of ROMFS image mounted in /etc.
+-- Tests of a system without accounts hide them by unmounting /etc.
+function T.default_accounts(visible)
+    local cmd = visible and "mount /dev/rom romfs /etc validate" or "umount /etc"
+    local ok, out = T.run(cmd)
+    if not ok then
+        error(cmd .. ": " .. out, 2)
+    end
+end
+
 -- GPIO port A (/dev/gpio, port state as 32-bit word)
 local GPIO = "/dev/gpio"
 local out = 0

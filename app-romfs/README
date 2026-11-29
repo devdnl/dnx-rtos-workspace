@@ -30,9 +30,15 @@ as host disk 0 and mounted by the siminit program in the /etc folder:
     build/dnx-sim --disk 0=build/sim-romfs.bin:ro
 
 Files:
-    netmgr.conf  - network configuration used by the netmgr program when the
-                   simulator is started with the --tap <name> option (network
-                   inet: sections [interface] and [IP], other networks:
-                   sections [interface:<name>] and [IP:<name>]),
-    dns.conf     - DNS servers (one address per line, max 128 bytes), used
-                   when the host routes traffic of the TAP interface (NAT).
+    netmgr.conf  - network configuration of boards, used by the netmgr program
+                   started by initd (mounted in /etc),
+    passwd,      - default accounts (boards and simulator),
+    shadow
+    dns.conf     - DNS servers (one address per line, max 128 bytes) of boards
+                   and the simulator (in the simulator they are reachable when
+                   the host routes traffic of the TAP interface, NAT),
+    sim/         - files of the simulator only:
+      netmgr.conf  - network configuration used by the netmgr program when
+                     the simulator is started with the --tap <name> option
+                     (network inet: sections [interface] and [IP], other
+                     networks: sections [interface:<name>] and [IP:<name>]).

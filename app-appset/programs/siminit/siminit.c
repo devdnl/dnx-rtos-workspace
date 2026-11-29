@@ -74,7 +74,7 @@
 #define LAST_DATA_HOST_DISK  3
 
 /* network configuration file (ROMFS) */
-#define NETMGR_CONFIG_FILE "/etc/netmgr.conf"
+#define NETMGR_CONFIG_FILE "/etc/sim/netmgr.conf"
 
 /* number of primary partitions in MBR */
 #define NUMBER_OF_PARTITIONS 15
