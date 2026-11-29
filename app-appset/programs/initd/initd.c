@@ -184,7 +184,7 @@ static void initialize_basic_drivers(void)
          */
         driver_init("AFM", 0, 0, NULL);       // alternative function configuration
         driver_init("CLK", 0, 0, "/dev/clk"); // system clock configuration
-        driver_init("DMA", 0, 0, NULL);       // DMA configuration
+        driver_init("DMA", 0, 0, "/dev/DMA");       // DMA configuration
         driver_init("URANDOM", 0, 0, "/dev/urandom"); // random generator (after CLK: RNG clock)
         chmod("/dev/urandom", 0444);                  // device files are only for root by default
 
