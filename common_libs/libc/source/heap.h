@@ -99,6 +99,7 @@ extern size_t        _libc_heap_get_used(_libc_heap_t *heap);
 extern size_t        _libc_heap_get_size(_libc_heap_t *heap);
 extern size_t        _libc_heap_get_block_size(_libc_heap_t *heap, void *ptr);
 extern bool          _libc_heap_is_consistent(_libc_heap_t *heap);
+extern void          _libc_heap_trim(_libc_heap_t *heap);
 extern int           _libc_heap_set_allocation_size(_libc_heap_t *heap, size_t alloc_block_size);
 
 #ifdef __cplusplus

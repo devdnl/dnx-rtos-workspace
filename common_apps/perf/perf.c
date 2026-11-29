@@ -314,6 +314,12 @@ typedef struct {
         volatile bool stop;
 } pingpong_t;
 
+/** Allocator of memory measurements. */
+typedef struct {
+        void *(*alloc)(size_t size);
+        void (*free)(void *ptr);
+} allocator_t;
+
 /*==============================================================================
   Local function prototypes
 ==============================================================================*/
@@ -399,6 +405,15 @@ static void bench_float(size_t dbl);
 static void bench_memcpy(size_t size);
 static void bench_memset(size_t size);
 static void bench_malloc(size_t size);
+static void bench_malloc_frag(size_t blocks);
+static void bench_malloc_bulk(size_t blocks);
+static void bench_kmalloc(size_t size);
+static void bench_kmalloc_frag(size_t blocks);
+static void bench_kmalloc_bulk(size_t blocks);
+static void *kernel_alloc(size_t size);
+static void kernel_free(void *ptr);
+static void run_alloc_frag(const allocator_t *a, size_t blocks);
+static void run_alloc_bulk(const allocator_t *a, size_t blocks);
 static void bench_syscall(size_t unused);
 static void bench_thread(size_t unused);
 static void bench_ctx_switch(size_t unused);
@@ -481,6 +496,12 @@ static const i16_t WORKER_PRIORITY[MAX_WORKERS] = {
 /** Timeouts of timing test [ms]. */
 static const u32_t TIMING_TIMEOUT[] = {1, 10, 50};
 
+/** Allocator of program heap (user space, libc). */
+static const allocator_t LIBC_ALLOCATOR = {.alloc = malloc, .free = free};
+
+/** Allocator of system heap (kernel), used directly by syscalls. */
+static const allocator_t KERNEL_ALLOCATOR = {.alloc = kernel_alloc, .free = kernel_free};
+
 static const test_entry_t TEST_TAB[] = {
         {.name = "Thread: create and join", .fn = test_thread_create_join},
         {.name = "Thread: memory release of finished threads", .fn = test_thread_memory},
@@ -517,6 +538,51 @@ static const bench_entry_t BENCH_TAB[] = {
         {.name = "malloc/free, block", .fn = bench_malloc, .param = 16, .unit = "B"},
         {.name = "malloc/free, block", .fn = bench_malloc, .param = 256, .unit = "B"},
         {.name = "malloc/free, block", .fn = bench_malloc, .param = 2048, .unit = "B"},
+        {.name = "malloc/free 64 B, fragmented heap, live blocks",
+                .fn = bench_malloc_frag,
+                .param = 10,
+                .unit = ""},
+        {.name = "malloc/free 64 B, fragmented heap, live blocks",
+                .fn = bench_malloc_frag,
+                .param = 100,
+                .unit = ""},
+        {.name = "malloc/free 64 B, fragmented heap, live blocks",
+                .fn = bench_malloc_frag,
+                .param = 1000,
+                .unit = ""},
+        {.name = "malloc all, then free all, 32 B blocks", .fn = bench_malloc_bulk, .param = 10, .unit = ""},
+        {.name = "malloc all, then free all, 32 B blocks", .fn = bench_malloc_bulk, .param = 100, .unit = ""},
+        {.name = "malloc all, then free all, 32 B blocks",
+                .fn = bench_malloc_bulk,
+                .param = 1000,
+                .unit = ""},
+        {.name = "kmalloc/kfree, block", .fn = bench_kmalloc, .param = 16, .unit = "B"},
+        {.name = "kmalloc/kfree, block", .fn = bench_kmalloc, .param = 256, .unit = "B"},
+        {.name = "kmalloc/kfree, block", .fn = bench_kmalloc, .param = 2048, .unit = "B"},
+        {.name = "kmalloc/kfree 64 B, fragmented heap, live blocks",
+                .fn = bench_kmalloc_frag,
+                .param = 10,
+                .unit = ""},
+        {.name = "kmalloc/kfree 64 B, fragmented heap, live blocks",
+                .fn = bench_kmalloc_frag,
+                .param = 100,
+                .unit = ""},
+        {.name = "kmalloc/kfree 64 B, fragmented heap, live blocks",
+                .fn = bench_kmalloc_frag,
+                .param = 1000,
+                .unit = ""},
+        {.name = "kmalloc all, then kfree all, 32 B blocks",
+                .fn = bench_kmalloc_bulk,
+                .param = 10,
+                .unit = ""},
+        {.name = "kmalloc all, then kfree all, 32 B blocks",
+                .fn = bench_kmalloc_bulk,
+                .param = 100,
+                .unit = ""},
+        {.name = "kmalloc all, then kfree all, 32 B blocks",
+                .fn = bench_kmalloc_bulk,
+                .param = 1000,
+                .unit = ""},
         {.name = "syscall (getpid)", .fn = bench_syscall},
         {.name = "thread create/join", .fn = bench_thread},
         {.name = "context switch (semaphores)", .fn = bench_ctx_switch},
@@ -862,8 +928,8 @@ static size_t run_benchmarks(const char *filter)
                 bench->fn(bench->param);
 
                 if (bench->unit) {
-                        printf("  %s %u %s: %s\n", bench->name, (unsigned)bench->param, bench->unit,
-                                global->res_buf);
+                        printf("  %s %u%s%s: %s\n", bench->name, (unsigned)bench->param,
+                                *bench->unit ? " " : "", bench->unit, global->res_buf);
                 } else {
                         printf("  %s: %s\n", bench->name, global->res_buf);
                 }
@@ -1448,6 +1514,9 @@ static bool snapshot_take(snapshot_t *snap)
 {
         process_stat_t stat;
         memset(&stat, 0, sizeof(stat));
+
+        /* empty memory block cached by heap is not a leak */
+        trim_heap();
 
         if (process_stat(getpid(), &stat) != 0) {
                 return false;
@@ -3351,6 +3420,218 @@ static void bench_malloc(size_t size)
                         }
                         ptr[0] = i;
                         free((void *)ptr);
+                }
+                ops += 64;
+        } while ((dt = elapsed_ms(tref)) < global->bench_duration);
+
+        res_rate(ops, dt, "ops");
+}
+
+//==============================================================================
+/**
+ * @brief  Allocate block of system heap. Kernel allocator is used directly, so
+ *         program heap (libc) does not take part in measurement.
+ *
+ * @param  size         block size
+ *
+ * @return Pointer to block or NULL.
+ */
+//==============================================================================
+static void *kernel_alloc(size_t size)
+{
+        void *mem = NULL;
+        return (_libc_syscall(_LIBC_SYS_MALLOC, &size, &mem) == 0) ? mem : NULL;
+}
+
+//==============================================================================
+/**
+ * @brief  Release block of system heap.
+ *
+ * @param  ptr          block (can be NULL)
+ */
+//==============================================================================
+static void kernel_free(void *ptr)
+{
+        if (ptr) {
+                _libc_syscall(_LIBC_SYS_FREE, ptr);
+        }
+}
+
+//==============================================================================
+/**
+ * @brief  Measure allocation and release of block in fragmented heap. Heap
+ *         contains selected number of live blocks separated by free blocks
+ *         that are too small for measured allocation.
+ *
+ * @param  a            allocator
+ * @param  blocks       number of live blocks
+ */
+//==============================================================================
+static void run_alloc_frag(const allocator_t *a, size_t blocks)
+{
+        u32_t ops = 0;
+        u32_t dt = 0;
+
+        void **tab = calloc(2 * blocks, sizeof(void *));
+        if (!tab) {
+                res_printf("ERROR: allocation failed");
+                return;
+        }
+
+        for (size_t i = 0; i < 2 * blocks; i++) {
+                tab[i] = a->alloc(32);
+                if (!tab[i]) {
+                        res_printf("ERROR: allocation failed");
+                        goto cleanup;
+                }
+        }
+
+        for (size_t i = 0; i < 2 * blocks; i += 2) {
+                a->free(tab[i]);
+                tab[i] = NULL;
+        }
+
+        clock_t tref = get_uptime_ms();
+
+        do {
+                for (int i = 0; i < 64; i++) {
+                        volatile u8_t *ptr = a->alloc(64);
+                        if (!ptr) {
+                                res_printf("ERROR: allocation failed");
+                                goto cleanup;
+                        }
+                        ptr[0] = i;
+                        a->free((void *)ptr);
+                }
+                ops += 64;
+        } while ((dt = elapsed_ms(tref)) < global->bench_duration);
+
+        res_rate(ops, dt, "ops");
+
+cleanup:
+        for (size_t i = 0; i < 2 * blocks; i++) {
+                a->free(tab[i]);
+        }
+        free(tab);
+}
+
+//==============================================================================
+/**
+ * @brief  Measure allocation of selected number of blocks followed by release
+ *         of all of them. Time of single operation is allocation and release
+ *         of one block.
+ *
+ * @param  a            allocator
+ * @param  blocks       number of blocks
+ */
+//==============================================================================
+static void run_alloc_bulk(const allocator_t *a, size_t blocks)
+{
+        u32_t ops = 0;
+        u32_t dt = 0;
+
+        void **tab = calloc(blocks, sizeof(void *));
+        if (!tab) {
+                res_printf("ERROR: allocation failed");
+                return;
+        }
+
+        clock_t tref = get_uptime_ms();
+
+        do {
+                size_t n = 0;
+                while ((n < blocks) && ((tab[n] = a->alloc(32)) != NULL)) {
+                        n++;
+                }
+
+                for (size_t i = 0; i < n; i++) {
+                        a->free(tab[i]);
+                }
+
+                if (n < blocks) {
+                        res_printf("ERROR: allocation failed");
+                        goto cleanup;
+                }
+
+                ops += blocks;
+        } while ((dt = elapsed_ms(tref)) < global->bench_duration);
+
+        res_rate(ops, dt, "ops");
+
+cleanup:
+        free(tab);
+}
+
+//==============================================================================
+/**
+ * @brief  Program heap: fragmented heap measurement.
+ *
+ * @param  blocks       number of live blocks
+ */
+//==============================================================================
+static void bench_malloc_frag(size_t blocks)
+{
+        run_alloc_frag(&LIBC_ALLOCATOR, blocks);
+}
+
+//==============================================================================
+/**
+ * @brief  Program heap: bulk allocation measurement.
+ *
+ * @param  blocks       number of blocks
+ */
+//==============================================================================
+static void bench_malloc_bulk(size_t blocks)
+{
+        run_alloc_bulk(&LIBC_ALLOCATOR, blocks);
+}
+
+//==============================================================================
+/**
+ * @brief  System heap: fragmented heap measurement.
+ *
+ * @param  blocks       number of live blocks
+ */
+//==============================================================================
+static void bench_kmalloc_frag(size_t blocks)
+{
+        run_alloc_frag(&KERNEL_ALLOCATOR, blocks);
+}
+
+//==============================================================================
+/**
+ * @brief  System heap: bulk allocation measurement.
+ *
+ * @param  blocks       number of blocks
+ */
+//==============================================================================
+static void bench_kmalloc_bulk(size_t blocks)
+{
+        run_alloc_bulk(&KERNEL_ALLOCATOR, blocks);
+}
+
+//==============================================================================
+/**
+ * @brief  System heap: allocation and release of single block.
+ *
+ * @param  size         block size
+ */
+//==============================================================================
+static void bench_kmalloc(size_t size)
+{
+        u32_t ops = 0;
+        u32_t dt;
+        clock_t tref = get_uptime_ms();
+
+        do {
+                for (int i = 0; i < 64; i++) {
+                        volatile u8_t *ptr = kernel_alloc(size);
+                        if (!ptr) {
+                                res_printf("ERROR: allocation failed");
+                                return;
+                        }
+                        ptr[0] = i;
+                        kernel_free((void *)ptr);
                 }
                 ops += 64;
         } while ((dt = elapsed_ms(tref)) < global->bench_duration);

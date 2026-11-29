@@ -376,9 +376,9 @@ __CPU_SDRAM_EXECUTABLE__=_NO_
 # this:AddItem("No", "_NO_")
 # this:AddItem("Yes", "_YES_")
 #--*/
-#define __CPU_SDRAM_CACHEABLE__ _NO_
+#define __CPU_SDRAM_CACHEABLE__ _YES_
 #/*
-__CPU_SDRAM_CACHEABLE__=_NO_
+__CPU_SDRAM_CACHEABLE__=_YES_
 #*/
 
 #/*--
@@ -386,9 +386,9 @@ __CPU_SDRAM_CACHEABLE__=_NO_
 # this:AddItem("No", "_NO_")
 # this:AddItem("Yes", "_YES_")
 #--*/
-#define __CPU_SDRAM_BUFFERABLE__ _NO_
+#define __CPU_SDRAM_BUFFERABLE__ _YES_
 #/*
-__CPU_SDRAM_BUFFERABLE__=_NO_
+__CPU_SDRAM_BUFFERABLE__=_YES_
 #*/
 
 #//-----------------------------------------------------------------------------

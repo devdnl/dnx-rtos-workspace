@@ -808,6 +808,15 @@ extern int set_heap_allocation_size(size_t alloc_size);
 //==============================================================================
 extern int check_heap_consistency(void);
 
+//==============================================================================
+/**
+ * @brief  Return unused heap memory to the system. The heap can keep an empty
+ *         memory block to speed up the next allocations, this function
+ *         releases it.
+ */
+//==============================================================================
+extern void trim_heap(void);
+
 /**@}*/
 
 #ifdef __cplusplus

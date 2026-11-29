@@ -100,6 +100,16 @@ int check_heap_consistency(void)
 
 //==============================================================================
 /**
+ * @brief  Return unused heap memory to the system.
+ */
+//==============================================================================
+void trim_heap(void)
+{
+        _libc_heap_trim(get_heap());
+}
+
+//==============================================================================
+/**
  * @brief Function allocates memory block.
  *
  * The malloc() function allocates <i>size</i> bytes and returns a pointer to the

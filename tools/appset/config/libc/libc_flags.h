@@ -157,6 +157,25 @@ this:SetToolTip("Directory of tmpfile() and tmpnam() (P_tmpdir). File system wit
 #define __LIBC_TMP_DIR__ "/tmp"
 
 /*--
+this:AddWidget("Combobox", "Heap algorithm")
+this:AddItem("First fit", "1")
+this:AddItem("System calls", "0")
+this:SetToolTip("First fit: heap of program is managed by libc in blocks allocated from the system. "..
+                "System calls: each allocation is done by the system (small code and less memory kept "..
+                "by programs, but much slower), e.g. for small microcontrollers or bootloader. "..
+                "All appsets of one system must use the same algorithm.")
+--*/
+#define __LIBC_HEAP_ALGORITHM__ 1
+
+/*--
+this:AddWidget("Spinbox", 0, 65536, "Heap spare block max size")
+this:SetToolTip("First fit: one empty memory block of heap not bigger than this size [B] is not returned "..
+                "to the system, so repeated allocation and release does not call the system. "..
+                "0 releases empty blocks immediately.")
+--*/
+#define __LIBC_HEAP_SPARE_SIZE__ 4096
+
+/*--
 this:AddWidget("Combobox", "Heap sanity check on alloc and free")
 this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")

@@ -8,6 +8,7 @@ CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/fgets.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/file.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/fputs.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/heap.c
+CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/heap_syscall.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/locale.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/mktime.c
 CSRC_LIB   += $(LIB_ROOT_LIBC)libc/source/perror.c

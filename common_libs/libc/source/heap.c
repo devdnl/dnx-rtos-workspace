@@ -76,6 +76,8 @@
 #include <unistd.h>
 #include <errno.h>
 
+#if __LIBC_HEAP_ALGORITHM__ == 1
+
 /*==============================================================================
   Local symbolic constants/macros
 ==============================================================================*/
@@ -129,6 +131,7 @@ typedef struct mem_heap {
 struct _libc_heap {
         atomic_flag futex;
         mem_heap_t *mem;
+        mem_heap_t *spare; //!< empty memory heap not returned to the system
         size_t alloc_block_size;
 };
 
@@ -1031,6 +1034,86 @@ static size_t mem_heap_get_block_size(mem_heap_t *heap, void *rmem)
 
 //==============================================================================
 /**
+ * @brief  Remove memory heap from list and return it to the system.
+ *
+ * @param  heap         heap instance
+ * @param  mem          memory heap to remove
+ * @param  prev         previous element of list (NULL: first element)
+ */
+//==============================================================================
+static void remove_mem_heap(_libc_heap_t *heap, mem_heap_t *mem, mem_heap_t *prev)
+{
+        if (prev) {
+                prev->next = mem->next;
+        } else {
+                heap->mem = mem->next;
+        }
+
+        if (heap->spare == mem) {
+                heap->spare = NULL;
+        }
+
+        mem_heap_delete(mem);
+}
+
+//==============================================================================
+/**
+ * @brief  Return spare memory heap to the system, if it is empty.
+ *
+ * @param  heap         heap instance
+ *
+ * @return True if memory heap was released.
+ */
+//==============================================================================
+static bool release_spare(_libc_heap_t *heap)
+{
+        mem_heap_t *prev = NULL;
+
+        for (mem_heap_t *mem = heap->mem; mem; mem = mem->next) {
+                if ((mem == heap->spare) and (mem_heap_get_used(mem) == 0)) {
+                        remove_mem_heap(heap, mem, prev);
+                        return true;
+                }
+
+                prev = mem;
+        }
+
+        return false;
+}
+
+//==============================================================================
+/**
+ * @brief  Handle memory heap that became empty. One empty memory heap of
+ *         limited size is kept as spare (the bigger one), others are returned
+ *         to the system.
+ *
+ * @param  heap         heap instance
+ * @param  mem          empty memory heap
+ * @param  prev         previous element of list (NULL: first element)
+ */
+//==============================================================================
+static void release_empty(_libc_heap_t *heap, mem_heap_t *mem, mem_heap_t *prev)
+{
+        mem_heap_t *spare = heap->spare;
+
+        /* size of memory block of system, without descriptor */
+        if (mem->size > (__LIBC_HEAP_SPARE_SIZE__ + (4 * SIZEOF_STRUCT_MEM))) {
+                remove_mem_heap(heap, mem, prev);
+
+        } else if (not spare or (spare == mem) or (mem_heap_get_used(spare) != 0)) {
+                heap->spare = mem;
+
+        } else if (mem->size <= spare->size) {
+                remove_mem_heap(heap, mem, prev);
+
+        } else {
+                release_spare(heap);
+                heap->spare = mem;
+        }
+}
+
+//==============================================================================
+/**
  * @brief  Create new heap instance.
  *
  * @param  size          minimal memory allocation size
@@ -1057,6 +1140,7 @@ _libc_heap_t *_libc_heap_new(size_t alloc_block_size)
         atomic_flag_clear(&heap->futex);
         heap->alloc_block_size = alloc_block_size;
         heap->mem = NULL;
+        heap->spare = NULL;
 
         return heap;
 }
@@ -1116,14 +1200,7 @@ void *_libc_heap_free(_libc_heap_t *heap, void *ptr)
                         mem_heap_free(mem, ptr);
 
                         if (mem_heap_get_used(mem) == 0) {
-
-                                if (mem_prev) {
-                                        mem_prev->next = mem->next;
-                                } else {
-                                        heap->mem = mem->next;
-                                }
-
-                                mem_heap_delete(mem);
+                                release_empty(heap, mem, mem_prev);
                         }
 
                         break;
@@ -1202,6 +1279,17 @@ void *_libc_heap_malloc_aligned(_libc_heap_t *heap, size_t size, size_t align)
                 size_t heap_size = ((required / heap->alloc_block_size) + 1) * heap->alloc_block_size;
 
                 mem = mem_heap_new(heap_size);
+                if (not mem and release_spare(heap)) {
+
+                        /* the last heap could be removed */
+                        mem_last = heap->mem;
+                        while (mem_last and mem_last->next) {
+                                mem_last = mem_last->next;
+                        }
+
+                        mem = mem_heap_new(heap_size);
+                }
+
                 if (mem) {
                         ptr = mem_heap_malloc_aligned(mem, size, align);
 
@@ -1417,6 +1505,24 @@ int _libc_heap_set_allocation_size(_libc_heap_t *heap, size_t alloc_block_size)
 
         return 0;
 }
+
+//==============================================================================
+/**
+ * @brief  Return unused memory of heap to the system (spare memory block).
+ *
+ * @param  heap         heap instance
+ */
+//==============================================================================
+void _libc_heap_trim(_libc_heap_t *heap)
+{
+        if (heap) {
+                protect(heap);
+                release_spare(heap);
+                unprotect(heap);
+        }
+}
+
+#endif /* __LIBC_HEAP_ALGORITHM__ == 1 */
 
 /*==============================================================================
   End of file
