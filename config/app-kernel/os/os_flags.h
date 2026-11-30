@@ -265,7 +265,7 @@ this:SetToolTip("Algorithm of kernel heap.\n"..
                 "block header; control structure at end of each memory region (about 0.5-1.5 KiB),\n"..
                 "bigger code.")
 --*/
-#define __OS_HEAP_ALGORITHM__ 1
+#define __OS_HEAP_ALGORITHM__ 2
 
 /*--
 this:AddWidget("Spinbox", 1, 250, "System log columns")
