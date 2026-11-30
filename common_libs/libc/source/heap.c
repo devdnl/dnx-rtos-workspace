@@ -1039,6 +1039,101 @@ static size_t mem_heap_get_block_size(mem_heap_t *heap, void *rmem)
 
 //==============================================================================
 /**
+ * @brief  Change size of block without moving it.
+ *
+ * @param  heap         memory heap of block
+ * @param  rmem         block
+ * @param  size_in      new size
+ *
+ * @return True if size was changed.
+ */
+//==============================================================================
+static bool mem_heap_resize(mem_heap_t *heap, void *rmem, size_t size_in)
+{
+        if (mem_heap_get_block_size(heap, rmem) == 0) {
+                return false;
+        }
+
+        size_t size = max(MEM_ALIGN_SIZE(size_in), BLOCK_MIN_SIZE_ALIGNED) +
+                MEM_SANITY_REGION_BEFORE_ALIGNED + MEM_SANITY_REGION_AFTER_ALIGNED;
+
+        if (size > heap->size) {
+                return false;
+        }
+
+        struct mem *mem = (struct mem *)(void *)((u8_t *)rmem - (SIZEOF_STRUCT_MEM + MEM_SANITY_OFFSET));
+        size_t ptr = mem_to_ptr(heap, mem);
+        size_t block = mem->next - ptr;
+        size_t current = block - SIZEOF_STRUCT_MEM;
+
+        /* memory heap of large block: only small change, otherwise memory is wasted */
+        if (heap->large and ((size > current) or (size < current - (current / 8)))) {
+                return false;
+        }
+
+        overflow_check_element(mem);
+
+        struct mem *nmem = ptr_to_mem(heap, mem->next);
+        bool join = (nmem != heap->ram_end) and not nmem->used;
+        size_t end = join ? nmem->next : mem->next;
+
+        if (size > (end - ptr - SIZEOF_STRUCT_MEM)) {
+                return false;
+        }
+
+        bool lfree_joined = join and (heap->lfree == nmem);
+
+        if ((end - ptr - SIZEOF_STRUCT_MEM - size) >= (SIZEOF_STRUCT_MEM + BLOCK_MIN_SIZE_ALIGNED)) {
+                size_t ptr2 = ptr + SIZEOF_STRUCT_MEM + size;
+                struct mem *mem2 = ptr_to_mem(heap, ptr2);
+
+#if HEAP_OVERFLOW_CHECK
+                memset(mem2, HEAP_EMPTY_REGION_VALUE, end - ptr2);
+#endif
+                mem2->used = 0;
+                mem2->next = end;
+                mem2->prev = ptr;
+                mem->next = ptr2;
+
+                if (end != heap->size) {
+                        ptr_to_mem(heap, end)->prev = ptr2;
+                }
+
+                if (lfree_joined or (mem2 < heap->lfree)) {
+                        heap->lfree = mem2;
+                }
+
+        } else {
+                mem->next = end;
+
+                if (end != heap->size) {
+                        ptr_to_mem(heap, end)->prev = ptr;
+                }
+
+                if (lfree_joined) {
+                        volatile struct mem *cur = ptr_to_mem(heap, end);
+
+                        while (cur->used and (cur != heap->ram_end)) {
+                                cur = ptr_to_mem(heap, cur->next);
+                        }
+
+                        heap->lfree = cur;
+                }
+        }
+
+        heap->used = heap->used - block + (mem->next - ptr);
+
+        overflow_init_element(mem, size_in);
+
+#if HEAP_SANITY_CHECK
+        mem_heap_check_consistency(heap);
+#endif
+
+        return true;
+}
+
+//==============================================================================
+/**
  * @brief  Remove memory heap from list and return it to the system.
  *
  * @param  heap         heap instance
@@ -1443,6 +1538,51 @@ size_t _libc_heap_get_size(_libc_heap_t *heap)
         unprotect(heap);
 
         return size;
+}
+
+//==============================================================================
+/**
+ * @brief  Change size of memory block without moving it (shrink or grow into
+ *         the next free block).
+ *
+ * @param  heap         heap instance
+ * @param  ptr          memory block
+ * @param  size         new block size
+ *
+ * @return True if size was changed, otherwise block is not modified and new
+ *         block must be allocated.
+ */
+//==============================================================================
+bool _libc_heap_resize(_libc_heap_t *heap, void *ptr, size_t size)
+{
+        if (not heap or not ptr or not size or (size > (SIZE_MAX / 4))) {
+                return false;
+        }
+
+        bool resized = false;
+        protect(heap);
+
+        mem_heap_t *mem = heap->mem;
+        while (mem and not((ptr >= cast(void *, mem->ram_start)) and (ptr < cast(void *, mem->ram_end)))) {
+                mem = mem->next;
+        }
+
+        if (mem) {
+#if __LIBC_HEAP_LARGE_BLOCK_SIZE__ > 0
+                /* growing large block is moved to own memory heap */
+                bool large = (size >= __LIBC_HEAP_LARGE_BLOCK_SIZE__) and (size >= heap->alloc_block_size);
+
+                if (mem->large or not large or (size <= mem_heap_get_block_size(mem, ptr))) {
+                        resized = mem_heap_resize(mem, ptr, size);
+                }
+#else
+                resized = mem_heap_resize(mem, ptr, size);
+#endif
+        }
+
+        unprotect(heap);
+
+        return resized;
 }
 
 //==============================================================================

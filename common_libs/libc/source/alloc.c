@@ -270,6 +270,11 @@ void *_libc_realloc(void *ptr, size_t size)
         void *mem = NULL;
 
         if (size) {
+                // block is resized in place if possible
+                if (ptr && _libc_heap_resize(get_heap(), ptr, size)) {
+                        return ptr;
+                }
+
                 mem = _libc_malloc(size);
                 if (mem && ptr) {
                         _libc_heap_t *heap = get_heap();

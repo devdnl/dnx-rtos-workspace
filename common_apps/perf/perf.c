@@ -62,7 +62,6 @@ Brief   Performance measurement and stress test program.
 #define RING_SIZE         8           /* ring buffer of producer/consumer test */
 #define QUEUE_LEN         8           /* queue length of queue tests */
 #define NESTED_DEPTH      3           /* depth of nested thread creation tree */
-#define THREAD_BURST      8           /* threads created without pause */
 #define THREAD_MEM_LIMIT  (32 * 1024) /* max memory of finished threads not released yet */
 #define CMD_LEN           64          /* child process command line */
 #define CMDLINE_LEN       48          /* command line read from process statistics */
@@ -3683,33 +3682,20 @@ static void bench_thread(size_t unused)
 
         u32_t ops = 0;
         u32_t dt = 0;
-        clock_t tstart = get_uptime_ms();
+        clock_t tref = get_uptime_ms();
 
-        /*
-         * NOTE: measurement is finished by wall time. Burst can take less than
-         *       1 ms, so sum of burst times would never reach the duration on
-         *       fast CPU. Sum of measured burst times is the measured time,
-         *       errors of 1 ms resolution are averaged.
-         */
-        while (elapsed_ms(tstart) < global->bench_duration) {
-                clock_t tref = get_uptime_ms();
-
-                for (int i = 0; i < THREAD_BURST; i++) {
-                        tid_t tid = thread_create(th_noop, &attr, NULL);
-                        if (!tid || (thread_join2(tid, NULL, SAFE_TIMEOUT) != 0)) {
-                                res_printf("ERROR: %s (after %u threads)", strerror(errno), (unsigned)ops);
-                                return;
-                        }
-                        ops++;
+        // memory of joined thread is released immediately, no pause is needed
+        do {
+                tid_t tid = thread_create(th_noop, &attr, NULL);
+                if (!tid || (thread_join2(tid, NULL, SAFE_TIMEOUT) != 0)) {
+                        res_printf("ERROR: %s (after %u threads)", strerror(errno), (unsigned)ops);
+                        return;
                 }
+                ops++;
 
-                dt += elapsed_ms(tref);
+        } while ((dt = elapsed_ms(tref)) < global->bench_duration);
 
-                // memory of finished threads can be released when CPU is idle (not measured)
-                msleep(1);
-        }
-
-        res_rate(ops, max(1U, dt), "threads");
+        res_rate(ops, dt, "threads");
 }
 
 //==============================================================================

@@ -1157,6 +1157,82 @@ size_t _libc_heap_get_free(_libc_heap_t *heap)
 
 //==============================================================================
 /**
+ * @brief  Change size of memory block without moving it (shrink or grow into
+ *         the next free block).
+ *
+ * @param  heap         heap instance
+ * @param  ptr          memory block
+ * @param  size         new block size
+ *
+ * @return True if size was changed, otherwise block is not modified and new
+ *         block must be allocated.
+ */
+//==============================================================================
+bool _libc_heap_resize(_libc_heap_t *heap, void *ptr, size_t size)
+{
+        if (not heap or not ptr or not size or (size > (SIZE_MAX / 4))) {
+                return false;
+        }
+
+        size_t data = ALIGN_SIZE(max(size, BLOCK_MIN) + 2 * GUARD_SIZE);
+        bool resized = false;
+        protect(heap);
+
+        arena_t *arena = arena_of(heap, ptr);
+        struct mem *mem = arena ? block_of(arena, ptr) : NULL;
+
+        if (mem and guard_check(mem)) {
+                size_t current = data_size(mem);
+                struct mem *next = next_of(mem);
+                bool join = not(next->size & USED);
+                size_t available = current + (join ? HDR_SIZE + data_size(next) : 0);
+
+                if (arena->large) {
+                        /* only small change, otherwise memory is wasted */
+                        resized = (data <= current) and (data >= current - (current / 8));
+
+                } else if (data <= available) {
+                        resized = true;
+
+#if __LIBC_HEAP_LARGE_BLOCK_SIZE__ > 0
+                        /* growing large block is moved to own memory heap */
+                        if ((data > current) and (size >= __LIBC_HEAP_LARGE_BLOCK_SIZE__) and
+                                (size >= heap->alloc_block_size)) {
+                                resized = false;
+                        }
+#endif
+                        if (resized) {
+                                if (join) {
+                                        remove_block(heap, next);
+                                        mem->size = available | USED;
+                                        next_of(mem)->prev = mem;
+                                }
+
+                                if (data_size(mem) - data >= SPLIT_MIN) {
+                                        struct mem *rest = split_block(mem, data);
+                                        mem->size |= USED;
+                                        fill_free(rest);
+                                        insert_block(heap, rest);
+                                }
+                        }
+                }
+
+                if (resized) {
+                        guard_init(mem, size);
+                }
+
+#if __LIBC_HEAP_SANITY_CHECK__
+                check_consistency(heap);
+#endif
+        }
+
+        unprotect(heap);
+
+        return resized;
+}
+
+//==============================================================================
+/**
  * @brief  Get block size.
  *
  * @param  heap         heap instance

@@ -180,6 +180,27 @@ void *_libc_heap_free(_libc_heap_t *heap, void *ptr)
 
 //==============================================================================
 /**
+ * @brief  Change size of memory block without moving it. Not supported: block
+ *         is allocated by the system.
+ *
+ * @param  heap         heap instance
+ * @param  ptr          memory block
+ * @param  size         new block size
+ *
+ * @return Always false.
+ */
+//==============================================================================
+bool _libc_heap_resize(_libc_heap_t *heap, void *ptr, size_t size)
+{
+        (void)heap;
+        (void)ptr;
+        (void)size;
+
+        return false;
+}
+
+//==============================================================================
+/**
  * @brief  Get block size.
  *
  * @param  heap         heap instance
