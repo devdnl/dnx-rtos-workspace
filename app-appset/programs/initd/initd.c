@@ -305,7 +305,7 @@ static void mount_file_systems(void)
         driver_init("PART", 0, 0, "/dev/sd0", "path=/dev/sdmmc0,nodes=/dev/sd0");
 
         mkdir("/mnt", 0777);
-        mount("fatfs", "/dev/sd0p1", "/mnt", "");
+        mount("fatfs", "/dev/sd0-fat32", "/mnt", "");
         mount("flatfs", "/dev/sd0p2", "/tmp", "check");
 
         /*

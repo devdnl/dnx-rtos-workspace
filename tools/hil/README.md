@@ -33,6 +33,13 @@ port must be accessible by this user, e.g. host file `/etc/udev/rules.d/99-dnx-h
 
 Then `sudo udevadm control --reload` and reconnect the board (the rules give access to all users).
 
+## Network tests
+
+Enabled by `ethernet_ip`: `net: ping` (fragmented packets too), `net: tcp` and `net: udp` (data
+are sent to the board and back by program `nc`, ports 5000..5002). UDP datagrams have 1024 bytes
+(buffer of `nc`), so UDP fragmentation is not tested. The firewall of the PC must pass UDP port
+5002 from the board when the UDP test receives nothing.
+
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 
 Pin numbers follow pin names of the BSP (`PMODn_*`); verify them with the board schematic.
@@ -59,4 +66,4 @@ MCP23S17 (`mcp23s17 = yes`), A0..A2 to GND, RESET to 3.3 V:
 
 ## Not tested yet
 
-QSPI flash, network traffic other than ping (TCP/UDP).
+QSPI flash, UDP fragmentation.

@@ -26,6 +26,7 @@ import os
 import re
 import select
 import shutil
+import socket
 import subprocess
 import sys
 import termios
@@ -39,6 +40,11 @@ DEFAULT_TIMEOUT = 60
 FSTEST_TIMEOUT = 900
 PERF_TIMEOUT = 900
 QUIET_TIME = 0.5
+
+TCP_RX_PORT, TCP_TX_PORT, UDP_PORT = 5000, 5001, 5002
+NET_TIMEOUT = 20        # seconds, socket of PC
+UDP_COUNT = 20          # datagrams
+UDP_SIZE = 1024         # buffer size of the nc program
 
 ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[78]")
 ANSI_INCOMPLETE = re.compile(rb"\x1b(\[[0-9;?]*)?$")
@@ -157,7 +163,15 @@ class Runner:
 
     def result(self, name, status, info=""):
         self.results.append((name, status, info))
-        print("%-26s %s %s" % (name, status, info), flush=True)
+        line = "%-26s %s %s" % (name, status, info)
+        print(line, flush=True)
+        self.note("result: " + line)
+
+    # message of the PC in the log file (between output of the board)
+    def note(self, text):
+        if self.log:
+            self.log.write("\n[hiltest] %s\n" % text)
+            self.log.flush()
 
     def selected(self, name):
         return not self.args.filter or self.args.filter.lower() in name.lower()
@@ -322,6 +336,112 @@ class Runner:
 
         self.result(name, PASS, ip)
 
+    # TCP or UDP test, nc program of the board is the other side
+    def socket_test(self, name, fn):
+        if not self.selected(name):
+            return
+
+        ip = self.cfg.get("features", "ethernet_ip", fallback="").strip()
+        if not ip:
+            self.result(name, SKIP, "ethernet_ip not set")
+            return
+
+        start = len(self.console.out)
+        try:
+            self.result(name, PASS, fn(ip))
+        except (OSError, AssertionError) as e:
+            self.result(name, FAIL, str(e) or type(e).__name__)
+
+        out = self.console.out[start:]
+        # nc of the board finishes by own timeout
+        if CRASH.search(out) or not self.console.wait_prompt(NET_TIMEOUT, start):
+            self.recover()
+
+    # start nc in background of this script (console is busy until nc finishes)
+    def nc_start(self, args, ready=None):
+        start = len(self.console.out)
+        self.console.write(("nc %s\r" % args).encode())
+        if ready:
+            ok = self.console.read(NET_TIMEOUT, lambda: ready in self.console.out[start:])
+            assert ok, "nc of the board not ready (see log)"
+        else:
+            self.console.read(1)
+        return start
+
+    def nc_wait(self, start):
+        assert self.console.wait_prompt(NET_TIMEOUT, start), "nc of the board does not finish"
+
+    # PC -> board (file) -> PC, both directions are verified by comparison of data
+    def tcp_transfer(self, ip):
+        data = os.urandom(self.cfg.getint("features", "net_size_kib", fallback=1024) * 1024)
+
+        start = self.nc_start("-v -l -w 10 -o /run/hil.bin %d" % TCP_RX_PORT, "listening on")
+        self.note("PC: TCP connect %s:%d, send %d bytes" % (ip, TCP_RX_PORT, len(data)))
+        t = time.time()
+        with socket.create_connection((ip, TCP_RX_PORT), NET_TIMEOUT) as s:
+            s.sendall(data)
+            s.shutdown(socket.SHUT_WR)
+            while s.recv(65536):    # the board closes connection after all data
+                pass
+        rx_time = max(time.time() - t, 0.001)
+        self.nc_wait(start)
+
+        start = self.nc_start("-v -l -h -w 10 -f /run/hil.bin %d" % TCP_TX_PORT, "listening on")
+        self.note("PC: TCP connect %s:%d, receive" % (ip, TCP_TX_PORT))
+        t = time.time()
+        received = bytearray()
+        with socket.create_connection((ip, TCP_TX_PORT), NET_TIMEOUT) as s:
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                received += chunk
+        tx_time = max(time.time() - t, 0.001)
+        self.note("PC: TCP received %d bytes" % len(received))
+        self.nc_wait(start)
+        self.console.run("rm /run/hil.bin")
+
+        assert len(received) == len(data), "received %d of %d bytes" % (len(received), len(data))
+        assert received == data, "data differ"
+        kib = len(data) / 1024
+        return "%.0f KiB, board rx %.0f KiB/s, tx %.0f KiB/s" % (kib, kib / rx_time, kib / tx_time)
+
+    # PC -> board (file) -> PC, UDP: the board stores datagrams separated by new line
+    def udp_transfer(self, ip):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((ip, UDP_PORT))
+            pc_ip = s.getsockname()[0]
+
+        datagrams = [os.urandom(UDP_SIZE) for _ in range(UDP_COUNT)]
+        expected = b"".join(d + b"\n" for d in datagrams)
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((pc_ip, UDP_PORT))
+            s.settimeout(NET_TIMEOUT / 2)
+
+            start = self.nc_start("-u -l -w 5 -c %d -o /run/hil.bin %d" % (UDP_COUNT, UDP_PORT))
+            self.note("PC: UDP send %d datagrams from %s to %s:%d" % (UDP_COUNT, pc_ip, ip, UDP_PORT))
+            for d in datagrams:
+                s.sendto(d, (ip, UDP_PORT))
+                time.sleep(0.02)
+            self.nc_wait(start)
+
+            # the same ports in both directions: firewall of PC passes the answer
+            start = self.nc_start("-u -l -w 0 -f /run/hil.bin %s %d" % (pc_ip, UDP_PORT))
+            received = bytearray()
+            try:
+                while len(received) < len(expected):
+                    received += s.recvfrom(65536)[0]
+            except socket.timeout:
+                pass
+            self.note("PC: UDP received %d of %d bytes" % (len(received), len(expected)))
+            self.nc_wait(start)
+
+        self.console.run("rm /run/hil.bin")
+        assert len(received) == len(expected), "received %d of %d bytes" % (len(received), len(expected))
+        assert received == expected, "data differ"
+        return "%d datagrams of %d bytes in both directions" % (UDP_COUNT, UDP_SIZE)
+
     def tests(self):
         self.test("udstest", "udstest", 300)
         self.test("perf: stress", "perf" if self.args.perf else "perf -s", PERF_TIMEOUT)
@@ -329,8 +449,24 @@ class Runner:
         self.fstest("fstest: sd fatfs", "/mnt/", "sdcard")
         self.fstest("fstest: sd flatfs", "/tmp/", "sd_flatfs")
         self.network_test()
+        self.socket_test("net: tcp", self.tcp_transfer)
+        self.socket_test("net: udp", self.udp_transfer)
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
+
+    # table of all tests, on the terminal and at the end of the log file
+    def summary(self):
+        count = {s: sum(1 for r in self.results if r[1] == s) for s in (PASS, FAIL, SKIP)}
+        lines = ["", "=" * 78, "SUMMARY", "=" * 78]
+        lines += [("%-6s %-26s %s" % (status, name, info)).rstrip() for name, status, info in self.results]
+        lines += ["-" * 78, "%d passed, %d failed, %d skipped" % (count[PASS], count[FAIL], count[SKIP])]
+        failed = [name for name, status, _ in self.results if status == FAIL]
+        if failed:
+            lines.append("FAILED: %s" % ", ".join(failed))
+        text = "\n".join(lines)
+        print(text, flush=True)
+        self.log.write("\n%s\n" % text)
+        return count[FAIL]
 
     def execute(self):
         # not in build/: it is removed by "make clean" of the build command
@@ -357,13 +493,14 @@ class Runner:
                     self.tests()
             except (OSError, ValueError, termios.error) as e:
                 self.result("setup", FAIL, str(e))
+                self.summary()
                 print("log: %s" % log_path)
                 return 2
 
-        count = {s: sum(1 for r in self.results if r[1] == s) for s in (PASS, FAIL, SKIP)}
-        print("\n%d passed, %d failed, %d skipped" % (count[PASS], count[FAIL], count[SKIP]))
+            failed = self.summary()
+
         print("log: %s" % log_path)
-        return 1 if count[FAIL] else 0
+        return 1 if failed else 0
 
 
 def main():
