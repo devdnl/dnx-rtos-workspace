@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"siminit\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"siminit mqtt_broker tuidemo dialog usbdevmouse\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
 		["__CPU_ARCH__"]="stm32f7";
@@ -83,9 +83,9 @@
 		["__ENABLE_ZERO__"]="_YES_";
 	};
 	["config/app-kernel/arch/noarch/tty_flags.h"]={
-		["__TTY_LINE_BUF_SIZE__"]="80";
+		["__TTY_LINE_BUF_SIZE__"]="256";
 		["__TTY_NUMBER_OF_TERM__"]="3";
-		["__TTY_OUT_STREAM_LEN__"]="80";
+		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="24";
 	};
 	["config/app-kernel/arch/stm32f7/adc_flags.h"]={
@@ -240,8 +240,8 @@
 		["__ETH_PHY_RESET_DELAY__"]="250";
 		["__ETH_PHY_SPEED_STATUS_BM__"]="0x0004";
 		["__ETH_PHY_SR__"]="31";
-		["__ETH_RXBUFNB__"]="16";
-		["__ETH_TXBUFNB__"]="10";
+		["__ETH_RXBUFNB__"]="20";
+		["__ETH_TXBUFNB__"]="20";
 	};
 	["config/app-kernel/arch/stm32f7/gpio_flags.h"]={
 		["__GPIO_PA_PIN_0_AF__"]="0";
@@ -1330,20 +1330,20 @@
 		["__ENABLE_EEFS__"]="_NO_";
 		["__ENABLE_EXT4FS__"]="_YES_";
 		["__ENABLE_FATFS__"]="_YES_";
-		["__ENABLE_FLATFS__"]="_NO_";
+		["__ENABLE_FLATFS__"]="_YES_";
 		["__ENABLE_HOSTFS__"]="_NO_";
 		["__ENABLE_PROCFS__"]="_YES_";
 		["__ENABLE_RAMFS__"]="_YES_";
 		["__ENABLE_ROMFS__"]="_YES_";
 	};
 	["config/app-kernel/filesystems/flatfs_flags.h"]={
-		["__FLATFS_ASYNC_ENABLE__"]="_NO_";
-		["__FLATFS_CACHE_ENABLE__"]="_NO_";
-		["__FLATFS_INDEX_SIZE__"]="0";
+		["__FLATFS_ASYNC_ENABLE__"]="_YES_";
+		["__FLATFS_CACHE_ENABLE__"]="_YES_";
+		["__FLATFS_INDEX_SIZE__"]="16";
 		["__FLATFS_LOG_ENABLE__"]="_NO_";
 	};
 	["config/app-kernel/filesystems/ramfs_flags.h"]={
-		["__RAMFS_FILE_CHAIN_SIZE__"]="32";
+		["__RAMFS_FILE_CHAIN_SIZE__"]="1024";
 	};
 	["config/app-kernel/filesystems/romfs_flags.h"]={
 		["__ROMFS_CFG_EXEC_FILES__"]="_YES_";
@@ -1529,9 +1529,9 @@
 		["__NETWORK_UDP_TTL__"]="255";
 	};
 	["config/app-kernel/network/uds_flags.h"]={
-		["__NETWORK_UDS_BUF_SIZE__"]="2048";
+		["__NETWORK_UDS_BUF_SIZE__"]="4096";
 		["__NETWORK_UDS_DATAGRAM_BUFFERS_SIZE__"]="16";
-		["__NETWORK_UDS_DATAGRAM_MAX_SIZE__"]="1500";
+		["__NETWORK_UDS_DATAGRAM_MAX_SIZE__"]="4096";
 		["__NETWORK_UDS_DEBUG_ON__"]="_NO_";
 	};
 	["config/app-kernel/os/os_flags.h"]={
@@ -1549,9 +1549,9 @@
 		["__OS_ENABLE_RENAME__"]="_YES_";
 		["__OS_ENABLE_SHARED_MEMORY__"]="_YES_";
 		["__OS_ENABLE_STATFS__"]="_YES_";
-		["__OS_ENABLE_SYS_ASSERT__"]="_NO_";
+		["__OS_ENABLE_SYS_ASSERT__"]="_YES_";
 		["__OS_ENABLE_TIMEMAN__"]="_YES_";
-		["__OS_HEAP_ALGORITHM__"]="1";
+		["__OS_HEAP_ALGORITHM__"]="2";
 		["__OS_HEAP_OVERFLOW_CHECK__"]="_NO_";
 		["__OS_HEAP_SANITY_CHECK__"]="_NO_";
 		["__OS_HOSTNAME__"]="\"stm32f746g-disco\"";
@@ -1561,8 +1561,8 @@
 		["__OS_MONITOR_CPU_LOAD__"]="_YES_";
 		["__OS_MONITOR_NETWORK_MEMORY_USAGE_LIMIT__"]="0";
 		["__OS_PIPE_LENGTH__"]="128";
-		["__OS_PROCESS_MAX_THREADS__"]="32";
-		["__OS_PROGRAM_PATH__"]="\"\"";
+		["__OS_PROCESS_MAX_THREADS__"]="24";
+		["__OS_PROGRAM_PATH__"]="\"/bin:/usr/bin\"";
 		["__OS_RTC_FILE_PATH__"]="\"/dev/rtc\"";
 		["__OS_SLEEP_ON_IDLE__"]="_NO_";
 		["__OS_STREAM_BUFFER_LENGTH__"]="128";

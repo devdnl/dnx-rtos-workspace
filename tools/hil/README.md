@@ -18,6 +18,12 @@ console and checks their `SUMMARY:` lines. Runs on Linux; requires Python 3 and 
 
 Logs: `hil-logs/`. `fstest` works in the `hil` directory of the tested file system.
 
+## STM32F746G-DISCO
+
+`tools/hil/stm32f746g-disco.ini`: set the serial number of the ST-LINK (3 places). The `build`
+command imports `bsp/stm32f746g-disco.bsp`, which overwrites files of `config/`. Restore them
+before tests of other board (`git checkout config`, local changes of `config/` are lost).
+
 ## Docker (Linux host)
 
 The image of the workspace contains OpenOCD, the container is privileged and has `/dev` of the
@@ -39,6 +45,16 @@ Enabled by `ethernet_ip`: `net: ping` (fragmented packets too), `net: tcp` and `
 are sent to the board and back by program `nc`, ports 5000..5002). UDP datagrams have 1024 bytes
 (buffer of `nc`), so UDP fragmentation is not tested. The firewall of the PC must pass UDP port
 5002 from the board when the UDP test receives nothing.
+
+`net: tcp` fails when speed is lower than `net_min_rx_kib`/`net_min_tx_kib`.
+
+`net: ftp load` starts `ftpd` on the board (ports 5021, 5100..5107, files in `/run`), then
+downloads and uploads files at the same time with ping of fragmented packets for `net_load_time`
+seconds. It fails on different data, more than 2 % lost pings or "TX error" in `dmesg`. The board
+is restarted after the test. Set `ftp_password` or `HIL_FTP_PASSWORD`.
+
+`net: restart` removes interface `inet` (`netmgr` adds it again and restarts the Ethernet driver)
+and repeats the TCP test. Restart of the driver after TX error is not tested.
 
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 

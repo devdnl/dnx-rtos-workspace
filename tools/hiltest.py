@@ -22,6 +22,8 @@
 
 import argparse
 import configparser
+import ftplib
+import io
 import os
 import re
 import select
@@ -30,6 +32,7 @@ import socket
 import subprocess
 import sys
 import termios
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +48,10 @@ TCP_RX_PORT, TCP_TX_PORT, UDP_PORT = 5000, 5001, 5002
 NET_TIMEOUT = 20        # seconds, socket of PC
 UDP_COUNT = 20          # datagrams
 UDP_SIZE = 1024         # buffer size of the nc program
+FTP_PORT, FTP_PASV_PORT = 5021, 5100
+LOAD_FILE_KIB = 2048    # size of file of the load test
+LOAD_PING_SIZE = 4000   # fragmented packets
+LOAD_PING_MAX_LOSS = 2  # percent
 
 ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[78]")
 ANSI_INCOMPLETE = re.compile(rb"\x1b(\[[0-9;?]*)?$")
@@ -404,7 +411,12 @@ class Runner:
         assert len(received) == len(data), "received %d of %d bytes" % (len(received), len(data))
         assert received == data, "data differ"
         kib = len(data) / 1024
-        return "%.0f KiB, board rx %.0f KiB/s, tx %.0f KiB/s" % (kib, kib / rx_time, kib / tx_time)
+        info = "%.0f KiB, board rx %.0f KiB/s, tx %.0f KiB/s" % (kib, kib / rx_time, kib / tx_time)
+        # lost frames are repeated by TCP, so they are visible only as low speed
+        for key, speed in (("net_min_rx_kib", kib / rx_time), ("net_min_tx_kib", kib / tx_time)):
+            limit = self.cfg.getint("features", key, fallback=0)
+            assert speed >= limit, "%s; slower than %s = %d" % (info, key, limit)
+        return info
 
     # PC -> board (file) -> PC, UDP: the board stores datagrams separated by new line
     def udp_transfer(self, ip):
@@ -442,6 +454,146 @@ class Runner:
         assert received == expected, "data differ"
         return "%d datagrams of %d bytes in both directions" % (UDP_COUNT, UDP_SIZE)
 
+    # counters of the Ethernet driver
+    def eth_dropped(self):
+        ok, out = self.console.run("ethstat /dev/eth")
+        m = re.search(r"RX packets: \d+, (\d+) dropped", out)
+        return int(m.group(1)) if ok and m else None
+
+    def dmesg(self):
+        ok, out = self.console.run("dmesg")
+        assert ok, "board does not respond"
+        return out
+
+    # simultaneous download, upload (FTP) and ping of fragmented packets
+    def ftp_load(self):
+        name = "net: ftp load"
+        if not self.selected(name):
+            return
+
+        ip = self.cfg.get("features", "ethernet_ip", fallback="").strip()
+        user = self.cfg.get("features", "ftp_user", fallback="").strip()
+        password = os.environ.get("HIL_FTP_PASSWORD") or self.cfg.get("features", "ftp_password", fallback="").strip()
+        if not (ip and user and password):
+            self.result(name, SKIP, "ethernet_ip, ftp_user or ftp_password not set")
+            return
+
+        try:
+            self.result(name, PASS, self.ftp_transfers(ip, user, password))
+        except (OSError, AssertionError, ftplib.Error, EOFError) as e:
+            self.result(name, FAIL, str(e) or type(e).__name__)
+
+        self.recover()  # stops ftpd
+
+    def ftp_transfers(self, ip, user, password):
+        duration = self.cfg.getint("features", "net_load_time", fallback=30)
+
+        conf = os.path.join(ROOT, "hil-logs", "ftpd.conf")
+        with open(conf, "w") as f:
+            f.write('root-dir = "/run"\nport = %d\npasv-port = %d\n' % (FTP_PORT, FTP_PASV_PORT))
+        assert self.console.upload(conf, "/run/hil-ftpd.conf"), "upload of ftpd configuration failed"
+        assert self.console.run("ftpd --config=/run/hil-ftpd.conf &")[0], "ftpd not started"
+        time.sleep(1)
+
+        dropped = self.eth_dropped()
+
+        def session():
+            ftp = ftplib.FTP()
+            ftp.connect(ip, FTP_PORT, NET_TIMEOUT)
+            ftp.login(user, password)
+            return ftp
+
+        def download(ftp, path):
+            received = io.BytesIO()
+            ftp.retrbinary("RETR " + path, received.write)
+            return received.getvalue()
+
+        down_data = os.urandom(LOAD_FILE_KIB * 1024)
+        up_data = os.urandom(LOAD_FILE_KIB * 1024)
+        count = {"down": 0, "up": 0}
+        used = {"down": 0.001, "up": 0.001}
+        errors = []
+
+        def worker(direction, ftp, transfer):
+            end = time.time() + duration
+            try:
+                while time.time() < end and not errors:
+                    t = time.time()
+                    transfer(ftp)
+                    used[direction] += time.time() - t
+                    count[direction] += 1
+            except (OSError, AssertionError, ftplib.Error, EOFError) as e:
+                errors.append("%s: %s" % (direction, str(e) or type(e).__name__))
+
+        def get(ftp):
+            data = download(ftp, "/hil-down.bin")
+            assert data == down_data, "data differ (%d bytes)" % len(data)
+
+        def put(ftp):
+            ftp.storbinary("STOR /hil-up.bin", io.BytesIO(up_data))
+
+        down, up = session(), session()
+        down.storbinary("STOR /hil-down.bin", io.BytesIO(down_data))
+
+        ping = None
+        if shutil.which("ping"):
+            ping = subprocess.Popen(["ping", "-i", "0.2", "-s", str(LOAD_PING_SIZE), "-w", str(duration), ip],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+
+        self.note("PC: FTP download and upload of %d KiB files for %d s" % (LOAD_FILE_KIB, duration))
+        threads = [threading.Thread(target=worker, args=("down", down, get)),
+                   threading.Thread(target=worker, args=("up", up, put))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        ping_out = ping.communicate(timeout=duration + NET_TIMEOUT)[0] if ping else ""
+        self.note("PC: %d downloads, %d uploads\n%s" % (count["down"], count["up"], ping_out))
+        assert not errors, "; ".join(errors)
+
+        assert download(up, "/hil-up.bin") == up_data, "uploaded data differ"
+        for ftp, path in ((down, "/hil-down.bin"), (up, "/hil-up.bin")):
+            ftp.delete(path)
+            ftp.quit()
+
+        info = "%d s, board tx %.0f KiB/s, rx %.0f KiB/s" % (duration, count["down"] * LOAD_FILE_KIB / used["down"],
+                                                           count["up"] * LOAD_FILE_KIB / used["up"])
+
+        after = self.eth_dropped()
+        if dropped is not None and after is not None:
+            info += ", %d frames dropped" % (after - dropped)
+
+        if ping:
+            m = re.search(r"(\d+) packets transmitted, (\d+) received", ping_out)
+            assert m, "no ping statistics"
+            sent, received = int(m.group(1)), int(m.group(2))
+            info += ", ping %d/%d" % (received, sent)
+            assert sent and (sent - received) * 100 <= sent * LOAD_PING_MAX_LOSS, "ping lost: " + info
+
+        assert "TX error" not in self.dmesg(), "TX error of the driver (see dmesg)"
+        return info
+
+    # removed interface is added again by netmgr, which stops and starts the Ethernet driver
+    def restart_transfer(self, ip):
+        starts = self.dmesg().count("start success")
+
+        ok, out = self.console.run("ifconfig inet rm")
+        assert ok and "busy" not in out.lower(), "interface not removed"
+
+        end = time.time() + 2 * NET_TIMEOUT
+        while True:
+            time.sleep(2)
+            ok, out = self.console.run("ifconfig inet")
+            if ok and re.search(r"Status\s*:\s*(STATIC IP|DHCP(?! CONFIGURING))", out):
+                break
+            assert time.time() < end, "network not restored"
+
+        assert self.dmesg().count("start success") > starts, "driver was not restarted"
+        info = self.tcp_transfer(ip)
+        assert "TX error" not in self.dmesg(), "TX error of the driver (see dmesg)"
+        return info
+
     def tests(self):
         self.test("udstest", "udstest", 300)
         self.test("perf: stress", "perf" if self.args.perf else "perf -s", PERF_TIMEOUT)
@@ -451,6 +603,8 @@ class Runner:
         self.network_test()
         self.socket_test("net: tcp", self.tcp_transfer)
         self.socket_test("net: udp", self.udp_transfer)
+        self.ftp_load()
+        self.socket_test("net: restart", self.restart_transfer)
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
 

@@ -312,8 +312,13 @@ static void mount_file_systems(void)
          * ROMFS partition (config/app-romfs: __ROMFS_ADDRESS__, __ROMFS_SIZE__),
          * romfs finds the image by its header (erased partition: mount error)
          */
+#if __CPU_ARCH__ == stm32f7
+        driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
+                "memory_address=0x080E0000,block_size=0x20000,access=rdonly");
+#else
         driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
                 "memory_address=0x08080000,block_size=0x80000,access=rdonly");
+#endif
 
         mount("romfs", "/dev/romfs", "/etc", "validate");
 }
