@@ -8,7 +8,7 @@
 #            1. config/*-kernel  is synchronized with kernel/config
 #            2. config/*-appset  is synchronized with tools/appset/config
 #            3. config/*-romfs   is synchronized with tools/romfs/config
-#            4. every BSP file is imported (its configuration directories are
+#            4. every BSP file (bsp/, tools/hil/bsp/) is imported (its configuration directories are
 #               reset to the default configuration before import) and exported
 #               again with the same configuration directories (each directory
 #               is optimized for its CPU architecture)
@@ -101,7 +101,7 @@ for target in config/*-romfs; do
 done
 
 #--- Step 4: re-import and re-export every BSP file ---------------------------
-for bsp in bsp/*.bsp; do
+for bsp in bsp/*.bsp tools/hil/bsp/*.bsp; do
     if [ ! -f "$bsp" ]; then
         continue
     fi

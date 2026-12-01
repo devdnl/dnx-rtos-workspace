@@ -8,6 +8,9 @@
 #         and restarted by the debug probe, commands are executed in the dsh shell of the serial
 #         console and SUMMARY lines of test programs are checked. See tools/hil/README.md.
 #
+#         The build command is executed in a copy of the workspace (build-hil/<board>/), so the
+#         configuration of tests does not change files of the user (config/, build/).
+#
 #         Usage: tools/hiltest.py [options] <board.ini> [filter]
 #
 #         Exit status: 0 if all executed tests passed, 1 if a test failed, 2 on setup error.
@@ -37,6 +40,10 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "tools", "hil", "tests")
+# copies of the workspace, not in build/: it is removed by "make clean"
+BUILD_ROOT = os.path.join(ROOT, "build-hil")
+# directories of the workspace not copied: results of builds and tests
+NOT_COPIED = ("build", "build-hil", "hil-logs", ".git", os.path.join("kernel", "build"))
 
 BOOT_TIMEOUT = 60
 DEFAULT_TIMEOUT = 60
@@ -57,6 +64,8 @@ ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[78]")
 ANSI_INCOMPLETE = re.compile(rb"\x1b(\[[0-9;?]*)?$")
 SUMMARY = re.compile(r"SUMMARY:\s*executed:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+),\s*skipped:\s*(\d+)")
 CRASH = re.compile(r"APP CRASH|KERNEL PANIC")
+# line of dmesg, assertion of the system does not stop the board so it is not visible on the console
+ASSERT = re.compile(r"^\[ *\d+\.\d+\] (System assert.*|SDMMC:\d+-\d+: (?:read|write) error.*)$", re.MULTILINE)
 
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 
@@ -167,8 +176,30 @@ class Runner:
         self.results = []
         self.console = None
         self.log = None
+        name = os.path.splitext(os.path.basename(args.config))[0]
+        # without build command the files of the workspace are used
+        self.build_dir = os.path.join(BUILD_ROOT, name) if cfg.get("board", "build", fallback="") else ROOT
+        self.asserts = set()    # lines of dmesg already reported
 
+    # assertions of the system since the previous call; board must wait for a command
+    def new_asserts(self):
+        if not self.console or not self.console.out.endswith("\n$ "):
+            return []
+
+        _, out = self.console.run("dmesg")
+        found = [m for m in ASSERT.finditer(out) if m.group(0) not in self.asserts]
+        self.asserts.update(m.group(0) for m in found)
+        return [m.group(1) for m in found]
+
+    # each executed test fails if the system asserted during it
     def result(self, name, status, info=""):
+        asserts = self.new_asserts() if status != SKIP and name != "setup" else []
+        if asserts:
+            status = FAIL
+            count = {a: asserts.count(a) for a in asserts}
+            text = ", ".join("%s (x%d)" % (a, n) for a, n in count.items())
+            info = "%s; %s" % (info, text) if info else text
+
         self.results.append((name, status, info))
         line = "%-26s %s %s" % (name, status, info)
         print(line, flush=True)
@@ -186,12 +217,32 @@ class Runner:
     def feature(self, name):
         return self.cfg.getboolean("features", name, fallback=False)
 
+    def hex_path(self):
+        # absolute path: openocd of the Docker image changes its working directory
+        return os.path.join(self.build_dir, self.cfg.get("board", "hex"))
+
+    # current files of the workspace (also not committed changes) copied to the build directory
+    def copy_workspace(self):
+        print("copying workspace to %s" % os.path.relpath(self.build_dir, ROOT), flush=True)
+
+        def ignore(path, names):
+            rel = os.path.relpath(path, ROOT)
+            return [n for n in names if n == "__pycache__" or os.path.normpath(os.path.join(rel, n)) in NOT_COPIED]
+
+        shutil.rmtree(self.build_dir, ignore_errors=True)
+        shutil.copytree(ROOT, self.build_dir, ignore=ignore)
+
+        # commit hashes of the system ("uname -a") are read from the repository
+        git = os.path.join(ROOT, ".git")
+        if os.path.isdir(git):
+            os.symlink(os.path.relpath(git, self.build_dir), os.path.join(self.build_dir, ".git"))
+
     def command(self, key):
         """Run a host command of the board configuration."""
-        # absolute path: openocd of the Docker image changes its working directory
-        cmd = self.cfg.get("board", key).format(hex=os.path.join(ROOT, self.cfg.get("board", "hex")))
+        cmd = self.cfg.get("board", key).format(hex=self.hex_path())
         print("$ %s" % cmd, flush=True)
-        r = subprocess.run(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        cwd = self.build_dir if key == "build" else ROOT
+        r = subprocess.run(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors="replace")
         self.log.write("\n[hiltest] $ %s\n%s" % (cmd, r.stdout))
         self.log.flush()
@@ -202,6 +253,7 @@ class Runner:
     def boot(self, key):
         """Flash or reset the board and wait for the shell."""
         self.console.flush_input()
+        self.asserts.clear()    # log of the board is cleared by restart
         start = len(self.console.out)
         if not self.command(key):
             return False, "'%s' command failed" % key
@@ -355,13 +407,16 @@ class Runner:
 
         start = len(self.console.out)
         try:
-            self.result(name, PASS, fn(ip))
+            status, info = PASS, fn(ip)
         except (OSError, AssertionError) as e:
-            self.result(name, FAIL, str(e) or type(e).__name__)
+            status, info = FAIL, str(e) or type(e).__name__
 
-        out = self.console.out[start:]
         # nc of the board finishes by own timeout
-        if CRASH.search(out) or not self.console.wait_prompt(NET_TIMEOUT, start):
+        idle = self.console.wait_prompt(NET_TIMEOUT, start)
+        crash = CRASH.search(self.console.out[start:])
+        self.result(name, status, info)
+
+        if crash or not idle:
             self.recover()
 
     # start nc in background of this script (console is busy until nc finishes)
@@ -632,11 +687,12 @@ class Runner:
             self.log = log
             try:
                 if not (self.args.no_build or self.args.no_flash) and self.cfg.get("board", "build", fallback=""):
+                    self.copy_workspace()
                     if not self.command("build"):
                         raise OSError("build failed")
 
-                if not self.args.no_flash and not os.path.isfile(os.path.join(ROOT, self.cfg.get("board", "hex"))):
-                    raise OSError("%s not found" % self.cfg.get("board", "hex"))
+                if not self.args.no_flash and not os.path.isfile(self.hex_path()):
+                    raise OSError("%s not found" % os.path.relpath(self.hex_path(), ROOT))
 
                 port = self.args.port or self.cfg.get("board", "serial")
                 self.console = Console(port, self.cfg.getint("board", "baud"), log, self.args.verbose)

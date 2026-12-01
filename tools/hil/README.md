@@ -1,28 +1,51 @@
 # Tests on a real board (hardware in the loop)
 
-`tools/hiltest.py` builds the project, flashes the board by the debug probe, executes tests in `dsh` of the serial
-console and checks their `SUMMARY:` lines. Runs on Linux; requires Python 3 and OpenOCD.
+`tools/hiltest.py` builds the test application, flashes the board by the debug probe, executes tests
+in `dsh` of the serial console and checks their `SUMMARY:` lines. Runs on Linux; requires Python 3,
+OpenOCD and the toolchain (all are in the Docker image, see below).
 
-## STM32H747I-DISC1
+## Files of the tests
 
-1. Configure the project by `bsp/stm32h747i-disc1.bsp`. The runner builds it by the command
-   `build` of the configuration (empty: no build), so it must run where the toolchain is.
-2. Connect the ST-LINK USB (programmer and virtual COM port). Close other users of the port.
-3. Check `tools/hil/stm32h747i-disc1.ini` (serial port, features).
-4. Run on the host:
+The tests do not use the configuration and the application of the project:
+
+| File | Content |
+|------|---------|
+| `<board>.ini` | serial port, commands, features of the test station |
+| `bsp/<board>.bsp` | configuration of the system |
+| `app-appset/` | `initd` and programs used by the tests (with some diagnostic ones) |
+| `app-romfs/`  | network configuration, accounts, DNS |
+
+The build command is executed in a copy of the workspace, `build-hil/<board>/`, made from the
+current files (not committed changes of the kernel and programs are tested). `config/` and `build/`
+of the workspace are not changed. Each build compiles everything. Files of the last build
+(`build-hil/<board>/build/`, e.g. ELF files for the debugger) are kept.
+
+A test which needs a new program: add its `.mk` file (and libraries) to `app-appset/`. A board can
+use own directory, set `APP_APPSET_DIR` or `APP_ROMFS_DIR` in its `build` command.
+
+Configuration of the tests is changed in the BSP: import it, change by the configuration tool and
+export (`tools/bsp_import.sh`, `tools/bsp_export.sh`; both overwrite files of `config/`).
+`tools/config_sync.sh` synchronizes these BSP files too. They are independent of `bsp/`, so changes
+of default configurations of boards have to be repeated here when the tests should cover them.
+
+## Running
+
+1. Connect the ST-LINK USB (programmer and virtual COM port). Close other users of the port.
+2. Check `tools/hil/<board>.ini` (serial port and number of the ST-LINK, features). Boards:
+   `stm32h747i-disc1`, `stm32f746g-disco`. All have the same MAC and IP address, connect only
+   one of them to the network.
+3. Run:
 
         tools/hiltest.py tools/hil/stm32h747i-disc1.ini            # build, flash and all tests
         tools/hiltest.py tools/hil/stm32h747i-disc1.ini udstest    # selected tests
-        tools/hiltest.py --no-build tools/hil/stm32h747i-disc1.ini  # flash existing file
+        tools/hiltest.py --no-build tools/hil/stm32h747i-disc1.ini  # flash file of the last build
         tools/hiltest.py --no-flash -v tools/hil/stm32h747i-disc1.ini
 
 Logs: `hil-logs/`. `fstest` works in the `hil` directory of the tested file system.
 
-## STM32F746G-DISCO
-
-`tools/hil/stm32f746g-disco.ini`: set the serial number of the ST-LINK (3 places). The `build`
-command imports `bsp/stm32f746g-disco.bsp`, which overwrites files of `config/`. Restore them
-before tests of other board (`git checkout config`, local changes of `config/` are lost).
+Each test fails when the system reports `System assert` or an SD card read/write error in `dmesg` during it (and `boot` for
+assertions of the start). The log of the board is cleared by restart and is limited, the oldest
+messages of a long test can be lost.
 
 ## Docker (Linux host)
 
