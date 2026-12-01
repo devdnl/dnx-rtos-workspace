@@ -8,7 +8,7 @@ static void irq_handler(void)
 
 DRV_IRQ_SHARED(TEST_IRQ_USED, irq_handler);
 
-API_MOD_INIT(DSNEGIRQ, void **hdl, u8_t major, u8_t minor, const void *config)
+API_MOD_INIT(DSNEGIRQ, void **hdl, u8_t major, u8_t minor, const char *config)
 {
         UNUSED_ARG4(hdl, major, minor, config);
         return ESUCC;

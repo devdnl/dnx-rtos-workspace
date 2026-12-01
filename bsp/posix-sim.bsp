@@ -67,7 +67,7 @@
 		["__ENABLE_PWM__"]="_NO_";
 		["__ENABLE_QSPI__"]="_NO_";
 		["__ENABLE_RTC__"]="_YES_";
-		["__ENABLE_SDMMC__"]="_NO_";
+		["__ENABLE_SDMMC__"]="_YES_";
 		["__ENABLE_SDSPI__"]="_YES_";
 		["__ENABLE_SND__"]="_NO_";
 		["__ENABLE_SPIEE__"]="_YES_";

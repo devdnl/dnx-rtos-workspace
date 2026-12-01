@@ -152,7 +152,7 @@ typedef enum {
         _LIBC_SYS_SYNC,                   // int errno (void)
         _LIBC_SYS_GETTIMEOFDAY,           // int errno (struct timeval *tv, struct timezone *tz)
         _LIBC_SYS_SETTIMEOFDAY,           // int errno (const struct timeval *tv, const struct timezone *tz)
-        _LIBC_SYS_DRIVERINIT,             // int errno (const char *mod_name, int *major, int *minor  const char *node_path, const void *config)
+        _LIBC_SYS_DRIVERINIT,             // int errno (const char *mod_name, int *major, int *minor, const char *node_path, const char *config)
         _LIBC_SYS_DRIVERRELEASE,          // int errno (const char *mod_name, int *major, int *minor)
         _LIBC_SYS_KERNELPANICINFO,        // int errno (kernel_panic_info_t *info)
         _LIBC_SYS_NETADD,                 // int errno (char *netname, NET_family_t *family, const char *if_path)

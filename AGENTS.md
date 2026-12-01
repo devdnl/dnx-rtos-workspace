@@ -188,7 +188,8 @@ Notes:
   On Windows/macOS (no host network) `run_container.py` publishes port 2345.
 - Kernel parts: `src/cpu/posix` (`cpuctl.c`, `host/host.c`), FreeRTOS port
   `src/kernel/dnx-ports/GCC/Posix`, drivers `uart/posix`, `gpio/posix`,
-  `i2c/posix`, `spi/posix`, `ltdc/posix`, `eth/posix`, `hostdisk/posix`
+  `i2c/posix`, `spi/posix`, `ltdc/posix`, `eth/posix`, `sdmmc/posix` (low level
+  driver of common `sdmmc.c`: card is the host disk of key `host_disk`), `hostdisk/posix`
   (optional emulated block size and buffer alignment constraints for tests of
   the block layer), `rtc/posix` (host clock + offset), file system `fs/hostfs` (host directories selected by
   `--hostfs <name>=<dir>`, mount source `host://<name>[/subdir]`, `siminit` mounts
@@ -232,7 +233,9 @@ Notes:
 - Drivers are configured by structures (`IOCTL_<DRV>__CONFIGURE`) or by
   configuration strings (`IOCTL_<DRV>__CONFIGURE_STR` = `IOCTL_DEVICE__CONFIGURE_STR`,
   "key=value,key=value", parsed by `sys_opt_*()`, enumerations by
-  `sys_opt_get_enum()`); from shell: `modprobe -i <drv> <major> <minor> <path>
+  `sys_opt_get_enum()`); the same string is the configuration of
+  `driver_init(<drv>, <major>, <minor>, <path>, <config>)` (applied before
+  the node is created); from shell: `modprobe -i <drv> <major> <minor> [path]
   -c <config>` (new device) or `modprobe -c <path> <config>` (existing device).
   Keys of each driver are documented in the table of section "Configuration
   string" of `<drv>_ioctl.h` (checked by `kernel/tools/cfgstr_check.py`).
@@ -243,7 +246,8 @@ Notes:
   FAT/ext4 image, flatfs/eefs/ext2/ext3 partitions formatted in dnx, ext2 on
   the SD card model and on the constrained disk, read-only romfs image),
   partitions (`part.lua`: GPT nodes, `fdisk`), `mkext` (`mkext.lua`: areas of
-  disk 6, ext2/3/4, e2fsck),
+  disk 6, ext2/3/4, e2fsck), SDMMC (`sdmmc.lua`: card on disk 7, configuration
+  strings, reinitialization by `modprobe -c`, ext4 on the card),
   `udstest`, shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
   (`stdiotest` of the test appset), descriptors (`desctest` of the test
   appset: object type, descriptor of other process, closed shared
@@ -307,7 +311,9 @@ Notes:
   partitions `/dev/sdX-<name>`) and mounts FAT/ext4 in `/mnt/sdXn` (or whole
   disk in `/mnt/sdX`). Test disk `sdb` is GPT (`write_gpt()` of `simtest.py`),
   `sda` is MBR, disk 5 is empty (`part.lua`: `fdisk`), disk 6 is divided
-  into areas for `mkext` (`MKEXT_AREAS` of `simtest.py`).
+  into areas for `mkext` (`MKEXT_AREAS` of `simtest.py`), disk 7 is the card
+  of SDMMC 0 (`host_disk=7`). A host disk can be opened by one driver instance
+  (HOSTDISK or SDMMC).
 - `mkext` writes ext2/3/4 layout itself (no lwext4): every group starts with
   its metadata, root, lost+found and journal in group 0; ext4 has extents and
   metadata_csum, groups 1.. not initialized (lazy init by driver); ext2/3

@@ -4,7 +4,7 @@ The directory builds the drvset partition: drivers (modules) and file systems
 built separately from the kernel and programmed to flash at
 `__OS_DRVSET_FLASH_ADDRESS__`. The kernel registers them at start, after
 built-in modules and file systems, so they are used in the same way
-(`driver_init("EXAMPLE", 0, 0, "/dev/example")`, `mount("-", "myfs", "/mnt")`).
+(`driver_init("EXAMPLE", 0, 0, "/dev/example", NULL)`, `mount("-", "myfs", "/mnt")`).
 Sources of drvset drivers and file systems do not have to be published with the
 kernel (dnx RTOS drvset exception of the kernel license, `kernel/doc/license.txt`),
 when they use the kernel only through its interface for drvset modules: symbols
@@ -92,7 +92,8 @@ Restrictions:
 - no libc (newlib) functions other than kernel exported ones, `libgcc` is
   linked (division, 64-bit and floating point helpers),
 - configuration of a driver cannot use kernel configuration (configtool):
-  use the `config` argument of `API_MOD_INIT()` or own header.
+  use the configuration string (`config` argument of `API_MOD_INIT()`) or own
+  header.
 
 ## Interrupts
 Exclusive interrupt handlers have names of the kernel vector table (e.g.

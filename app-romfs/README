@@ -11,12 +11,11 @@ that contains ROMFS file system.
             u32_t       romfs_size = *(romfs_ptr + romfs_size_offset_words);
 
             if (romfs_size != UINT32_MAX) {
-                    driver_init2("MEMBLOCK", 0, 0, "/dev/romfs",
-                            &(MEMBLOCK_config_t) {
-                                    .memory_address = romfs_address,
-                                    .block_size     = romfs_size,
-                                    .access         = O_RDONLY,
-                            });
+                    char conf[64];
+                    snprintf(conf, sizeof(conf), "memory_address=%#lx,block_size=%lu,access=rdonly",
+                             (unsigned long)romfs_address, (unsigned long)romfs_size);
+
+                    driver_init("MEMBLOCK", 0, 0, "/dev/romfs", conf);
 
                     mount("romfs", "/dev/romfs", "/mnt", "validate");
             }

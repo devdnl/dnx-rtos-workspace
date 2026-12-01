@@ -221,42 +221,31 @@ static void initialize_basic_drivers(void)
          *    If file is not needed (because port is not used from application)
          *    then node is not necessary (use NULL or empty string as file name).
          */
-        driver_init("GPIO", 0, 0, "/dev/gpio");
-        driver_init("GPIO", 1, 0, NULL);
-        driver_init("GPIO", 2, 0, NULL);
-        driver_init("GPIO", 3, 0, NULL);
-        driver_init("GPIO", 4, 0, NULL);
-        driver_init("GPIO", 5, 0, NULL);
-        driver_init("GPIO", 6, 0, NULL);
-        driver_init("GPIO", 7, 0, NULL);
+        driver_init("GPIO", 0, 0, "/dev/gpio", NULL);
+        driver_init("GPIO", 1, 0, NULL, NULL);
+        driver_init("GPIO", 2, 0, NULL, NULL);
+        driver_init("GPIO", 3, 0, NULL, NULL);
+        driver_init("GPIO", 4, 0, NULL, NULL);
+        driver_init("GPIO", 5, 0, NULL, NULL);
+        driver_init("GPIO", 6, 0, NULL, NULL);
+        driver_init("GPIO", 7, 0, NULL, NULL);
 
         /*
          * 2. Next part of drivers that can be initialized at this early stage.
          */
-        driver_init("AFM", 0, 0, NULL);       // alternative function configuration
-        driver_init("CLK", 0, 0, "/dev/clk"); // system clock configuration
-        driver_init("DMA", 0, 0, NULL);       // DMA configuration
+        driver_init("AFM", 0, 0, NULL, NULL);       // alternative function configuration
+        driver_init("CLK", 0, 0, "/dev/clk", NULL); // system clock configuration
+        driver_init("DMA", 0, 0, NULL, NULL);       // DMA configuration
 
         /*
          * NOTE: make sure that UART1 is used as terminal output!
          *       Some BSPs use UART2 as default terminal output.
          */
-        driver_init2("UART", __CPU_UART_TERM__, 0, "/dev/ttyS0",
-                &(UART_config_t) {
-                        .mode = UART_MODE__NORMAL,
-                        .parity = UART_PARITY__OFF,
-                        .stop_bits = UART_STOP_BIT__1,
-                        .tx_enable = true,
-                        .rx_enable = true,
-                        .baud = 460800,
-                        .features = 0,
-                });
+        driver_init("UART", __CPU_UART_TERM__, 0, "/dev/ttyS0",
+                "mode=normal,parity=off,stop_bits=1,tx_enable=yes,rx_enable=yes,baud=460800,features=0");
 
-        static const TTY_config_t TTY_config = {
-                .input_file = "/dev/ttyS0",
-                .output_file = "/dev/ttyS0",
-        };
-        driver_init2("TTY", 0, 0, "/dev/tty0", &TTY_config); // first user terminal
+        // first user terminal
+        driver_init("TTY", 0, 0, "/dev/tty0", "input_file=/dev/ttyS0,output_file=/dev/ttyS0");
 }
 
 //==============================================================================
@@ -319,34 +308,36 @@ static void show_kernel_panic_message(void)
 //==============================================================================
 static void initialize_additional_drivers(void)
 {
-        driver_init("TTY", 0, 1, "/dev/tty1");
-        driver_init("TTY", 0, 2, "/dev/tty2");
-        driver_init("RTC", 0, 0, "/dev/rtc");
+        driver_init("TTY", 0, 1, "/dev/tty1", NULL);
+        driver_init("TTY", 0, 2, "/dev/tty2", NULL);
+        driver_init("RTC", 0, 0, "/dev/rtc", NULL);
 
-        driver_init2("QSPI", 0, 0, PATH_APP_QSPI,
-                &(const QSPI_config_t) {
-                        .clock_prescaller = 2,
-                        .sample_shifting = QSPI_SAMPLE_SHIFTING__NONE,
-                        .flash_size_bits = 24,
-                        .chip_select_high_time = 5,
-                        .clock_mode = QSPI_CLOCK_MODE__0,
-                        .dual_flash = false,
-                        .page_size = 256,
-                        .write_in_progress_mask = 0x01,
-                        .write_in_progress_match = 0x00,
-                        .write_in_progress_register_size = QSPI_SIZE__8_BITS,
-                        .read_command = &qspi_dread,
-                        .page_program_command = &qspi_pp,
-                        .write_enable_command = &qspi_wren,
-                        .read_status_register_command = &qspi_rdsr,
-                });
+        // QSPI configuration contains commands, so it is set by ioctl()
+        static const QSPI_config_t QSPI_config = {
+                .clock_prescaller = 2,
+                .sample_shifting = QSPI_SAMPLE_SHIFTING__NONE,
+                .flash_size_bits = 24,
+                .chip_select_high_time = 5,
+                .clock_mode = QSPI_CLOCK_MODE__0,
+                .dual_flash = false,
+                .page_size = 256,
+                .write_in_progress_mask = 0x01,
+                .write_in_progress_match = 0x00,
+                .write_in_progress_register_size = QSPI_SIZE__8_BITS,
+                .read_command = &qspi_dread,
+                .page_program_command = &qspi_pp,
+                .write_enable_command = &qspi_wren,
+                .read_status_register_command = &qspi_rdsr,
+        };
+
+        if (driver_init("QSPI", 0, 0, PATH_APP_QSPI, NULL) == 0) {
+                scope (FILE *qspi = fopen(PATH_APP_QSPI, "r+"), qspi, fclose(qspi)) {
+                        ioctl(fileno(qspi), IOCTL_QSPI__CONFIGURE, &QSPI_config);
+                }
+        }
 
         // application section: sectors 4-15 (0x08080000-0x081FFFFF), APP_BASE_ADDRESS is offset 0
-        driver_init2("NVM", 0, 0, PATH_APP_FLASH,
-                &(const NVM_config_t) {
-                        .start_sector = 4,
-                        .number_of_sectors = 12,
-                });
+        driver_init("NVM", 0, 0, PATH_APP_FLASH, "start_sector=4,number_of_sectors=12");
 }
 
 //==============================================================================
@@ -359,19 +350,9 @@ static void mount_file_systems(void)
         /*
          * SD card
          */
-        driver_init2("SDMMC", 0, 0, "/dev/sdmmc0",
-                &(const SDMMC_config_t) {
-                        .device_type = SDMMC_DEVICE_TYPE__SD,
-                        .clock_edge = SDMMC_CLOCK_EDGE__RISING,
-                        .bus_wide = SDMMC_BUS_WIDE__4BIT,
-                        .speed_mode = SDMMC_SPEED_MODE__HIGH,
-                        .card_timeout = 500,
-                        .clock_div = 1,
-                        .clock_power_save = false,
-                        .hardware_flow_ctrl = true,
-                });
+        driver_init("SDMMC", 0, 0, "/dev/sdmmc0", "bus_wide=4,speed_mode=high,hw_flow_ctrl=yes");
 
-        driver_init2("PART", 0, 0, NULL, &(const PART_config_t) {.path = "/dev/sdmmc0", .nodes = "/dev/sd0"});
+        driver_init("PART", 0, 0, NULL, "path=/dev/sdmmc0,nodes=/dev/sd0");
 
         mkdir("/sd", 0666);
         mount("fatfs", "/dev/sd0p1", "/sd", "");

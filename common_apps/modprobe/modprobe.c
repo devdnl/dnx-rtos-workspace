@@ -78,7 +78,7 @@ static void show_help(const char *name)
         printf("Usage: %s <flag> [OPTIONS]\n", name);
         puts("  -i            initialize module <module name> <major> <minor> [node path]");
         puts("                [-c <config>] (configuration string of the module, e.g.");
-        puts("                address=0x50,sub_addr_mode=2, node path is required)");
+        puts("                address=0x50,sub_addr_mode=2)");
         puts("  -c            configure initialized module <node path> <config>");
         puts("  -r            release module <module name> <major> <minor>");
         puts("  -R            release module <module path>");
@@ -151,17 +151,11 @@ int main(int argc, char *argv[])
                         }
                 }
 
-                if (!action || (config && !path)) {
-                        action = NULL;
+                if (!action) {
                         show_help(argv[0]);
 
-                } else if (driver_init(modname, major, minor, path) >= 0) {
+                } else if (driver_init(modname, major, minor, path, config) == 0) {
                         err = EXIT_SUCCESS;
-
-                        if (config && (configure(path, config) != 0)) {
-                                action = "configure";
-                                err = EXIT_FAILURE;
-                        }
                 }
 
         } else if ((strcmp(argv[1], "-c") == 0) && (argc == 4)) {

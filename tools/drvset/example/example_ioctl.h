@@ -45,7 +45,7 @@ tested without additional hardware.
 
 \subsection drv-example-ddesc-init Driver initialization
 @code
-driver_init("EXAMPLE", 0, 0, "/dev/example");
+driver_init("EXAMPLE", 0, 0, "/dev/example", NULL);
 @endcode
 
 \subsection drv-example-ddesc-read Data read

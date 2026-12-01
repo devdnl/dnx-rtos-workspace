@@ -139,7 +139,7 @@ void TEST_IRQ_HANDLER(void)
         irq_counter += 3;
 }
 
-API_MOD_INIT(DSTEST, void **hdl, u8_t major, u8_t minor, const void *config)
+API_MOD_INIT(DSTEST, void **hdl, u8_t major, u8_t minor, const char *config)
 {
         UNUSED_ARG1(config);
 
@@ -177,7 +177,7 @@ API_MOD_IOCTL(DSTEST, void *hdl, int request, void *arg)
 
 API_MOD_ALL(DSTEST)
 
-API_MOD_INIT(DSTESTBLK, void **hdl, u8_t major, u8_t minor, const void *config)
+API_MOD_INIT(DSTESTBLK, void **hdl, u8_t major, u8_t minor, const char *config)
 {
         UNUSED_ARG3(major, minor, config);
         return sys_zalloc(512, hdl);

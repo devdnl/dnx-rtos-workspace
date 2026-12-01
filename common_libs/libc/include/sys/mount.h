@@ -179,12 +179,19 @@ static inline int umount(const char *mount_point)
 
 //==============================================================================
 /**
- * @brief Function initializes driver with configuration argument.
+ * @brief Function initializes driver.
  *
- * The driver_init() function initialize driver pointed by <i>mod_name</i>
- * and create file node pointed by <i>node_path</i>. If there is no need to
- * create node, then <i>node_path</i> can be <b>NULL</b>. Node can be created
- * later by using mknod() function.
+ * The driver_init() function initialize driver pointed by <i>mod_name</i>,
+ * configures it by configuration string <i>config</i> and creates file node
+ * pointed by <i>node_path</i>. If there is no need to create node, then
+ * <i>node_path</i> can be <b>NULL</b>. Node can be created later by using
+ * mknod() function.
+ *
+ * Configuration string is a list of <tt>key=value</tt> pairs (or flags)
+ * separated by commas. Keys of each driver are described in section
+ * "Configuration string" of <tt><module>_ioctl.h</tt> (the same string as
+ * request IOCTL_DEVICE__CONFIGURE_STR). The driver is configured before the
+ * node is created, on configuration error the driver is not initialized.
  *
  * Driver must exist in system to perform initialization. Driver's nodes can
  * be created only on file system which support it.
@@ -193,82 +200,35 @@ static inline int umount(const char *mount_point)
  * @param major         major driver number
  * @param minor         minor driver number
  * @param node_path     path where driver node should be created (or NULL)
- * @param config        configuration object (or NULL)
+ * @param config        configuration string (or NULL)
  *
  * @exception | @ref EINVAL
  * @exception | @ref ENOMEM
  * @exception | @ref EADDRINUSE
  *
- * @return On success, driver ID is returned. On error, \b -1 is returned, and
+ * @return On success, \b 0 is returned. On error, \b -1 is returned, and
  * <b>errno</b> is set appropriately.
  *
  * @b Example
  * @code
         // ...
 
-        static const TTY_config_t config = {
-                .input_file   = "/dev/ttyS0",
-                .output_file  = "/dev/ttyS0",
-                .clear_screen = true,
-        };
-        driver_init2("TTY", 0, 0, "/dev/tty0", &config);        // TTY as /dev/tty0
-
-        driver_init2("AFIO", 0, 0, NULL, NULL);                 // driver without node
+        driver_init("UART", 0, 0, "/dev/ttyS0", "baud=115200");           // UART0 as /dev/ttyS0
+        driver_init("TTY", 0, 0, "/dev/tty0", "input_file=/dev/ttyS0,output_file=/dev/ttyS0");
+        driver_init("AFM", 0, 0, NULL, NULL);                             // driver without node
 
         // ...
 
    @endcode
  *
- * @see driver_release(), driver_release2(), driver_init()
+ * @see driver_release(), driver_release2()
  */
 //==============================================================================
-static inline dev_t driver_init2(const char *mod_name, int major, int minor, const char *node_path, const void *config)
+static inline int driver_init(const char *mod_name, int major, int minor, const char *node_path,
+        const char *config)
 {
         int err = _libc_syscall(_LIBC_SYS_DRIVERINIT, mod_name, &major, &minor, node_path, config);
         return err ? -1 : 0;
-}
-
-//==============================================================================
-/**
- * @brief Function initializes driver.
- *
- * The driver_init() function initialize driver pointed by <i>mod_name</i>
- * and create file node pointed by <i>node_path</i>. If there is no need to
- * create node, then <i>node_path</i> can be <b>NULL</b>. Node can be created
- * later by using mknod() function.
- *
- * Driver must exist in system to perform initialization. Driver's nodes can
- * be created only on file system which support it.
- *
- * @param mod_name      module name
- * @param major         major driver number
- * @param minor         minor driver number
- * @param node_path     path where driver node should be created (or NULL)
- *
- * @exception | @ref EINVAL
- * @exception | @ref ENOMEM
- * @exception | @ref EADDRINUSE
- *
- * @return On success, driver ID is returned. On error, \b -1 is returned, and
- * <b>errno</b> is set appropriately.
- *
- * @b Example
- * @code
-        // ...
-
-        driver_init("UART", 0, 0, "/dev/uart0");   // UART0 as /dev/uart0
-        driver_init("AFIO", 0, 0, NULL);           // driver without node
-
-        // ...
-
-   @endcode
- *
- * @see driver_release(), driver_release2(), driver_init2()
- */
-//==============================================================================
-static inline dev_t driver_init(const char *mod_name, int major, int minor, const char *node_path)
-{
-        return driver_init2(mod_name, major, minor, node_path, NULL);
 }
 
 //==============================================================================

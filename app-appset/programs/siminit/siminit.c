@@ -162,17 +162,13 @@ static void create_base_file_system_structure(void)
 //==============================================================================
 static void initialize_basic_drivers(void)
 {
-        driver_init("RTC", 0, 0, "/dev/rtc");
+        driver_init("RTC", 0, 0, "/dev/rtc", NULL);
 
-        driver_init("GPIO", 0, 0, "/dev/gpio");
+        driver_init("GPIO", 0, 0, "/dev/gpio", NULL);
 
-        driver_init("UART", 0, 0, "/dev/ttyS0");
+        driver_init("UART", 0, 0, "/dev/ttyS0", NULL);
 
-        static const TTY_config_t TTY_config = {
-                .input_file = "/dev/ttyS0",
-                .output_file = "/dev/ttyS0",
-        };
-        driver_init2("TTY", 0, 0, "/dev/tty0", &TTY_config);
+        driver_init("TTY", 0, 0, "/dev/tty0", "input_file=/dev/ttyS0,output_file=/dev/ttyS0");
 }
 
 //==============================================================================
@@ -198,16 +194,16 @@ static void initialize_additional_drivers(void)
         for (int major = 1; major < SIM_UART_COUNT; major++) {
                 char path[16];
                 snprintf(path, sizeof(path), "/dev/ttyS%d", major);
-                driver_init("UART", major, 0, path);
+                driver_init("UART", major, 0, path, NULL);
         }
 
-        driver_init("TTY", 0, 1, "/dev/tty1");
-        driver_init("TTY", 0, 2, "/dev/tty2");
-        driver_init("TTY", 0, 3, "/dev/tty3");
+        driver_init("TTY", 0, 1, "/dev/tty1", NULL);
+        driver_init("TTY", 0, 2, "/dev/tty2", NULL);
+        driver_init("TTY", 0, 3, "/dev/tty3", NULL);
 
-        driver_init("ZERO", 0, 0, "/dev/zero");
-        driver_init("ZERO", 1, 0, "/dev/null");
-        driver_init("URANDOM", 0, 0, "/dev/urandom");
+        driver_init("ZERO", 0, 0, "/dev/zero", NULL);
+        driver_init("ZERO", 1, 0, "/dev/null", NULL);
+        driver_init("URANDOM", 0, 0, "/dev/urandom", NULL);
         chmod("/dev/zero", 0666); // device files of all users (others: only root)
         chmod("/dev/null", 0666);
         chmod("/dev/urandom", 0444);
@@ -262,10 +258,10 @@ static void mount_data_disk(u8_t disk)
         snprintf(global->part_path, sizeof(global->part_path), "/dev/hostdisk%u", disk);
         snprintf(global->disk_path, sizeof(global->disk_path), "/dev/sd%c", letter);
 
-        if ((driver_init("HOSTDISK", disk, 0, global->part_path) != 0) ||
-                (driver_init2("PART", disk, 0, global->disk_path,
-                         &(const PART_config_t) {.path = global->part_path, .nodes = global->disk_path}) !=
-                        0)) {
+        snprintf(global->str, sizeof(global->str), "path=%s,nodes=%s", global->part_path, global->disk_path);
+
+        if ((driver_init("HOSTDISK", disk, 0, global->part_path, NULL) != 0) ||
+                (driver_init("PART", disk, 0, global->disk_path, global->str) != 0)) {
                 return;
         }
 
@@ -293,7 +289,7 @@ static void mount_data_disk(u8_t disk)
 //==============================================================================
 static void mount_file_systems(void)
 {
-        if (driver_init("HOSTDISK", ROMFS_HOST_DISK, 0, "/dev/rom") == 0) {
+        if (driver_init("HOSTDISK", ROMFS_HOST_DISK, 0, "/dev/rom", NULL) == 0) {
                 if (mount("romfs", "/dev/rom", "/etc", "validate") != 0) {
                         perror("romfs");
                 }
@@ -332,21 +328,21 @@ static void mount_appsets(void)
         for (const appset_ref_t *ref = __start_dnx_appset_tables; ref && (ref < __stop_dnx_appset_tables);
                 ref++, n++) {
 
-                const MEMBLOCK_config_t config = {
-                        .memory_address = (uint32_t)ref->table,
-                        .block_size = ref->size,
-                        .access = O_RDONLY,
-                };
-
                 snprintf(global->disk_path, sizeof(global->disk_path), "/dev/appset%u", n);
+                snprintf(global->str, sizeof(global->str), "memory_address=%#lx,block_size=%lu,access=rdonly",
+                        (unsigned long)(uintptr_t)ref->table, (unsigned long)ref->size);
+
+                if (driver_init("MEMBLOCK", n, 0, global->disk_path, global->str) != 0) {
+                        printf("Appset %s not mounted: %s\n", ref->name, strerror(errno));
+                        continue;
+                }
+
                 snprintf(global->str, sizeof(global->str), APPSETS_DIR "/%s", ref->name);
 
                 mkdir(APPSETS_DIR, 0777);
                 mkdir(global->str, 0777);
 
-                if ((driver_init2("MEMBLOCK", n, 0, global->disk_path, &config) != 0) ||
-                        (mount("appsetfs", global->disk_path, global->str, "") != 0)) {
-
+                if (mount("appsetfs", global->disk_path, global->str, "") != 0) {
                         printf("Appset %s not mounted: %s\n", ref->name, strerror(errno));
                         remove(global->str);
                 }
@@ -402,7 +398,7 @@ static void initialize_network(void)
          * --tap <name> option or the board script attached Ethernet models
          * (eth.attach()). Interface is configured by the netmgr program.
          */
-        if (driver_init("ETH", 0, 0, "/dev/eth") == 0) {
+        if (driver_init("ETH", 0, 0, "/dev/eth", NULL) == 0) {
                 static const process_attr_t attr = {
                         .cwd = "/",
                         .fd_stderr = -1,

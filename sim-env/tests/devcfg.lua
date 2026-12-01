@@ -88,9 +88,28 @@ test("MEMBLOCK configuration (block_size, access)", function()
     run("modprobe -c /dev/mb-test access=rdwr")
 end)
 
+test("Key found inside other key without comma (UART xbaud)", function()
+    -- regression: search of "baud=" inside "xbaud=" without next comma crashed the kernel
+    run("modprobe -c /dev/ttyS1 xbaud=5")
+end)
+
+test("Flag is not found inside other key (hostfs ro)", function()
+    lfs.mkdir("/tmp/hw")
+    run("mount host://host hostfs /tmp/hw xro")
+    local f = io.open("/tmp/hw/flag-test", "wb")
+    local ok = f and f:write("x") and true
+    if f then
+        f:close()
+        os.remove("/tmp/hw/flag-test")
+    end
+    run("umount /tmp/hw")
+    expect(ok, "xro: file system mounted read-only")
+end)
+
 test("Invalid values are rejected", function()
     expect(fails("modprobe -c /dev/ttyS1 parity=bad"), "UART parity=bad accepted")
     expect(fails("modprobe -c /dev/ttyS1 stop_bits=3"), "UART stop_bits=3 accepted")
+    expect(fails("modprobe -c /dev/ttyS1 stop_bits=0"), "UART stop_bits=0 accepted (index of name)")
     expect(fails("modprobe -c /dev/mb-test access=execute"), "MEMBLOCK access=execute accepted")
     expect(fails("modprobe -c /dev/fbr-test read_path=/tmp/fb_in"), "FBRIDGE without write_path accepted")
 end)

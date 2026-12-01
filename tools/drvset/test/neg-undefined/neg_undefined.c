@@ -3,8 +3,7 @@
 
 extern int _vfs_init(void); /* kernel internal function, not exported */
 
-
-API_MOD_INIT(DSNEGUNDEF, void **hdl, u8_t major, u8_t minor, const void *config)
+API_MOD_INIT(DSNEGUNDEF, void **hdl, u8_t major, u8_t minor, const char *config)
 {
         UNUSED_ARG4(hdl, major, minor, config);
         return _vfs_init();

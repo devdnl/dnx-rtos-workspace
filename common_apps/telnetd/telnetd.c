@@ -565,12 +565,14 @@ static int telnet_thread(void *arg)
         snprintf(tty_path, sizeof(tty_path), "/dev/telnet%d", slot);
         remove(tty_path);
 
-        TTY_config_t tty_config = {.input_file = pipe_in_name, .output_file = pipe_out_name};
-        if (driver_init2("TTY", TTY_MAJOR_BASE + slot, 0, tty_path, &tty_config) != 0) {
+        char tty_conf[2 * PATH_LEN + 24];
+        snprintf(tty_conf, sizeof(tty_conf), "input_file=%s,output_file=%s", pipe_in_name, pipe_out_name);
+
+        if (driver_init("TTY", TTY_MAJOR_BASE + slot, 0, tty_path, tty_conf) != 0) {
                 // terminal left by previous connection (release failed)
                 tty_release(slot);
                 remove(tty_path);
-                tty_ok = driver_init2("TTY", TTY_MAJOR_BASE + slot, 0, tty_path, &tty_config) == 0;
+                tty_ok = driver_init("TTY", TTY_MAJOR_BASE + slot, 0, tty_path, tty_conf) == 0;
         } else {
                 tty_ok = true;
         }

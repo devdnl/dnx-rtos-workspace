@@ -166,41 +166,37 @@ static void initialize_basic_drivers(void)
          *    If file is not needed (because port is not used from application)
          *    then node is not necessary (use NULL or empty string as file name).
          */
-        driver_init("GPIO", 0, 0, "/dev/gpio");
-        driver_init("GPIO", 1, 0, NULL);
-        driver_init("GPIO", 2, 0, NULL);
-        driver_init("GPIO", 3, 0, NULL);
-        driver_init("GPIO", 4, 0, NULL);
-        driver_init("GPIO", 5, 0, NULL);
-        driver_init("GPIO", 6, 0, NULL);
-        driver_init("GPIO", 7, 0, NULL);
-        driver_init("GPIO", 8, 0, NULL);
-        driver_init("GPIO", 9, 0, NULL);
-        driver_init("GPIO", 10, 0, NULL);
-        driver_init("GPIO", 11, 0, NULL);
+        driver_init("GPIO", 0, 0, "/dev/gpio", NULL);
+        driver_init("GPIO", 1, 0, NULL, NULL);
+        driver_init("GPIO", 2, 0, NULL, NULL);
+        driver_init("GPIO", 3, 0, NULL, NULL);
+        driver_init("GPIO", 4, 0, NULL, NULL);
+        driver_init("GPIO", 5, 0, NULL, NULL);
+        driver_init("GPIO", 6, 0, NULL, NULL);
+        driver_init("GPIO", 7, 0, NULL, NULL);
+        driver_init("GPIO", 8, 0, NULL, NULL);
+        driver_init("GPIO", 9, 0, NULL, NULL);
+        driver_init("GPIO", 10, 0, NULL, NULL);
+        driver_init("GPIO", 11, 0, NULL, NULL);
 
         /*
          * 2. Next part of drivers that can be initialized at this early stage.
          */
-        driver_init("AFM", 0, 0, NULL);               // alternative function configuration
-        driver_init("CLK", 0, 0, "/dev/clk");         // system clock configuration
-        driver_init("DMA", 0, 0, "/dev/DMA");         // DMA configuration
-        driver_init("EMI", 0, 0, NULL);               // SDRAM
-        driver_init("URANDOM", 0, 0, "/dev/urandom"); // random generator (after CLK: RNG clock)
+        driver_init("AFM", 0, 0, NULL, NULL);               // alternative function configuration
+        driver_init("CLK", 0, 0, "/dev/clk", NULL);         // system clock configuration
+        driver_init("DMA", 0, 0, "/dev/DMA", NULL);         // DMA configuration
+        driver_init("EMI", 0, 0, NULL, NULL);               // SDRAM
+        driver_init("URANDOM", 0, 0, "/dev/urandom", NULL); // random generator (after CLK: RNG clock)
         chmod("/dev/urandom", 0444);                  // device files are only for root by default
 
         /*
          * NOTE: make sure that UART1 is used as terminal output!
          *       Some BSPs use UART2 as default terminal output.
          */
-        driver_init("UART", __CPU_UART_TERM__, 0,
-                "/dev/ttyS0"); // UART1 will be used as TTY I/O
+        driver_init("UART", __CPU_UART_TERM__, 0, "/dev/ttyS0", NULL); // UART1 will be used as TTY I/O
 
-        static const TTY_config_t TTY_config = {
-                .input_file = "/dev/ttyS0",
-                .output_file = "/dev/ttyS0",
-        };
-        driver_init2("TTY", 0, 0, "/dev/tty0", &TTY_config); // first user terminal
+        // first user terminal
+        driver_init("TTY", 0, 0, "/dev/tty0", "input_file=/dev/ttyS0,output_file=/dev/ttyS0");
 }
 
 //==============================================================================
@@ -269,30 +265,22 @@ static void initialize_additional_drivers(void)
          *    by using Configtool. Number of terminals depends on user needs.
          *    In special cases TTY terminals does not need to be initialized.
          */
-        driver_init("TTY", 0, 1, "/dev/tty1");
-        driver_init("TTY", 0, 2, "/dev/tty2");
-        driver_init("TTY", 0, 3, "/dev/tty3");
+        driver_init("TTY", 0, 1, "/dev/tty1", NULL);
+        driver_init("TTY", 0, 2, "/dev/tty2", NULL);
+        driver_init("TTY", 0, 3, "/dev/tty3", NULL);
 
         /*
          * 2. If real time clock is needed then RTC driver should be initialized.
          */
-        driver_init("RTC", 0, 0, "/dev/rtc");
+        driver_init("RTC", 0, 0, "/dev/rtc", NULL);
 
         /*
          * 3. Ethernet interface initialization and MAC setup
          */
-        driver_init("ETH", 0, 0, "/dev/eth");
+        driver_init("ETH", 0, 0, "/dev/eth", "mac=C2:70:50:FF:FF:78,autoneg=yes,speed=100,duplex=full");
 
         fd = open("/dev/eth", O_RDWR);
         if (fd >= 0) {
-                ETHIF_config_t conf = {
-                        .MAC = {0xC2, 0x70, 0x50, 0xFF, 0xFF, 0x78},
-                        .auto_negotiation = true,
-                        .speed = ETHIF_SPEED__100Mbps,
-                        .duplex = ETHIF_DUPLEX__FULL,
-                };
-
-                ioctl(fd, IOCTL_ETHIF__CONFIGURE, &conf);
                 ioctl(fd, IOCTL_ETHIF__START);
 
                 close(fd);
@@ -311,21 +299,10 @@ static void mount_file_systems(void)
         /*
          * SD card
          */
-        driver_init2("SDMMC", 0, 0, "/dev/sdmmc0",
-                &(const SDMMC_config_t) {
-                        .device_type = SDMMC_DEVICE_TYPE__SD,
-                        .clock_edge = SDMMC_CLOCK_EDGE__RISING,
-                        .bus_wide = SDMMC_BUS_WIDE__4BIT,
-                        .speed_mode = SDMMC_SPEED_MODE__HIGH,
-                        .card_timeout = 500,
-                        .clock_div = 1,
-                        .clock_power_save = false,
-                        .hardware_flow_ctrl = true,
-                });
+        driver_init("SDMMC", 0, 0, "/dev/sdmmc0", "bus_wide=4,speed_mode=high,hw_flow_ctrl=yes");
 
         /* /dev/sd0 (whole card), partitions: /dev/sd0p1, ..., named GPT partitions: /dev/sd0-<name> */
-        driver_init2("PART", 0, 0, "/dev/sd0",
-                &(const PART_config_t) {.path = "/dev/sdmmc0", .nodes = "/dev/sd0"});
+        driver_init("PART", 0, 0, "/dev/sd0", "path=/dev/sdmmc0,nodes=/dev/sd0");
 
         mkdir("/mnt", 0777);
         mount("fatfs", "/dev/sd0p1", "/mnt", "");
@@ -335,12 +312,8 @@ static void mount_file_systems(void)
          * ROMFS partition (config/app-romfs: __ROMFS_ADDRESS__, __ROMFS_SIZE__),
          * romfs finds the image by its header (erased partition: mount error)
          */
-        driver_init2("MEMBLOCK", 0, 0, "/dev/romfs",
-                &(MEMBLOCK_config_t) {
-                        .memory_address = 0x08080000,
-                        .block_size = 0x80000,
-                        .access = O_RDONLY,
-                });
+        driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
+                "memory_address=0x08080000,block_size=0x80000,access=rdonly");
 
         mount("romfs", "/dev/romfs", "/etc", "validate");
 }

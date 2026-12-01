@@ -44,6 +44,9 @@
 #             registration, driver initialization by modprobe, read, release, fstest on file
 #             system dsramfs of the partition, partition with incorrect header (started in
 #             separate simulator), skipped without image,
+#           - SDMMC driver (sim-env/tests/sdmmc.lua): common part of the driver with simulator low level
+#             driver (card is host disk 7, key host_disk), configuration strings, reinitialization of the card by
+#             modprobe -c, transfers, ext4 on the card,
 #           - block layer (sim-env/tests/blkdev.lua): unaligned requests and bounce buffers on host disk
 #             with emulated constraints (block size, buffer alignment), fstest on ext2 on that disk,
 #             image is checked by e2fsck,
@@ -180,6 +183,10 @@ MKEXT_DISK_SIZE = 120 * 1024 * 1024
 # block layer test disk (HOSTDISK with emulated constraints, ext2 created by mkext)
 BLK_DISK = 4
 BLK_DISK_SIZE = 16 * 1024 * 1024
+
+# card of SDMMC driver 0 (host disk selected by key host_disk, sim-env/tests/sdmmc.lua)
+SDMMC_DISK = 7
+SDMMC_DISK_SIZE = 16 * 1024 * 1024
 
 # asynchronous messages: board engine (models) and netmgr daemon (network configuration)
 ASYNC_MESSAGE = re.compile(r"(\[board\] |NM: )[^\n]*\n+")
@@ -1018,6 +1025,10 @@ class TestRunner:
         with open(part_disk, "wb") as f:
             f.truncate(PART_DISK_SIZE)
 
+        sdmmc_disk = os.path.join(tmpdir, "sdmmc.img")
+        with open(sdmmc_disk, "wb") as f:
+            f.truncate(SDMMC_DISK_SIZE)
+
         romfs = os.path.join(tmpdir, "romfs.img")
         try:
             create_romfs_image(romfs, args.root, tmpdir)
@@ -1042,6 +1053,7 @@ class TestRunner:
         argv += ["--disk", "%u=%s" % (BLK_DISK, blk_disk)]
         argv += ["--disk", "%u=%s" % (PART_DISK, part_disk)]
         argv += ["--disk", "%u=%s" % (MKEXT_DISK, mkext_disk)]
+        argv += ["--disk", "%u=%s" % (SDMMC_DISK, sdmmc_disk)]
         if romfs:
             argv += ["--disk", "3=%s:ro" % romfs]
         if args.tap:
@@ -1243,6 +1255,7 @@ class TestRunner:
         # users and file permissions (ramfs, flatfs on /dev/sdb1 before fstest, FAT mount options)
         self.summary_test(sim, "perm: users and files", "/host/sim-env", "lua perm.lua", FSTEST_TIMEOUT)
         self.summary_test(sim, "part: GPT, MBR, fdisk", "/host/sim-env", "lua part.lua", FSTEST_TIMEOUT)
+        self.summary_test(sim, "sdmmc: card, configuration", "/host/sim-env", "lua sdmmc.lua", FSTEST_TIMEOUT)
 
         # mkext on areas of disk 6, fstest on the last one (ext4 with journal, 4 KiB blocks)
         self.summary_test(sim, "mkext: sizes and options", "/host/sim-env",

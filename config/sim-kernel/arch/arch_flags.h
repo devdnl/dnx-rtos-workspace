@@ -631,7 +631,7 @@
 #         this:AddItem("Priority 0", "0")
 #     end
 #
-#     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC"}
+#     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC", "SDMMC"}
 # end
 #++*/
 
@@ -1099,9 +1099,9 @@ __ENABLE_RTC__=_YES_
 #     this:SetFlagValue("__ENABLE_SDMMC__", "_NO_")
 # end
 #--*/
-#define __ENABLE_SDMMC__ _NO_
+#define __ENABLE_SDMMC__ _YES_
 #/*
-__ENABLE_SDMMC__=_NO_
+__ENABLE_SDMMC__=_YES_
 #*/
 
 #/*--
