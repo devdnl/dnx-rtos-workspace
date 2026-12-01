@@ -14,6 +14,16 @@ local function test(name, fn)
     print(ok and "[SUCCESS]" or ("[FAILURE] " .. tostring(err)))
 end
 
+-- create device file if not exists (modprobe)
+local function modprobe(args)
+    if require("lfs").attributes(DEV) then
+        return
+    end
+    local p = assert(io.popen("modprobe -i " .. args, "r"))
+    local out = p:read("a")
+    assert(p:close(), out)
+end
+
 local function write(reg, value)
     assert(spi.transceive(DEV, string.char(0x40, reg, value)))
 end
@@ -22,6 +32,10 @@ local function read(reg)
     local r = assert(spi.transceive(DEV, string.char(0x41, reg, 0)))
     return r:byte(3)
 end
+
+test("create SPI device", function()
+    modprobe("SPI 1 20 " .. DEV .. " -c mode=0,clk_divider=5,cs_port=2,cs_pin=2")
+end)
 
 test("register write and read", function()
     for i = 0, 255 do

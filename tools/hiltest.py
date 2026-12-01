@@ -268,7 +268,7 @@ class Runner:
         self.console.run("mkdir " + dir)    # can exist after previous run
         self.test(name, "fstest", FSTEST_TIMEOUT, setup=("cd " + dir,))
 
-    def lua_test(self, name, feature, script, setup):
+    def lua_test(self, name, feature, script):
         if not self.selected(name):
             return
 
@@ -282,7 +282,7 @@ class Runner:
             self.recover()
             return
 
-        self.test(name, "lua " + dst, setup=setup)
+        self.test(name, "lua " + dst)
 
     # output of board command in the log only (diagnostics)
     def board_log(self, cmd):
@@ -329,10 +329,8 @@ class Runner:
         self.fstest("fstest: sd fatfs", "/mnt/", "sdcard")
         self.fstest("fstest: sd flatfs", "/tmp/", "sd_flatfs")
         self.network_test()
-        self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua",
-                      ("modprobe -i I2C 0 20 /dev/hil-ds2482 -c address=0x18",))
-        self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua",
-                      ("modprobe -i SPI 1 20 /dev/hil-mcp -c mode=0,clk_divider=5,cs_port=2,cs_pin=2",))
+        self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
+        self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
 
     def execute(self):
         # not in build/: it is removed by "make clean" of the build command

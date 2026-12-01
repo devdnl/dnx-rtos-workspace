@@ -13,6 +13,16 @@ local function test(name, fn)
     print(ok and "[SUCCESS]" or ("[FAILURE] " .. tostring(err)))
 end
 
+-- create device file if not exists (modprobe)
+local function modprobe(args)
+    if require("lfs").attributes(DEV) then
+        return
+    end
+    local p = assert(io.popen("modprobe -i " .. args, "r"))
+    local out = p:read("a")
+    assert(p:close(), out)
+end
+
 local function write(...)
     local f = assert(io.open(DEV, "r+b"))
     f:setvbuf("no")
@@ -78,6 +88,10 @@ local function crc8(t)
     end
     return crc
 end
+
+test("create I2C device", function()
+    modprobe("I2C 0 20 " .. DEV .. " -c address=0x18")
+end)
 
 test("DS2482 reset and configuration", function()
     write(0xF0)
