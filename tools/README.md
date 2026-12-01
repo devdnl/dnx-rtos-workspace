@@ -13,3 +13,5 @@ definition example `workspace_sync.toml`).
 
 Files are updated together with the workspace, so do not put scripts and
 tools of your project here: use `utils/` for them.
+
+`hiltest.py` executes tests on a real board (flash, serial console), see `hil/README.md`.

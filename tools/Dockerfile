@@ -24,6 +24,7 @@ RUN zypper --non-interactive refresh &&\
     which\
     libtool\
     pkgconf gawk\
+    iputils \
     jimtcl jimtcl-devel\
     libusb-1_0-0 libusb-1_0-devel\
     libjaylink libjaylink-devel libjaylink0\
