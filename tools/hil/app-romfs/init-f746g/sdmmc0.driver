@@ -1,0 +1,5 @@
+# SD card controller /dev/sdmmc0 (4-bit bus, high speed)
+description = SD card controller
+module = SDMMC
+node = /dev/sdmmc0
+config = bus_wide=4,speed_mode=high,hw_flow_ctrl=yes

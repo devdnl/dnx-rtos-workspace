@@ -1555,7 +1555,7 @@
 		["__OS_HEAP_OVERFLOW_CHECK__"]="_NO_";
 		["__OS_HEAP_SANITY_CHECK__"]="_NO_";
 		["__OS_HOSTNAME__"]="\"stm32f746g-disco\"";
-		["__OS_INIT_PROG__"]="\"initd\"";
+		["__OS_INIT_PROG__"]="\"initsys --gpio 11 --driver AFM --driver CLK:0:0:/dev/clk --driver DMA:0:0:/dev/DMA --driver EMI --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0 --romfs memory_address=0x080E0000,block_size=0x20000,access=rdonly --units /etc/init-f746g\"";
 		["__OS_IO_STACK_DEPTH__"]="240";
 		["__OS_IRQ_STACK_DEPTH__"]="32";
 		["__OS_MONITOR_CPU_LOAD__"]="_YES_";

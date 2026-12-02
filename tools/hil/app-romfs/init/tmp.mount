@@ -1,0 +1,7 @@
+# flatfs partition of the SD card mounted in /tmp (temporary files, checked at mount)
+description = Temporary files on SD card (/tmp)
+type = flatfs
+source = /dev/sd0p2
+target = /tmp
+options = check
+after = sd0

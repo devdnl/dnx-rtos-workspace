@@ -1,0 +1,7 @@
+# Makefile for GNU make
+
+# early stage (drivers of console and /etc selected by arguments) and service manager
+CSRC_PROGRAMS   += $(PROG_ROOT_INITSYS)initsys/initsys.c
+CSRC_PROGRAMS   += $(PROG_ROOT_INITSYS)initsys/initsys_core.c
+CXXSRC_PROGRAMS +=
+HDRLOC_PROGRAMS += $(PROG_ROOT_INITSYS)initsys/

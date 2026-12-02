@@ -3,7 +3,8 @@
 
 @author Daniel Zorychta
 
-@brief  Service manager: early system initialization of board.
+@brief  Service manager: early system initialization (drivers of console and
+        /etc selected by arguments) and start of the service manager.
 
         MIT License
 
@@ -247,7 +248,7 @@ int main(int argc, char *argv[])
 {
         options_t opt = {.romfs = ROMFS_DEFAULT, .argc = argc, .argv = argv};
 
-        // options of board part are removed from arguments of service manager
+        // options of early stage are removed from arguments of service manager
         char *args[argc + 1];
         int count = 0;
 

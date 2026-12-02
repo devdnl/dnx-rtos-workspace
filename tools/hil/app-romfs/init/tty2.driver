@@ -1,0 +1,5 @@
+# virtual terminal /dev/tty2 (F3), output of netmgr
+description = Virtual terminal 2 (F3)
+module = TTY
+minor = 2
+node = /dev/tty2

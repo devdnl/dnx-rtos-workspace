@@ -12,7 +12,8 @@
 #             --romfs) and of the service manager (-d/--units, -q/--quiet), drivers known by the kernel
 #             and enabled in the configuration, nodes of the console and of files in driver
 #             configurations (e.g. input_file of TTY) created by earlier drivers,
-#           - unit files: checked by "initsys --check" executed in the POSIX simulator (the same
+#           - unit files: modules of driver units known and enabled in the configuration, units
+#             checked by "initsys --check" executed in the POSIX simulator (the same
 #             code as on the board), the directory is mounted by hostfs. Requires the simulator
 #             (make build-sim), skipped by option --no-sim. Units directory of the board in /etc
 #             (option --units of initsys, default /etc/init) is found in the ROMFS directory
@@ -22,7 +23,11 @@
 #         options --config (kernel configuration), --appset and --romfs-dir, e.g.:
 #             tools/initcheck.py --config my-kernel --appset my-appset --romfs-dir my-romfs
 #         Paths are relative to the current directory or to the workspace, --config can be a
-#         name of directory in config/.
+#         name of directory in config/. A BSP file is checked without import by option --bsp
+#         (configuration of the file selected by --config, default app-kernel), e.g. the tests on
+#         a real board:
+#             tools/initcheck.py --bsp tools/hil/bsp/stm32h747i-disc1.bsp --appset tools/hil/app-appset
+#                                --romfs-dir tools/hil/app-romfs
 #
 #         Exit status: 0 - no errors (warnings are allowed), 1 - errors.
 #
@@ -40,7 +45,7 @@ import tempfile
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKSPACE = os.path.dirname(TOOLS_DIR)
 
-GPIO_PORTS_MAX = 32  # the same as in app-appset/programs/initsys/initsys.c
+GPIO_PORTS_MAX = 32  # the same as in common_apps/initsys/initsys.c
 DRIVER_SPEC_LEN = 128
 DEFAULT_ROMFS = "memory_address=0x08080000,block_size=0x80000,access=rdonly"
 SIM_TIMEOUT = 30
@@ -78,6 +83,32 @@ def read_flags(path):
     except OSError:
         pass
     return flags
+
+
+def read_bsp_flags(path, config, rel):
+    # flags of file config/<config>/<rel> in BSP file (e.g. ["__OS_INIT_PROG__"]="\"initd\"";)
+    flags = {}
+    section = None
+    key = "config/%s/%s" % (config, rel)
+    try:
+        with open(path) as f:
+            for line in f:
+                m = re.match(r'\s*\["([^"]+)"\]=\{', line)
+                if m:
+                    section = m.group(1)
+                    continue
+                m = re.match(r'\s*\["(__\w+__)"\]="((?:[^"\\]|\\.)*)";', line)
+                if m and section == key:
+                    flags[m.group(1)] = re.sub(r'\\(.)', r'\1', m.group(2))
+    except OSError:
+        pass
+    return flags
+
+
+def config_flags(args, rel):
+    if args.bsp:
+        return read_bsp_flags(args.bsp, os.path.basename(args.config), rel)
+    return read_flags(os.path.join(args.config, rel))
 
 
 def c_string(value):
@@ -136,11 +167,11 @@ def check_arguments(args, rep):
     if args.init is not None:
         cmdline = args.init
     else:
-        flags = read_flags(os.path.join(args.config, "os", "os_flags.h"))
+        flags = config_flags(args, "os/os_flags.h")
         value = flags.get("__OS_INIT_PROG__")
         if value is None:
             rep.error("%s: __OS_INIT_PROG__ not found (not a kernel configuration?)"
-                      % os.path.join(args.config, "os", "os_flags.h"))
+                      % (args.bsp or os.path.join(args.config, "os", "os_flags.h")))
             return None
         cmdline = c_string(value)
         if cmdline is None:
@@ -168,7 +199,7 @@ def check_arguments(args, rep):
     if not os.path.exists(program) and not os.path.exists(program + ".mk"):
         rep.error("program initsys is not in the appset %s" % args.appset)
 
-    arch = read_flags(os.path.join(args.config, "arch", "arch_flags.h"))
+    arch = config_flags(args, "arch/arch_flags.h")
     drivers_dir = os.path.join(WORKSPACE, "kernel", "src", "drivers")
 
     def check_module(module, option):
@@ -176,7 +207,7 @@ def check_arguments(args, rep):
             rep.error("%s: unknown driver %s" % (option, module))
         elif arch.get("__ENABLE_%s__" % module.upper()) != "_YES_":
             rep.error("%s: driver %s is disabled in %s (__ENABLE_%s__)"
-                      % (option, module, args.config, module.upper()))
+                      % (option, module, args.bsp or args.config, module.upper()))
 
     nodes = {}       # node -> option which created it
     instances = set()
@@ -201,6 +232,11 @@ def check_arguments(args, rep):
                           "numbers 0..255)" % option)
             else:
                 check_module(drv["module"], option)
+
+                terminals = tty_terminals(args) if drv["module"].upper() == "TTY" else None
+                if terminals is not None and drv["minor"] >= terminals:
+                    rep.error("%s: TTY minor %d, configuration has %d terminals (__TTY_NUMBER_OF_TERM__)"
+                              % (option, drv["minor"], terminals))
 
                 key = (drv["module"], drv["major"], drv["minor"])
                 if key in instances:
@@ -283,6 +319,41 @@ def check_arguments(args, rep):
 # --------------------------------------------------------------------------------------------------
 # check of unit files in the simulator
 # --------------------------------------------------------------------------------------------------
+def tty_terminals(args):
+    # number of terminals of TTY driver (minor numbers 0..n-1)
+    value = config_flags(args, "arch/noarch/tty_flags.h").get("__TTY_NUMBER_OF_TERM__")
+    return number(value, 255) if value else None
+
+
+def check_unit_drivers(args, rep):
+    # modules of driver units known by the kernel and enabled in the configuration (the simulator
+    # has other configuration)
+    arch = config_flags(args, "arch/arch_flags.h")
+    drivers_dir = os.path.join(WORKSPACE, "kernel", "src", "drivers")
+
+    for name in sorted(os.listdir(args.units)):
+        if not name.endswith(".driver"):
+            continue
+        keys = {}
+        with open(os.path.join(args.units, name)) as f:
+            for line in f:
+                key, _, value = line.partition("=")
+                keys[key.strip()] = value.strip()
+        module = keys.get("module")
+        if not module:
+            continue
+        terminals = tty_terminals(args) if module.upper() == "TTY" else None
+        minor = number(keys.get("minor", "0"), 255)
+        if terminals is not None and minor is not None and minor >= terminals:
+            rep.error("%s: TTY minor %d, configuration has %d terminals (__TTY_NUMBER_OF_TERM__)"
+                      % (name, minor, terminals))
+        if not os.path.isdir(os.path.join(drivers_dir, module.lower())):
+            rep.error("%s: unknown driver %s" % (name, module))
+        elif arch.get("__ENABLE_%s__" % module.upper()) != "_YES_":
+            rep.error("%s: driver %s is disabled in %s (__ENABLE_%s__)"
+                      % (name, module, args.bsp or args.config, module.upper()))
+
+
 def check_units(args, units_dir, rep):
     # directory of the board in /etc is a directory of app-romfs
     if args.units is None:
@@ -298,6 +369,10 @@ def check_units(args, units_dir, rep):
 
     if not os.path.isdir(args.units):
         rep.error("%s: directory not found" % args.units)
+        return
+
+    check_unit_drivers(args, rep)
+    if args.no_sim:
         return
 
     for path in (args.sim, args.rom):
@@ -344,6 +419,8 @@ def main():
     parser = argparse.ArgumentParser(description="Check of the start configuration of initsys.")
     parser.add_argument("--config", default="app-kernel",
                         help="kernel configuration: directory or name in config/ (default: app-kernel)")
+    parser.add_argument("--bsp", help="BSP file instead of config/ (configuration --config of the file, "
+                        "e.g. tools/hil/bsp/stm32h747i-disc1.bsp)")
     parser.add_argument("--appset", default="app-appset", help="appset with program initsys (default: app-appset)")
     parser.add_argument("--romfs-dir", default="app-romfs",
                         help="content of ROMFS mounted in /etc on the board (default: app-romfs)")
@@ -353,24 +430,33 @@ def main():
     parser.add_argument("--sim", default=os.path.join(WORKSPACE, "build", "dnx-sim"), help="simulator")
     parser.add_argument("--rom", default=os.path.join(WORKSPACE, "build", "sim-romfs.bin"),
                         help="ROMFS image of simulator")
-    parser.add_argument("--no-sim", action="store_true", help="unit files are not checked")
+    parser.add_argument("--no-sim", action="store_true", help="unit files are not checked in the simulator "
+                        "(only modules of driver units)")
     args = parser.parse_args()
 
-    args.config = find_dir(args.config, WORKSPACE, os.path.join(WORKSPACE, "config"))
+    if args.bsp:
+        args.bsp = os.path.abspath(args.bsp if os.path.isfile(args.bsp) else os.path.join(WORKSPACE, args.bsp))
+        if not os.path.isfile(args.bsp):
+            print("ERROR:   --bsp %s: file not found" % args.bsp)
+            return 1
+        args.config = os.path.basename(os.path.normpath(args.config))
+    else:
+        args.config = find_dir(args.config, WORKSPACE, os.path.join(WORKSPACE, "config"))
     args.appset = find_dir(args.appset, WORKSPACE)
     args.romfs_dir = find_dir(args.romfs_dir, WORKSPACE)
     if args.units:
         args.units = find_dir(args.units, WORKSPACE)
 
-    print("configuration: %s, appset: %s, ROMFS: %s" % (args.config, args.appset, args.romfs_dir))
-    for path, name in ((args.config, "--config"), (args.appset, "--appset")):
+    print("configuration: %s%s, appset: %s, ROMFS: %s"
+          % (args.config, " of " + args.bsp if args.bsp else "", args.appset, args.romfs_dir))
+    for path, name in (() if args.bsp else ((args.config, "--config"),)) + ((args.appset, "--appset"),):
         if not os.path.isdir(path):
             print("ERROR:   %s %s: directory not found" % (name, path))
             return 1
 
     rep = Report()
     units_dir = check_arguments(args, rep)
-    if not args.no_sim and not rep.not_initsys:
+    if not rep.not_initsys:
         check_units(args, units_dir, rep)
 
     print("== %s: %d errors, %d warnings" % ("FAILED" if rep.errors else "OK", rep.errors, rep.warnings))

@@ -1,0 +1,5 @@
+# random number generator /dev/urandom (read only for all users)
+description = Random number generator
+module = URANDOM
+node = /dev/urandom
+mode = 444

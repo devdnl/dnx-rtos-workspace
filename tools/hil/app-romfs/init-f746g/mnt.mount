@@ -1,0 +1,8 @@
+# FAT partition of the SD card mounted in /mnt; units of the card are in /mnt/init
+description = SD card FAT partition (/mnt)
+type = fatfs
+source = /dev/sd0-fat32
+target = /mnt
+after = sd0
+# additional units on the card (optional)
+units = init

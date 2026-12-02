@@ -12,8 +12,23 @@ The tests do not use the configuration and the application of the project:
 |------|---------|
 | `<board>.ini` | serial port, commands, features of the test station |
 | `bsp/<board>.bsp` | configuration of the system |
-| `app-appset/` | `initd` and programs used by the tests (with some diagnostic ones) |
-| `app-romfs/`  | network configuration, accounts, DNS |
+| `app-appset/` | `initsys` and programs used by the tests (with some diagnostic ones) |
+| `app-romfs/`  | units of `initsys`, network configuration, accounts, DNS |
+
+The boards start by `initsys`: drivers of the console and the ROMFS partition are given by
+`__OS_INIT_PROG__` of the BSP, other drivers, mounts and services by units of the board:
+
+| Board | Units | Difference |
+|-------|-------|------------|
+| STM32H747I-DISC1 | `app-romfs/init/` (as `app-romfs` of the project) | |
+| STM32F746G-DISCO | `app-romfs/init-f746g/` (`--units /etc/init-f746g`) | no `urandom.driver` (driver disabled), no `tty3.driver` (3 terminals), 11 GPIO ports, ROMFS at `0x080E0000` |
+
+The configuration of `initsys` is checked on PC by:
+
+    tools/initcheck.py --bsp tools/hil/bsp/stm32h747i-disc1.bsp --appset tools/hil/app-appset \
+                       --romfs-dir tools/hil/app-romfs
+    tools/initcheck.py --bsp tools/hil/bsp/stm32f746g-disco.bsp --appset tools/hil/app-appset \
+                       --romfs-dir tools/hil/app-romfs
 
 The build command is executed in a copy of the workspace, `build-hil/<board>/`, made from the
 current files (not committed changes of the kernel and programs are tested). `config/` and `build/`
@@ -61,6 +76,13 @@ port must be accessible by this user, e.g. host file `/etc/udev/rules.d/99-dnx-h
     SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", MODE="0666"
 
 Then `sudo udevadm control --reload` and reconnect the board (the rules give access to all users).
+
+## Service manager
+
+Boards started by `initsys` (skipped on other boards): `initsys: units` fails on a unit in state
+`failed` after the boot, `initsys: reboot` restarts the board by `reboot` (executed last) and checks
+that the service manager stopped services and unmounted file systems (no `not unmounted`, file
+written to `/mnt` before the reboot is read after it).
 
 ## Network tests
 

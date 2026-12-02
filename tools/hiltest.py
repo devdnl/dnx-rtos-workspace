@@ -6,7 +6,8 @@
 #
 # @brief  Automatic tests of dnx RTOS on a real board (hardware in the loop). The project is built, the board is flashed
 #         and restarted by the debug probe, commands are executed in the dsh shell of the serial
-#         console and SUMMARY lines of test programs are checked. See tools/hil/README.md.
+#         console and SUMMARY lines of test programs are checked. Boards started by initsys: units
+#         without errors and reboot by the service manager. See tools/hil/README.md.
 #
 #         The build command is executed in a copy of the workspace (build-hil/<board>/), so the
 #         configuration of tests does not change files of the user (config/, build/).
@@ -649,6 +650,67 @@ class Runner:
         assert "TX error" not in self.dmesg(), "TX error of the driver (see dmesg)"
         return info
 
+    # service manager initsys (boards started by initsys): no failed unit after boot, reboot by the
+    # service manager stops services, unmounts file systems (data written before reboot on the SD
+    # card is read after it) and the system starts again
+    def initsys_test(self):
+        units, reboot = "initsys: units", "initsys: reboot"
+        if not (self.selected(units) or self.selected(reboot)):
+            return
+
+        ok, out = self.console.run("initctl status")
+        if not ok or "not running" in out or not re.search(r"\b(active|failed|skipped)\b", out):
+            for name in (units, reboot):
+                if self.selected(name):
+                    self.result(name, SKIP, "board does not use initsys")
+            return
+
+        if self.selected(units):
+            states = re.findall(r"^(\S+\.(?:driver|mount|service))\s+(\w+)", out, re.MULTILINE)
+            failed = [unit for unit, state in states if state == "failed"]
+            count = {s: sum(1 for _, st in states if st == s) for s in ("active", "skipped", "inactive")}
+            info = "%d active, %d skipped, %d inactive" % (count["active"], count["skipped"], count["inactive"])
+            if failed:
+                self.result(units, FAIL, "failed: %s" % ", ".join(failed))
+            else:
+                self.result(units, PASS if states else FAIL, info if states else "no units")
+
+        if self.selected(reboot):
+            stamp = "hil-%d" % int(time.time())
+            if self.feature("sdcard"):
+                self.console.run("echo %s > /mnt/hil-reboot.txt" % stamp)
+
+            self.console.flush_input()
+            self.asserts.clear()    # log of the board is cleared by restart
+            start = len(self.console.out)
+            self.console.write(b"reboot\r")
+            # prompt can be printed while services are stopped: welcome line of the next start first
+            ok = self.console.read(BOOT_TIMEOUT, lambda: "Welcome to " in self.console.out[start:])
+            ok = ok and self.console.wait_prompt(BOOT_TIMEOUT, self.console.out.rindex("Welcome to "))
+            out = self.console.out[start:]
+            errors = []
+            if not ok:
+                errors.append("shell prompt not found after reboot")
+            else:
+                self.console.read(float(self.cfg.get("board", "settle", fallback="3")))
+                if "going to reboot" not in out:
+                    errors.append("reboot not handled by initsys")
+                if "not unmounted" in out:
+                    errors.append("file system not unmounted")
+                if "cannot stop" in out:
+                    errors.append("service not stopped")
+                if CRASH.search(out):
+                    errors.append("crash reported")
+                if self.feature("sdcard"):
+                    _, data = self.console.run("cat /mnt/hil-reboot.txt")
+                    self.console.run("rm /mnt/hil-reboot.txt")
+                    if stamp not in data:
+                        errors.append("data written to SD card before reboot lost")
+
+            self.result(reboot, FAIL if errors else PASS, ", ".join(errors))
+            if not ok:
+                self.recover()
+
     def tests(self):
         self.test("udstest", "udstest", 300)
         self.test("perf: stress", "perf" if self.args.perf else "perf -s", PERF_TIMEOUT)
@@ -662,6 +724,7 @@ class Runner:
         self.socket_test("net: restart", self.restart_transfer)
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
+        self.initsys_test()     # last: board is restarted
 
     # table of all tests, on the terminal and at the end of the log file
     def summary(self):

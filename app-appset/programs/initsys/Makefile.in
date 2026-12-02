@@ -1,7 +1,0 @@
-# Makefile for GNU make
-
-# board part (early system initialization) and common service manager
-CSRC_PROGRAMS   += $(PROG_ROOT_INITSYS)initsys/initsys.c
-CSRC_PROGRAMS   += $(COMMON_APPS)/initsys/initsys_core.c
-CXXSRC_PROGRAMS +=
-HDRLOC_PROGRAMS += $(COMMON_APPS)/initsys/

@@ -5,18 +5,18 @@ services and stops the system before reboot or power off.
 
 ## Program
 
-The program `initsys` of an appset has two parts:
+The program `initsys` (appset file `programs/initsys.mk`) has two parts:
 
-- `<appset>/programs/initsys/initsys.c` (board specific): prepares what is
-  needed to read unit files (root file system, console, `/etc`) and calls
-  `initsys_run()`,
-- `common_apps/initsys/initsys_core.c` (common).
+- `initsys.c`: early stage, prepares what is needed to read unit files (root
+  file system, console, `/etc`) and calls `initsys_run()`; drivers are
+  selected by arguments, so the program is the same for all boards,
+- `initsys_core.c`: service manager.
 
 Used as the first program (kernel configuration `__OS_INIT_PROG__ "initsys"`) it
 replaces `initd`. The early initialization is skipped when `/proc` exists.
 
-The board part of the application appset (early stage) initializes only what
-is needed to read unit files, selected by its options (removed from the
+The early stage initializes only what is needed to read unit files, selected
+by its options (removed from the
 arguments of the service manager). Without options only the ROMFS partition is
 initialized and there is no console: a default UART would not be the console
 of every board.

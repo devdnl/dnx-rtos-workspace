@@ -1,0 +1,4 @@
+# real time clock /dev/rtc (system date and time)
+description = Real time clock
+module = RTC
+node = /dev/rtc

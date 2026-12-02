@@ -1423,7 +1423,7 @@ class TestRunner:
             os.remove(os.path.join(card, "sdbad.service"))
             _, good_out = sim.run("initctl check /host/initsys")
             _, bad_out = sim.run("initctl check /host/initbad")
-            # option of board part is not passed to the service manager
+            # option of early stage is not passed to the service manager
             _, romfs_out = sim.run("initsys --gpio 12 --driver AFM --driver CLK:0:0:/dev/clk --driver UART:1::: "
                                    "--driver MEMBLOCK:0:0:/dev/x:a=1:b --console /dev/tty0 --romfs memory_address=0 "
                                    "--quiet --check --units /host/initsys", 20)

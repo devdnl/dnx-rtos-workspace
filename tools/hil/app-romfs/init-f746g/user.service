@@ -1,0 +1,12 @@
+# shell of user 1000 without root privileges on /dev/tty1 (F2), started again when closed
+description = User shell (F2)
+exec = dsh
+tty = /dev/tty1
+cwd = /home/user
+uid = 1000
+gid = 1000
+restart = always
+restart_limit = 0
+# started after other units: prompt is not mixed with boot messages
+late = yes
+after = tty1

@@ -1,0 +1,5 @@
+# Ethernet interface /dev/eth (MAC address and link mode), used by netmgr
+description = Ethernet interface
+module = ETH
+node = /dev/eth
+config = mac=C2:70:50:FF:FF:78,autoneg=yes,speed=100,duplex=full
