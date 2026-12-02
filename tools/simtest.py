@@ -56,6 +56,8 @@
 #           - service manager initsys (started by siminit when /host/initsys contains units): dependencies,
 #             additional units of mounted file system, start conditions,
 #             restart policy, initctl, unit check, reboot and shutdown with unmount, emergency shell,
+#           - window size of TTY (answer of terminal sent by the test) used by program top, scroll of top
+#             (Arrow and Page keys in line mode), full command lines (top, procfs),
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
@@ -212,6 +214,7 @@ class Simulator:
         self.log = log
         self.verbose = verbose
         self.out = ""
+        self.on_data = None  # function called with raw output (e.g. answer of terminal)
         self.start()
 
     def start(self):
@@ -247,6 +250,9 @@ class Simulator:
                     data = os.read(self.fd, 65536)
                 except OSError:
                     return False
+
+                if self.on_data:
+                    self.on_data(data)
 
                 # escape sequence can be split between reads
                 data = self.pending + data
@@ -521,6 +527,99 @@ class TestRunner:
             self.result(name, FAIL, "no output")
         else:
             self.result(name, PASS)
+
+    # window size of TTY (IOCTL_TTY__GET_WINDOW_SIZE): answer of terminal to cursor position request is
+    # sent by the test, program top fits its output to the reported size (command truncated, number of
+    # not shown processes); without answer the default size 80x24 is used
+    def tty_winsize_test(self, sim):
+        name = "tty: window size"
+        if not self.selected(name):
+            return
+
+        def answer(data):
+            if b"\033[6n" in data:
+                os.write(sim.fd, b"\033[12;60R")
+
+        sim.on_data = answer
+        try:
+            ok1, out1 = sim.run("top -n 1", 10)
+        finally:
+            sim.on_data = None
+        sim.read(2.5)  # answer of terminal is valid for 2 s
+        ok2, out2 = sim.run("top -n 1", 10)
+
+        def table(out):
+            lines = out.split("\n")
+            for i, line in enumerate(lines):
+                if line.startswith("PID "):
+                    return lines[i:]
+            return []
+
+        rows1 = table(out1)
+        widest = max((len(line.rstrip()) for line in rows1), default=0)
+        errors = []
+        if not ok1 or not ok2:
+            errors.append("top does not finish")
+        if not rows1 or widest > 59:
+            errors.append("lines wider than 59 columns: %d" % widest)
+        if not any(re.match(r"\u2026 \d+ more", line) for line in rows1):
+            errors.append("no line of not shown processes")
+        if not any(line.rstrip().endswith("\u2026") for line in rows1):
+            errors.append("command not truncated")
+        if len([l for l in rows1 if re.match(r"\s*\d+ ", l)]) > 12 - 8:
+            errors.append("too many processes for 12 rows")
+        rows2 = table(out2)
+        if any("more" in line for line in rows2) or not any(re.match(r"\s*1 ", l) for l in rows2):
+            errors.append("default size not used without answer of terminal")
+        self.result(name, FAIL if errors else PASS, ", ".join(errors))
+
+        # scroll of top (keys of TTY in line mode, no raw mode), full command lines, whole command
+        # line in procfs, key Page Up ignored by shell
+        name = "tty: top scroll"
+        if not self.selected(name):
+            return
+
+        def key(data, wait=1.5):
+            start = len(sim.out)
+            os.write(sim.fd, data)
+            sim.read(wait)
+            return sim.out[start:]
+
+        args = " -w 60" * 15  # long command line of top
+        screen0 = key(b"top -r 12" + args.encode() + b"\r", 2.5)
+        screen1 = key(b"\033[6~")        # Page Down
+        screen2 = key(b"\033[A" * 6, 2)  # Arrow Up
+        screen3 = key(b"c")              # full command lines
+        key(b"q", 1)
+        ok, _ = sim.run("")
+        errors = []
+        if not ok:
+            errors.append("top does not finish by q")
+        if "more" not in screen0 or "above" in screen0:
+            errors.append("first page")
+        if not re.search(r"\u2026 \d+ above", screen1):
+            errors.append("Page Down does not scroll")
+        if "above" in screen2.split("PID ")[-1]:
+            errors.append("Arrow Up does not scroll back")
+        tail = re.findall(r"^ {50,}(-w 60.*)$", screen3, re.M)
+        if not tail:
+            errors.append("command line not wrapped in full command mode")
+
+        out = sim.run("ls /proc/pid", 10)[1]
+        pids = [int(x) for x in re.findall(r":\d\d(\d+)\s*$", out, re.M)]
+        own = "/proc/pid/%d" % (max(pids) + 1 if pids else 0)
+        cmd = "cat " + " ".join([own] * 12)
+        _, out = sim.run(cmd, 10)
+        if ("Command: " + cmd) not in out:
+            errors.append("command line in procfs truncated")
+
+        start = len(sim.out)
+        os.write(sim.fd, b"\033[5~")  # Page Up in shell
+        sim.read(1)
+        if "not found" in sim.out[start:] or "Unknown" in sim.out[start:]:
+            errors.append("Page Up executed as command by shell")
+        sim.run("")
+        self.result(name, FAIL if errors else PASS, ", ".join(errors))
 
     # appsetfs: unmount of appset that is not used, start of its program fails, mount again,
     # second mount of the same appset is refused (EBUSY)
@@ -1457,6 +1556,7 @@ class TestRunner:
 
         # shell pipeline
         self.pipeline_test(sim)
+        self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)
         self.licenses_test(sim)

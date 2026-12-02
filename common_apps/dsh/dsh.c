@@ -2936,6 +2936,12 @@ static char *read_command(void)
                         continue;
                 }
 
+                // other key of terminal (e.g. Page Up "\033^[5~") is not a command
+                if (global->line[0] == '\033') {
+                        global->prompt_enable = false;
+                        continue;
+                }
+
                 char *cmd = trim_string(global->line);
 
                 if ((strlen(cmd) == 0) or is_comment(cmd)) {
