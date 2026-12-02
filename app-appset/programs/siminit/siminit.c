@@ -99,6 +99,7 @@ typedef struct {
   Local function prototypes
 ==============================================================================*/
 static void mount_appsets(void);
+static bool start_service_manager(void);
 
 /*==============================================================================
   Local object definitions
@@ -464,6 +465,34 @@ static void start_user_programs(void)
 
 //==============================================================================
 /**
+ * @brief Function starts service manager instead of other programs when host
+ *        directory contains unit files (--hostfs host=<dir>, directory <dir>/initsys).
+ */
+//==============================================================================
+static bool start_service_manager(void)
+{
+        struct stat info;
+        if ((stat("/host/initsys", &info) != 0) || !S_ISDIR(info.st_mode)) {
+                return false;
+        }
+
+        static const process_attr_t attr = {
+                .cwd = "/",
+                .fd_stderr = -1,
+                .fd_stdin = -1,
+                .fd_stdout = -1,
+                .detached = true,
+                .p_stderr = "/dev/tty0",
+                .p_stdin = "/dev/tty0",
+                .p_stdout = "/dev/tty0",
+                .priority = PRIORITY_NORMAL,
+        };
+
+        return process_create("initsys -d /host/initsys", &attr) != 0;
+}
+
+//==============================================================================
+/**
  * @brief Program main function
  *
  * @param  argc         count of arguments
@@ -483,8 +512,11 @@ int main(int argc, char *argv[])
         mount_file_systems();
         show_kernel_panic_message();
         print_system_log_messages();
-        initialize_network();
-        start_user_programs();
+
+        if (!start_service_manager()) {
+                initialize_network();
+                start_user_programs();
+        }
 
         return EXIT_SUCCESS;
 }

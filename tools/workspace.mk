@@ -88,6 +88,7 @@ MKLINKERSCRIPT ?= $(SHELL) ./tools/create_linker_script.sh
 SYNCDIR        ?= $(PYTHON3) ./kernel/tools/syncdir.py
 LICENSES       ?= $(PYTHON3) ./kernel/tools/licenses.py
 WORKSPACE_SYNC ?= $(PYTHON3) ./tools/workspace_sync.py
+INITCHECK      ?= $(PYTHON3) ./tools/initcheck.py
 
 #---------------------------------------------------------------------------------------------------
 # MACROS
@@ -192,6 +193,21 @@ define licenses_report
 	$(eval $@_ROOTS = $(4))
 	$(ECHO) "Creating licenses of ${$@_TITLE}: $(TARGET_DIR_NAME)/${$@_NAME}.spdx, $(TARGET_DIR_NAME)/${$@_NAME}-licenses.txt.gz"
 	$(LICENSES) report -o $(TARGET_DIR_NAME)/${$@_NAME} -n "${$@_TITLE}" -r $(CURDIR) $(addprefix -r ,${$@_ROOTS}) ${$@_FILES}
+endef
+
+# define macro used to check start configuration of service manager initsys on PC
+# (tools/initcheck.py): kernel configuration name (config/<name>), appset directory, romfs
+# directory; unit files are checked in the simulator ($(TARGET_DIR_NAME)/dnx-sim, make build-sim),
+# without simulator only arguments of __OS_INIT_PROG__ are checked
+define initcheck
+	$(eval $@_CONFIG_NAME = $(strip $(1)))
+	$(eval $@_APPSET_DIR = $(strip $(2)))
+	$(eval $@_ROMFS_DIR = $(strip $(3)))
+	$(eval $@_SIM = $(TARGET_DIR_NAME)/dnx-sim)
+	$(if $(wildcard ${$@_SIM}),,$(ECHO) "Simulator not built (make build-sim): unit files are not checked.")
+	$(INITCHECK) --config config/${$@_CONFIG_NAME} --appset ${$@_APPSET_DIR} --romfs-dir ${$@_ROMFS_DIR} \
+	    --sim ${$@_SIM} --rom $(TARGET_DIR_NAME)/$(or $(SIM_ROMFS_CONFIG),sim-romfs).bin \
+	    $(if $(wildcard ${$@_SIM}),,--no-sim)
 endef
 
 # define macro to clean appset: configuration name (build directory)

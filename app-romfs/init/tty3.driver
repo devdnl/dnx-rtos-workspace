@@ -1,0 +1,5 @@
+# virtual terminal /dev/tty3 (F4)
+description = Virtual terminal 3 (F4)
+module = TTY
+minor = 3
+node = /dev/tty3

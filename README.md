@@ -226,7 +226,7 @@ with it:
   `config_*`, ...), `help`, `clean`, `test-drvset`,
 - `tools/target_app.mk` – application (`app-kernel`, `app-appset`,
   `app-romfs`, update package from `app-dist`, drvset partition):
-  `build-app*`, `install-app*`, `config-app-*`, `appset-rungens`; directories
+  `build-app*`, `install-app*`, `config-app-*`, `initcheck-app`, `appset-rungens`; directories
   `APP_APPSET_DIR`, `APP_ROMFS_DIR`, `APP_DIST_DIR`, `DRVSET_DIR`,
 - `tools/target_btl.mk` – boot loader (`btl-kernel`, `btl-appset`):
   `build-btl*`, `install-btl`, `config-btl-*`; directory `BTL_APPSET_DIR`;
@@ -258,6 +258,9 @@ build-my : _build_prepare
 	@$(call clean_kernel)
 	@$(call build_kernel, my-kernel)
 	@$(call build_appset, my-appset, my-appset, myboard, myopts)
+
+initcheck-my :
+	@$(call initcheck, my-kernel, my-appset, my-romfs)
 ```
 Settings of the core and of the example targets are defined by `?=` and set
 before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
@@ -267,7 +270,8 @@ before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
 directory). Macros: `build_kernel <config>`, `build_appset <appset directory>
 <config> <board name> <project options>`, `build_sim_kernel <config>`, `build_sim_appset <appset directory>
 <config directory> <build name> <program table symbol>`, `build_romfs
-<directory> <config>`,
+<directory> <config>`, `initcheck <kernel config> <appset directory> <romfs directory>`
+(check of the start configuration of initsys by `tools/initcheck.py`),
 `clean_kernel`, `clean_appset <config>`, `clean_romfs <config>`, `install_hex
 <file in build directory>`, `config_kernel|config_appset|config_romfs <config>`.
 

@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <dnx/os.h>
+#include <dnx/initsys.h>
 
 /*==============================================================================
   Local symbolic constants/macros
@@ -59,7 +60,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(reboot, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(reboot, STACK_DEPTH_MEDIUM);
 
 /*==============================================================================
   Function definitions
@@ -72,15 +73,25 @@ PROGRAM_PARAMS(reboot, STACK_DEPTH_LOW);
 int main(int argc, char *argv[])
 {
         (void)argc;
-        (void)argv;
 
-        sync();
+        /*
+         * Service manager stops services and processes, unmounts file systems
+         * and then restarts the system.
+         */
+        switch (initsys_request("reboot", stdout)) {
+        case INITSYS_OK:
+                return EXIT_SUCCESS;
 
-        // TODO umount needed.
+        case INITSYS_NO_MANAGER:
+                sync();
+                system_reboot();
+                perror(argv[0]);
+                return EXIT_FAILURE;
 
-        system_reboot();
-
-        return EXIT_SUCCESS;
+        default:
+                fprintf(stderr, "%s: refused by service manager\n", argv[0]);
+                return EXIT_FAILURE;
+        }
 }
 
 /*==============================================================================

@@ -1,0 +1,6 @@
+# network manager: configures network by /etc/netmgr.conf, output on /dev/tty2 (F3)
+description = Network manager
+exec = netmgr --daemon /etc/netmgr.conf
+tty = /dev/tty2
+restart = on-failure
+after = tty2 eth

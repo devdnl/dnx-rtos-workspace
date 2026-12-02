@@ -53,6 +53,9 @@
 #           - fstest -r (read tests and read-only checks) on romfs image with reference data
 #             created by fstest_ref.py and mkfpkg.py (image in bigger partition filled by 0xFF),
 #           - udstest (UNIX domain sockets),
+#           - service manager initsys (started by siminit when /host/initsys contains units): dependencies,
+#             additional units of mounted file system, start conditions,
+#             restart policy, initctl, unit check, reboot and shutdown with unmount, emergency shell,
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
@@ -1038,6 +1041,7 @@ class TestRunner:
 
         # second host directory (hostfs: directories)
         aux_dir = os.path.join(tmpdir, "aux")
+        args.aux_dir = aux_dir
         os.makedirs(os.path.join(aux_dir, "sub"))
         with open(os.path.join(aux_dir, "aux.txt"), "w") as f:
             f.write("aux")
@@ -1148,6 +1152,227 @@ class TestRunner:
             print("Temporary files: %s" % tmpdir)
         else:
             shutil.rmtree(tmpdir, ignore_errors=True)
+
+    # service manager: siminit starts initsys instead of shells when /host/initsys contains unit files
+    def initsys_test(self, sim):
+        names = ("initsys: start", "initsys: units of mount", "initsys: conditions", "initsys: restart", "initsys: check",
+                 "initsys: reboot", "initsys: shutdown", "initsys: emergency shell")
+        if not any(self.selected(n) for n in names):
+            return
+
+        units = os.path.join(self.args.hostfs_dir, "initsys")
+        bad = os.path.join(self.args.hostfs_dir, "initbad")
+        card = os.path.join(self.args.aux_dir, "init")  # units of mounted file system (e.g. SD card)
+
+        def write(directory, name, *lines):
+            with open(os.path.join(directory, name), "w") as f:
+                f.write("\n".join(lines) + "\n")
+
+        def boot(text):
+            start = len(sim.out)
+            os.write(sim.fd, text.encode() + b"\r")
+            ready = lambda: ("Welcome to dnx" in sim.out[start:]) and ("initsys: " not in sim.out[-20:]) and \
+                sim.out[start:].rfind("$ ") > sim.out[start:].rfind("Welcome to dnx")
+            ok = sim.read(BOOT_TIMEOUT, ready)
+            sim.read(3)
+            return ok and sim.run("")[0], sim.out[start:]
+
+        def status(unit):
+            ok, out = sim.run("initctl status " + unit)
+            m = re.search(r"%s\S*\s+(\w+)\s+pid (\S+)\s+restarts (\d+)" % unit, out)
+            return m.groups() if ok and m else ("?", "?", "?")
+
+        def check(name, *conditions):
+            if self.selected(name):
+                failed = [text for ok, text in conditions if not ok]
+                self.result(name, FAIL if failed else PASS, ", ".join(failed))
+
+        try:
+            os.mkdir(units)
+            os.mkdir(bad)
+            os.mkdir(card)
+            write(units, "card.mount", "type = hostfs", "source = host://aux", "target = /mnt/card", "units = init")
+            # short name "card" must not become ambiguous by card.service of the card
+            write(units, "cardref.service", "exec = dsh -e 'sleep 1000'", "after = card", "stop_timeout = 100")
+            write(card, "sdapp.service", "exec = dsh -e 'sleep 1000'", "after = data", "stop_timeout = 100")
+            write(card, "card.service", "exec = dsh -e 'sleep 1000'", "stop_timeout = 100")
+            write(card, "netmgr.service", "exec = dsh -e 'sleep 1000'")
+            write(card, "sdreq.service", "exec = storinit /no/such/file", "required = yes")
+            write(card, "sdbad.service", "exec = dsh -e 'sleep 1000'", "after = missing")
+            # condition is executed after dependencies (zero2 creates /dev/zero2)
+            # timeout 0: no limit (not immediate timeout)
+            write(units, "nolimit.service", "exec = dsh -e 'sleep 1'", "type = oneshot", "timeout = 0")
+            # first in name order, started as the last unit
+            write(units, "aaa_last.service", "exec = dsh -e 'sleep 1000'", "late = yes", "stop_timeout = 100")
+            write(units, "condon.service", "exec = dsh -e 'sleep 1000'", "after = zero2", "stop_timeout = 100",
+                  "condition_exec = dsh -e \"test -e /dev/zero2\"")
+            write(units, "condoff.service", "exec = dsh -e 'sleep 1000'", "required = yes", "stop_timeout = 100",
+                  "condition_exec = dsh -e \"test -e /run/flag\"")
+            write(units, "condreq.service", "exec = dsh -e 'sleep 1000'", "after = condoff", "stop_timeout = 100")
+            write(units, "condwant.service", "exec = dsh -e 'sleep 1000'", "wants = condoff", "stop_timeout = 100")
+            write(units, "zero2.driver", "description = Second zero device", "module = ZERO", "major = 2", "node = /dev/zero2", "mode = 666")
+            write(units, "data.mount", "type = ramfs", "target = /mnt/data")
+            write(units, "console.service", "exec = dsh", "tty = /dev/tty0", "restart = always",
+                  "restart_delay = 100", "restart_limit = 0")
+            write(units, "prep.service", "exec = dsh -e 'echo prepared > /mnt/data/once'", "type = oneshot",
+                  "after = data zero2")
+            write(units, "netmgr.service", "exec = netmgr --daemon /etc/sim/netmgr.conf", "tty = /dev/tty1",
+                  "restart = on-failure")
+            # does not check finish request: killed after stop timeout, working directory in mount
+            write(units, "holder.service", "exec = dsh -e 'sleep 1000'", "cwd = /mnt/data", "after = data.mount",
+                  "stop_timeout = 200")
+            write(units, "failing.service", "exec = storinit /no/such/file", "restart = on-failure",
+                  "restart_delay = 50", "restart_limit = 3")
+            write(units, "disabled.service", "exec = dsh -e 'sleep 1000'", "enabled = no")
+            write(units, "ready.sh", "sleep 0.5", "echo ok > /run/data", "echo ready > /run/ready", "sleep 1000")
+            write(units, "ready.service", "exec = dsh /host/initsys/ready.sh", "ready = /run/ready", "stop_timeout = 100")
+            write(units, "client.service", "exec = dsh -e 'cat /run/data > /run/seen'", "type = oneshot",
+                  "after = ready")
+            write(units, "late.service", "exec = dsh -e 'sleep 1000'", "ready = /run/never", "ready_timeout = 300",
+                  "stop_timeout = 100")
+            write(units, "user.service", "exec = initctl stop holder", "uid = 1000", "gid = 1000",
+                  "after = holder")
+
+            boot_start = len(sim.out)
+            sim.restart()
+            sim.read(3)  # restarts of failing service
+            boot_log = sim.out[boot_start:]
+
+            _, boot_out = sim.run("cat /mnt/data/once")
+            _, seen = sim.run("cat /run/seen")
+            check("initsys: start",
+                  ("prepared" in boot_out, "oneshot not executed"),
+                  (seen.count("ok") == 1, "dependent unit started before service was ready"),
+                  (status("late")[:2] == ("failed", "-"), "service which is not ready: %s" % str(status("late"))),
+                  (status("zero2")[0] == "active", "driver not active"),
+                  (status("netmgr")[0] == "active", "netmgr not active"),
+                  (status("holder")[0] == "active", "holder not active"),
+                  (status("disabled")[0] == "inactive", "disabled unit started"),
+                  (status("user")[0] == "failed", "stop by user not refused"),
+                  ("permission denied" in sim.out, "no permission message"),
+                  (status("failing")[::2] == ("failed", "3"), "restart limit: %s" % str(status("failing"))))
+
+            sdapp = status("sdapp")
+            booted = (status("card.service")[0], status("cardref")[0])
+            ok1, _ = sim.run("initctl restart card", 20)
+            sdapp2 = status("sdapp")
+            ok2, _ = sim.run("initctl stop card", 20)
+            stopped = (status("sdapp")[0], status("card.service")[0], status("cardref")[0])
+            ok3, _ = sim.run("initctl start card", 20)
+            check("initsys: units of mount",
+                  (sdapp[0] == "active", "unit of card not started: %s" % str(sdapp)),
+                  (booted[0] == "active", "card.service not started"),
+                  (booted[1] == "active", "dependency by short name broken by unit of card"),
+                  ("netmgr.service already exists" in boot_log, "unit of main directory replaced"),
+                  ("key required is ignored" in boot_log, "required unit of card accepted"),
+                  (status("sdbad")[0] == "failed", "unit with missing dependency: %s" % str(status("sdbad"))),
+                  ("emergency shell" not in boot_log, "emergency shell started by units of card"),
+                  (ok1 and sdapp2[0] == "active" and sdapp2[1] != sdapp[1], "unit not restarted with mount"),
+                  (ok2 and stopped == ("inactive",) * 3, "units not stopped with mount: %s" % str(stopped)),
+                  (ok3 and status("card")[0] == "active", "mount not started again"))
+
+            booted = [status(n)[0] for n in ("condon", "condoff", "condreq", "condwant")]
+            _, out1 = sim.run("initctl start condreq", 20)
+            refused = status("condreq")[0]
+            sim.run("echo on > /run/flag")
+            ok2, _ = sim.run("initctl start condreq", 20)
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", boot_log)
+            results = [("[%s] %s" % (r, n)) in plain for r, n in (("  OK  ", "Second zero device"),
+                       ("  OK  ", "condon.service"), (" SKIP ", "condoff.service"), ("FAILED", "late.service"))]
+            welcome = plain.find("\nWelcome to dnx RTOS")  # line of initsys, not of the kernel log
+            started = re.findall(r"\[(?:  OK  | SKIP |FAILED)\] (\S+)", plain)
+            check("initsys: conditions",
+                  (0 <= welcome < plain.find("[  OK  ]"), "no welcome line before units"),
+                  (all(results), "results of units not printed: %s" % str(results)),
+                  (status("nolimit")[0] == "active", "oneshot with timeout 0: %s" % str(status("nolimit"))),
+                  (started[-1:] == ["aaa_last.service"], "late unit not started last: %s" % str(started[-3:])),
+                  ("restarts 0   Second zero device" in sim.run("initctl status zero2")[1],
+                   "description not shown by status"),
+                  (booted == ["active", "skipped", "skipped", "active"], "states after boot: %s" % str(booted)),
+                  ("condoff.service: condition not met" in boot_log, "no message of skipped unit"),
+                  ("emergency shell" not in boot_log, "skipped required unit started emergency shell"),
+                  ("condreq.service is skipped (condition not met)" in out1 and refused == "skipped",
+                   "start without met condition: %s" % refused),
+                  (ok2 and status("condoff")[0] == "active" and status("condreq")[0] == "active",
+                   "condition not checked again by start"))
+
+            pid = status("netmgr")[1]
+            ok1, out1 = sim.run("initctl restart netmgr", 20)
+            netmgr = status("netmgr")
+            holder = status("holder")[1]
+            ok2, _ = sim.run("initctl restart data", 20)
+            holder2 = status("holder")
+            ok3, _ = sim.run("initctl stop holder", 20)
+            stopped = status("holder")[0]
+            ok4, _ = sim.run("initctl start holder", 20)
+            console = status("console")[1]
+            sim.run("exit")
+            sim.read(1.5)
+            sim.run("")
+            check("initsys: restart",
+                  (ok1 and netmgr[0] == "active" and netmgr[1] != pid, "netmgr not restarted"),
+                  ("already running" not in out1, "netmgr resources not released"),
+                  (ok2 and holder2[0] == "active" and holder2[1] != holder, "dependent unit not restarted"),
+                  (ok3 and stopped == "inactive", "stop failed"),
+                  (ok4 and status("holder")[0] == "active", "start failed"),
+                  (status("console")[1] not in (console, "-", "?"), "finished shell not restarted"))
+
+            write(bad, "a.service", "exec = sleep 1", "after = b")
+            write(bad, "b.service", "exec = sleep 1", "after = a")
+            write(bad, "c.service", "exec = sleep 1", "after = missing")
+            _, card_out = sim.run("initctl check /host/initsys")
+            os.remove(os.path.join(card, "sdbad.service"))
+            _, good_out = sim.run("initctl check /host/initsys")
+            _, bad_out = sim.run("initctl check /host/initbad")
+            # option of board part is not passed to the service manager
+            _, romfs_out = sim.run("initsys --gpio 12 --driver AFM --driver CLK:0:0:/dev/clk --driver UART:1::: "
+                                   "--driver MEMBLOCK:0:0:/dev/x:a=1:b --console /dev/tty0 --romfs memory_address=0 "
+                                   "--quiet --check --units /host/initsys", 20)
+            _, badopt_out = sim.run("initsys --gpio abc --driver GPIO:x --check -d /host/initsys", 20)
+            check("initsys: check",
+                  ("check passed" in good_out, "correct units rejected"),
+                  ("start sdapp.service" in good_out, "units of card not checked"),
+                  ("start condoff.service (condition: dsh -e" in good_out, "condition not shown"),
+                  ("check passed" in romfs_out, "options of early stage not accepted"),
+                  ("invalid value of --" in badopt_out and "check passed" in badopt_out,
+                   "invalid option value not reported"),
+                  ("check failed" in card_out and "sdbad.service: unknown" in card_out,
+                   "incorrect unit of card accepted"),
+                  ("dependency cycle" in bad_out, "cycle not found"),
+                  ("unknown or ambiguous unit 'missing'" in bad_out, "missing unit not found"),
+                  ("check failed" in bad_out, "check passed on incorrect units"))
+
+            sim.run("echo before > /tmp/before_reboot")
+            ok, out = boot("reboot")
+            _, after = sim.run("cat /tmp/before_reboot")
+            stops = [out.find("initsys: stop %s.service" % n) for n in ("user", "holder", "netmgr")]
+            check("initsys: reboot",
+                  (ok, "system not started again"),
+                  (stops[1] >= 0 and stops[2] >= 0, "services not stopped"),
+                  ("not unmounted" not in out, "file system not unmounted"),
+                  ("No such file" in after, "system not restarted"))
+
+            start = len(sim.out)
+            os.write(sim.fd, b"shutdown\r")
+            sim.read(BOOT_TIMEOUT, lambda: not sim.is_alive())
+            out = sim.out[start:]
+            check("initsys: shutdown",
+                  ("initsys: power off" in out, "no power off"),
+                  ("not unmounted" not in out, "file system not unmounted"),
+                  (not sim.is_alive(), "simulator not terminated"))
+
+            write(units, "broken.service", "exec = sleep 1", "after = missing")
+            start = len(sim.out)
+            sim.restart()
+            sim.read(2)
+            check("initsys: emergency shell",
+                  ("starting emergency shell" in sim.out[start:], "emergency shell not started"))
+
+        finally:
+            shutil.rmtree(units, ignore_errors=True)
+            shutil.rmtree(bad, ignore_errors=True)
+            shutil.rmtree(card, ignore_errors=True)
+            sim.restart()
 
     def tests(self, sim, disk, romfs):
         args = self.args
@@ -1311,6 +1536,8 @@ class TestRunner:
         # threads of the simulator are threads of the host: wake-up can be delayed by the host load
         self.summary_test(sim, "perf: stress", None, ("perf" if args.perf else "perf -s") + " -j %u" % PERF_SIM_TOLERANCE,
                           PERF_TIMEOUT)
+
+        self.initsys_test(sim)
 
         if not self.selected("inettest"):
             return

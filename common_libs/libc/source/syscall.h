@@ -224,6 +224,9 @@ typedef enum {
         _LIBC_SYS_GETEUID,                // int errno (uid_t *uid)
         _LIBC_SYS_GETEGID,                // int errno (gid_t *gid)
         _LIBC_SYS_NETGETPEERCRED,         // int errno (int *fd, NET_credentials_t *cred)
+        _LIBC_SYS_PROCESSWAITCHILD,       // int errno (pid_t *pid, int *status, const uint32_t *timeout)
+        _LIBC_SYS_PROCESSTERMINATE,       // int errno (const pid_t *pid)
+        _LIBC_SYS_PROCESSTERMREQUESTED,   // int errno (bool *requested)
 } _libc_syscall_t;
 // clang-format on
 

@@ -41,6 +41,7 @@ Brief   Network Manager.
 #include <conf_parser.h>
 #include <sys/shm.h>
 #include <dnx/os.h>
+#include <dnx/thread.h>
 #include <time.h>
 #include <string.h>
 #include <errno.h>
@@ -391,7 +392,8 @@ static void handle_interfaces(const char *config_file)
                 return;
         }
 
-        while (true) {
+        // loop is finished on request of service manager, shared memory is released
+        while (!process_is_terminate_requested()) {
 
                 if (global->shared->reload_conf) {
                         for (size_t i = 0; i < global->nets; i++) {

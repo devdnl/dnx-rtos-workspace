@@ -534,6 +534,62 @@ static inline int process_wait(pid_t pid, int *status, const u32_t timeout)
 
 //==============================================================================
 /**
+ * @brief  Function waits for any child process.
+ *
+ * Function waits until any child process that is not detached finishes and
+ * releases it (the same as process_wait()).
+ *
+ * @param  status       exit status of finished child (can be NULL)
+ * @param  timeout      timeout in milliseconds (0: only check)
+ *
+ * @exception | @ref ESRCH  there are no child processes to wait for
+ * @exception | @ref ETIME  no child process finished before timeout
+ *
+ * @return PID of finished child, 0 on error and errno is set.
+ */
+//==============================================================================
+static inline pid_t process_wait_child(int *status, const u32_t timeout)
+{
+        pid_t pid = 0;
+        int err = _libc_syscall(_LIBC_SYS_PROCESSWAITCHILD, &pid, status, &timeout);
+        return err ? 0 : pid;
+}
+
+//==============================================================================
+/**
+ * @brief  Function asks process to finish.
+ *
+ * The process is not stopped by the system. The program checks the request by
+ * process_is_terminate_requested() and finishes by itself. Programs that do not
+ * check requests can be stopped only by process_kill().
+ *
+ * @param  pid          process ID
+ *
+ * @return On success 0 is returned, otherwise -1 and errno is set.
+ */
+//==============================================================================
+static inline int process_terminate(pid_t pid)
+{
+        int err = _libc_syscall(_LIBC_SYS_PROCESSTERMINATE, &pid);
+        return err ? -1 : 0;
+}
+
+//==============================================================================
+/**
+ * @brief  Function checks if calling process is asked to finish.
+ *
+ * @return True if process_terminate() was called for this process.
+ */
+//==============================================================================
+static inline bool process_is_terminate_requested(void)
+{
+        bool requested = false;
+        _libc_syscall(_LIBC_SYS_PROCESSTERMREQUESTED, &requested);
+        return requested;
+}
+
+//==============================================================================
+/**
  * @brief Function wait for selected process close.
  *
  * The function wait() wait for process close.

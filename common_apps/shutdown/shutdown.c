@@ -37,6 +37,7 @@ Brief   Shutdown system
 #include <stdlib.h>
 #include <unistd.h>
 #include <dnx/os.h>
+#include <dnx/initsys.h>
 
 /*==============================================================================
   Local symbolic constants/macros
@@ -59,7 +60,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(shutdown, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(shutdown, STACK_DEPTH_MEDIUM);
 
 /*==============================================================================
   Function definitions
@@ -72,15 +73,25 @@ PROGRAM_PARAMS(shutdown, STACK_DEPTH_LOW);
 int main(int argc, char *argv[])
 {
         (void)argc;
-        (void)argv;
 
-        sync();
+        /*
+         * Service manager stops services and processes, unmounts file systems
+         * and then shuts down the system.
+         */
+        switch (initsys_request("poweroff", stdout)) {
+        case INITSYS_OK:
+                return EXIT_SUCCESS;
 
-        // TODO umount needed.
+        case INITSYS_NO_MANAGER:
+                sync();
+                system_shutdown();
+                perror(argv[0]);
+                return EXIT_FAILURE;
 
-        system_shutdown();
-
-        return EXIT_SUCCESS;
+        default:
+                fprintf(stderr, "%s: refused by service manager\n", argv[0]);
+                return EXIT_FAILURE;
+        }
 }
 
 /*==============================================================================

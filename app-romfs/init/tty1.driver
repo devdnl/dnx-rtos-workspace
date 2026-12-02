@@ -1,0 +1,5 @@
+# virtual terminal /dev/tty1 (F2), used by user.service
+description = Virtual terminal 1 (F2)
+module = TTY
+minor = 1
+node = /dev/tty1
