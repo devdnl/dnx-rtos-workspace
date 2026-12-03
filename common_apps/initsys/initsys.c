@@ -197,12 +197,6 @@ static void early_init(const options_t *opt)
 
         mount("procfs", "", "/proc", "");
 
-#if __LIBC_PERMISSIONS_ENABLE__ == _YES_
-        mkdir("/home", 0755);      // home folders of users
-        mkdir("/home/user", 0700); // home folder of example user (user.service)
-        chown("/home/user", 1000, 1000);
-#endif
-
         mkdir("/bin", 0777);
         if (mount("appsetfs", "", "/bin", "") != 0) {
                 remove("/bin");

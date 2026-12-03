@@ -48,6 +48,10 @@ initcheck-my :
 	@$(call initcheck, my-kernel, my-appset, my-romfs)
 ```
 
+The early stage creates only the root file system with directories `/dev`,
+`/tmp`, `/run`, `/mnt`, `/proc`, `/etc` and `/bin`: directories of users
+(`/home`) are created by units, e.g. `home.service` of `app-romfs/init`.
+
 Without console nothing is printed, services without `tty` have no standard
 streams, the emergency shell is not started and the kernel panic information
 is not read (it stays for other programs).
@@ -102,7 +106,7 @@ lines `key = value`, comments start with `#` (whole line only).
 | `wants` | all | optional units, started first |
 | `enabled` | all | started at boot (`yes`) |
 | `required` | all | failure at boot starts emergency shell (`no`) |
-| `late` | all | started after all other units, also units of SD card (`no`), e.g. shells |
+| `late` | all | started after all other units, also units of SD card (`no`): only for the shell of the initsys console, so its prompt is the last line of boot messages; shells on other terminals do not need it. Late units start in name order, so with several of them the console shell must be the last one |
 | `condition_exec` | all | command, unit is started only when it finishes with status 0 |
 | `module`, `major`, `minor`, `node`, `config` | driver | arguments of `driver_init()` |
 | `mode` | driver | octal mode of node |
@@ -207,6 +211,13 @@ Units of `app-romfs/init` and other typical cases.
     restart_limit = 0
     late = yes
 
+    # home.service: home directories of users, commands in script
+    # /etc/init/home.sh (mkdir, chmod, chown; "exit" at the end of the
+    # script: no message "Exit" of dsh)
+    description = Home directories of users
+    exec = dsh /etc/init/home.sh
+    type = oneshot
+
     # user.service: shell of other user in own directory
     description = User shell (F2)
     exec = dsh
@@ -216,8 +227,7 @@ Units of `app-romfs/init` and other typical cases.
     gid = 1000
     restart = always
     restart_limit = 0
-    late = yes
-    after = tty1
+    after = tty1 home
 
     # dmesg.service: oneshot program, units after it wait for its end
     description = Kernel log
