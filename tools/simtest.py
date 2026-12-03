@@ -50,6 +50,10 @@
 #           - block layer (sim-env/tests/blkdev.lua): unaligned requests and bounce buffers on host disk
 #             with emulated constraints (block size, buffer alignment), fstest on ext2 on that disk,
 #             image is checked by e2fsck,
+#           - power loss during write (sim-env/tests/powerfail.lua: HOSTDISK keys fail_after and torn,
+#             disk 5): flatfs and ext3/ext4 with the journal are interrupted at many points, then
+#             mounted again and checked (untouched files, readable tree, new data), the last image is
+#             checked by e2fsck,
 #           - fstest -r (read tests and read-only checks) on romfs image with reference data
 #             created by fstest_ref.py and mkfpkg.py (image in bigger partition filled by 0xFF),
 #           - udstest (UNIX domain sockets),
@@ -62,8 +66,10 @@
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
 #             shared descriptor of closed object),
-#           - perf stress tests (threads, heap, synchronization objects, processes), with --perf
-#             option also performance measurements of perf program,
+#           - perf stress tests (threads, heap with invalid arguments and boundary sizes,
+#             synchronization objects, processes), with --perf option also performance
+#             measurements of perf program, system calls with invalid arguments and random misuse
+#             (heavy test of perf, started by name),
 #           - inettest (TCP/IP, only with --tap option, TAP interface must be prepared),
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
 #             counters wrap, e.g. lwIP time): network of board, udstest and perf stress tests
@@ -138,6 +144,7 @@ NETWORK_TIMEOUT = 20        # seconds
 DEFAULT_TIMEOUT = 60        # seconds
 FSTEST_TIMEOUT = 300        # seconds
 SDSPI_FSTEST_TIMEOUT = 600  # seconds (SD card model over SPI, about 2.5 minutes)
+POWERFAIL_TIMEOUT = 900     # seconds (many format/mount/recovery cycles of three file systems)
 NETTEST_TIMEOUT = 600       # seconds
 PERF_TIMEOUT = 300          # seconds
 PERF_SIM_TOLERANCE = 100    # ms, allowed delay of wake-up in perf stress tests (perf -j)
@@ -423,7 +430,7 @@ def extract_partition(image, start, size, path):
 
 
 def check_partition(image, start, size, tmpdir, cmd):
-    part = os.path.join(tmpdir, "part.img")
+    part = os.path.join(tmpdir, "check_part.img")  # not the name of any disk image (e.g. part.img)
     extract_partition(image, start, size, part)
     r = subprocess.run(cmd + [part], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     os.remove(part)
@@ -1237,6 +1244,14 @@ class TestRunner:
                 else:
                     self.result(name, SKIP, "e2fsck not found (e2fsprogs)")
 
+        # the last file system of the power loss test (disk 5, ext4 with the journal)
+        if self.selected("powerfail: power loss"):
+            if e2fsck:
+                ok, out = check_partition(part_disk, 0, PART_DISK_SIZE // SECTOR_SIZE, tmpdir, [e2fsck, "-f", "-n"])
+                self.result("powerfail: e2fsck", PASS if ok else FAIL, "" if ok else out.strip().splitlines()[-1])
+            else:
+                self.result("powerfail: e2fsck", SKIP, "e2fsck not found (e2fsprogs)")
+
         if self.selected("fstest: ext2 on blkdev"):
             if e2fsck:
                 ok, out = check_partition(blk_disk, 0, BLK_DISK_SIZE // SECTOR_SIZE, tmpdir, [e2fsck, "-f", "-n"])
@@ -1580,6 +1595,7 @@ class TestRunner:
         # users and file permissions (ramfs, flatfs on /dev/sdb1 before fstest, FAT mount options)
         self.summary_test(sim, "perm: users and files", "/host/sim-env", "lua perm.lua", FSTEST_TIMEOUT)
         self.summary_test(sim, "part: GPT, MBR, fdisk", "/host/sim-env", "lua part.lua", FSTEST_TIMEOUT)
+        self.summary_test(sim, "powerfail: power loss", "/host/sim-env", "lua powerfail.lua", POWERFAIL_TIMEOUT)
         self.summary_test(sim, "sdmmc: card, configuration", "/host/sim-env", "lua sdmmc.lua", FSTEST_TIMEOUT)
 
         # mkext on areas of disk 6, fstest on the last one (ext4 with journal, 4 KiB blocks)
@@ -1635,6 +1651,11 @@ class TestRunner:
         # system stress tests (threads, heap, synchronization objects, processes)
         # threads of the simulator are threads of the host: wake-up can be delayed by the host load
         self.summary_test(sim, "perf: stress", None, ("perf" if args.perf else "perf -s") + " -j %u" % PERF_SIM_TOLERANCE,
+                          PERF_TIMEOUT)
+
+        # system calls with invalid arguments and random misuse (heavy test of perf, so it is selected by name:
+        # a kernel that does not check an argument can crash)
+        self.summary_test(sim, "perf: syscall misuse", None, "perf -s -x -j %u Syscall" % PERF_SIM_TOLERANCE,
                           PERF_TIMEOUT)
 
         self.initsys_test(sim)

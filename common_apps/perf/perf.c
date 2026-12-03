@@ -80,6 +80,9 @@ Brief   Performance measurement and stress test program.
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include <dnx/os.h>
 #include <dnx/thread.h>
 #include <dnx/misc.h>
@@ -433,6 +436,9 @@ static const char *test_heap_single(void);
 static const char *test_heap_concurrent(void);
 static const char *test_heap_cross(void);
 static const char *test_heap_exhaustion(void);
+static const char *test_heap_edge(void);
+static void syscall_misuse_cleanup(void);
+static const char *test_syscall_misuse(void);
 static const char *test_mutex_functional(void);
 static const char *exclusion_test(lock_type_t type);
 static const char *test_mutex_exclusion(void);
@@ -522,6 +528,8 @@ static const test_entry_t TEST_TAB[] = {
         {.name = "Timing: sleep and timeouts under load", .fn = test_timing},
         {.name = "Process: spawn and exit status", .fn = test_process_spawn},
         {.name = "Process: kill under load", .fn = test_process_kill},
+        {.name = "Heap: invalid arguments, boundary sizes", .fn = test_heap_edge},
+        {.name = "Syscall: invalid arguments, random misuse", .fn = test_syscall_misuse, .heavy = true},
 };
 
 static const bench_entry_t BENCH_TAB[] = {
@@ -4636,6 +4644,537 @@ static bool mutex_probe(worker_t *probe, mutex_t *mtx, u32_t timeout)
         probe->tid = 0;
 
         return true;
+}
+
+//==============================================================================
+/**
+ * @brief  Heap: invalid arguments and boundary sizes. Requests that can not
+ *         be satisfied (sizes near SIZE_MAX, overflow of calloc(), invalid
+ *         alignments) must fail without damaging the heap. Blocks of many
+ *         neighbouring sizes are filled and verified, so overlapping blocks
+ *         and writes beyond the requested size (by the allocator) are found.
+ *
+ * @return Test result.
+ */
+//==============================================================================
+static const char *test_heap_edge(void)
+{
+        const char *exit_msg = SUCCESS_MSG;
+        enum {
+                NEIGHBOURS = 3,
+                SMALL_LIMIT = 256 //!< up to this size every size is checked, then sizes grow by ~14%
+        };
+        u8_t *blk[NEIGHBOURS] = {NULL};
+        u8_t *a = NULL;
+        void *q = NULL;
+
+        // NULL and zero size
+        free(NULL);
+        q = malloc(0);
+        free(q);
+        q = calloc(0, 16);
+        free(q);
+        q = calloc(16, 0);
+        free(q);
+
+        // sizes that no heap can satisfy (internal size arithmetic must not overflow)
+        const size_t huge[] = {SIZE_MAX, SIZE_MAX - 1, SIZE_MAX - 7, SIZE_MAX - 4096, SIZE_MAX / 2 + 1,
+                SIZE_MAX / 2, (size_t)1 << 31};
+
+        for (size_t i = 0; i < ARRAY_SIZE(huge); i++) {
+                q = malloc(huge[i]);
+                free(q);
+                CHECK(q == NULL, "malloc(0x%x) succeeded", (unsigned)huge[i]);
+                CHECK(check_heap_consistency() == 0, "heap inconsistent after malloc(0x%x)",
+                        (unsigned)huge[i]);
+        }
+
+        // calloc(): the product of arguments overflows
+        const size_t half = (size_t)1 << (sizeof(size_t) * 4);
+        q = calloc(half, half);
+        free(q);
+        CHECK(q == NULL, "calloc(2^%u, 2^%u) succeeded", (unsigned)(sizeof(size_t) * 4),
+                (unsigned)(sizeof(size_t) * 4));
+
+        q = calloc(2, SIZE_MAX);
+        free(q);
+        CHECK(q == NULL, "calloc(2, SIZE_MAX) succeeded");
+
+        q = calloc(SIZE_MAX, 2);
+        free(q);
+        CHECK(q == NULL, "calloc(SIZE_MAX, 2) succeeded");
+
+        // realloc(): NULL works as malloc(), failure leaves the block untouched
+        a = realloc(NULL, 100);
+        CHECK(a, "realloc(NULL, 100) failed");
+        pattern_fill(a, 100, 1);
+
+        q = realloc(a, SIZE_MAX);
+        if (q) {
+                a = q; // block of 'a' is released by cleanup
+        }
+        CHECK(q == NULL, "realloc(ptr, SIZE_MAX) succeeded");
+        CHECK(pattern_check(a, 100, 1) == 100, "failed realloc() damaged the block");
+
+        q = realloc(a, 300);
+        CHECK(q, "realloc(ptr, 300) failed");
+        a = q;
+        CHECK(pattern_check(a, 100, 1) == 100, "realloc() did not preserve content");
+
+        free(a);
+        a = NULL;
+
+        // posix_memalign(): invalid alignments are rejected, memory is not allocated
+        const size_t bad_align[] = {0, 1, 2, 3, sizeof(void *) + 1, 12, 24, 100, 1000};
+
+        for (size_t i = 0; i < ARRAY_SIZE(bad_align); i++) {
+                void *mem = NULL;
+                int r = posix_memalign(&mem, bad_align[i], 64);
+                if (r == 0) {
+                        free(mem);
+                }
+                CHECK(r != 0, "posix_memalign() accepted alignment %u", (unsigned)bad_align[i]);
+        }
+
+        CHECK(posix_memalign(NULL, 16, 64) != 0, "posix_memalign(NULL) succeeded");
+
+        q = aligned_alloc(0, 64);
+        free(q);
+        CHECK(q == NULL, "aligned_alloc(0, 64) succeeded");
+
+        q = aligned_alloc(3, 64);
+        free(q);
+        CHECK(q == NULL, "aligned_alloc(3, 64) succeeded");
+
+        // alignment that the heap can not satisfy: an error or an aligned block, never a wrong pointer
+        {
+                const size_t align = (size_t)1 << 30;
+                void *mem = NULL;
+                int r = posix_memalign(&mem, align, 64);
+                if (r == 0) {
+                        bool aligned = ((uintptr_t)mem & (align - 1)) == 0;
+                        free(mem);
+                        CHECK(aligned, "posix_memalign(2^30) returned not aligned block");
+                }
+        }
+
+        CHECK(check_heap_consistency() == 0, "heap inconsistent after invalid requests");
+
+        // neighbouring blocks of all small sizes and sizes around powers of two
+        const size_t limit = max(512U, min(8192U, heap_budget(1) / 8));
+        u32_t seed = new_seed();
+        size_t checked = 0;
+
+        for (size_t size = 1; size <= limit; size += (size < SMALL_LIMIT) ? 1 : (1 + size / 7)) {
+                u32_t pat[NEIGHBOURS];
+                bool nomem = false;
+
+                for (size_t i = 0; i < NEIGHBOURS; i++) {
+                        blk[i] = malloc(size);
+                        if (!blk[i]) {
+                                CHECK(size > SMALL_LIMIT, "malloc(%u) failed", (unsigned)size);
+                                nomem = true;
+                                break;
+                        }
+
+                        CHECK(((uintptr_t)blk[i] & (sizeof(void *) - 1)) == 0, "block of %u B not aligned",
+                                (unsigned)size);
+
+                        pat[i] = rnd(&seed);
+                        pattern_fill(blk[i], size, pat[i]);
+                }
+
+                if (!nomem) {
+                        // the middle block is released and allocated again, neighbours must not change
+                        free(blk[1]);
+                        blk[1] = malloc(size);
+                        CHECK(blk[1], "malloc(%u) after free failed", (unsigned)size);
+                        pat[1] = rnd(&seed);
+                        pattern_fill(blk[1], size, pat[1]);
+
+                        for (size_t i = 0; i < NEIGHBOURS; i++) {
+                                size_t bad = pattern_check(blk[i], size, pat[i]);
+                                CHECK(bad == size,
+                                        "content of block corrupted (size %u, block %u, offset %u)",
+                                        (unsigned)size, (unsigned)i, (unsigned)bad);
+                        }
+
+                        checked++;
+                }
+
+                for (size_t i = 0; i < NEIGHBOURS; i++) {
+                        free(blk[i]);
+                        blk[i] = NULL;
+                }
+
+                if ((size & 15) == 0) {
+                        CHECK(check_heap_consistency() == 0, "heap inconsistent (block size %u)",
+                                (unsigned)size);
+                }
+        }
+
+        CHECK(check_heap_consistency() == 0, "heap inconsistent after boundary sizes");
+
+        info_printf("%u block sizes up to %u B", (unsigned)checked, (unsigned)limit);
+
+cleanup:
+        for (size_t i = 0; i < NEIGHBOURS; i++) {
+                free(blk[i]);
+        }
+        free(a);
+
+        return exit_msg;
+}
+
+//==============================================================================
+/**
+ * @brief  Remove files and directories of the syscall misuse test.
+ */
+//==============================================================================
+static void syscall_misuse_cleanup(void)
+{
+        // renaming moves directories into each other, so a chain NAME/x/x/x... can appear
+        enum {
+                MAX_DEPTH = 64
+        };
+        static const char *const NAME[] = {"/tmp/perf_sc_a", "/tmp/perf_sc_b", "/tmp/perf_sc_dir"};
+
+        for (size_t i = 0; i < ARRAY_SIZE(NAME); i++) {
+                char path[sizeof("/tmp/perf_sc_dir") + MAX_DEPTH * 2];
+                size_t base = strlen(NAME[i]);
+                size_t len = base;
+
+                memcpy(path, NAME[i], base + 1);
+                for (int d = 0; d < MAX_DEPTH; d++) {
+                        len += (size_t)snprintf(path + len, sizeof(path) - len, "/x");
+                }
+
+                // from the deepest element up to the name itself
+                for (int d = MAX_DEPTH; d > 0; d--) {
+                        remove(path);
+                        path[base + (size_t)(d - 1) * 2] = '\0';
+                }
+                remove(path);
+        }
+}
+
+//==============================================================================
+/**
+ * @brief  System calls with invalid and random arguments (descriptors, flags,
+ *         paths, offsets, counts). Results of calls are not checked (except
+ *         invalid descriptors), the test checks that the system survives:
+ *         no crash or hang, no resource leak (checked by the test runner), the
+ *         file that is not used by the test stays intact and the heap is
+ *         consistent. The last step passes NULL as path (heavy test, the
+ *         kernel can crash when arguments are not checked).
+ *
+ * @return Test result.
+ */
+//==============================================================================
+static const char *test_syscall_misuse(void)
+{
+        enum {
+                SLOTS = 6,
+                BUF_SIZE = 256,
+                LONG_PATH_LEN = 290,
+                DEEP_PATH_LEN = 70,
+                CANARY_SIZE = 512
+        };
+
+        typedef struct {
+                int fd[SLOTS];
+                char buf[BUF_SIZE];
+                char long_path[LONG_PATH_LEN + 8];
+                char deep_path[DEEP_PATH_LEN + 8];
+                u8_t canary[CANARY_SIZE];
+                struct stat st;
+        } ctx_t;
+
+        static const char *const PATH[] = {
+                "/tmp/perf_sc_a",
+                "/tmp/perf_sc_b",
+                "/tmp/perf_sc_dir",
+                "/tmp/perf_sc_dir/x",
+                "/dev/null",
+                "/dev/zero",
+                "/tmp",
+                "/",
+                "",
+                "/tmp/perf_sc_missing/x",
+                "//tmp//perf_sc_a",
+                "/tmp/./perf_sc_a",
+                "/tmp/../tmp/perf_sc_b",
+                "/dev/null/x",
+        };
+
+        // names that can be removed and renamed (never devices and mount points)
+        static const char *const OWN_PATH[] = {
+                "/tmp/perf_sc_a",
+                "/tmp/perf_sc_b",
+                "/tmp/perf_sc_dir",
+                "/tmp/perf_sc_dir/x",
+                "/tmp/perf_sc_missing",
+                "",
+        };
+
+        static const int BAD_FD[] = {-1, -0x7FFFFFFF - 1, 0x7FFFFFFF, 1000, 4096, 65535};
+        static const int OPEN_BITS[] = {O_CREAT, O_TRUNC, O_APPEND, O_EXCL, O_DIRECTORY};
+        static const int WHENCE[] = {SEEK_SET, SEEK_CUR, SEEK_END, 3, -1, 100};
+        static const off_t OFFSET[] = {0, 1, -1, 100, 4096};
+        static const char *const CANARY = "/tmp/perf_sc_canary";
+
+        const char *exit_msg = SUCCESS_MSG;
+        ctx_t *c = calloc(1, sizeof(ctx_t));
+        u32_t seed = new_seed();
+        u32_t ops = 0;
+        u32_t ok_calls = 0;
+        bool canary = false;
+
+        CHECK(c, "not enough free memory");
+
+        for (size_t i = 0; i < SLOTS; i++) {
+                c->fd[i] = -1;
+        }
+
+        memset(c->long_path, 'a', LONG_PATH_LEN);
+        memcpy(c->long_path, "/tmp/", 5);
+        c->long_path[LONG_PATH_LEN] = '\0';
+
+        memset(c->deep_path, '/', DEEP_PATH_LEN);
+        memcpy(c->deep_path + DEEP_PATH_LEN - 4, "/tmp", 4);
+        c->deep_path[DEEP_PATH_LEN] = '\0';
+
+        // the file that is not used by the test must stay intact
+        {
+                pattern_fill(c->canary, sizeof(c->canary), 0x5A5A);
+
+                int fd = open(CANARY, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                if (fd < 0) {
+                        free(c);
+                        return SKIP("/tmp is not writable");
+                }
+
+                canary = true;
+                ssize_t n = write(fd, c->canary, sizeof(c->canary));
+                close(fd);
+                CHECK(n == (ssize_t)sizeof(c->canary), "unable to create the file of the test");
+        }
+
+        // remains of an interrupted earlier run
+        syscall_misuse_cleanup();
+
+        // invalid descriptors always fail
+        for (size_t i = 0; i < ARRAY_SIZE(BAD_FD); i++) {
+                int fd = BAD_FD[i];
+                CHECK(read(fd, c->buf, sizeof(c->buf)) < 0, "read(fd %d) succeeded", fd);
+                CHECK(write(fd, c->buf, sizeof(c->buf)) < 0, "write(fd %d) succeeded", fd);
+                CHECK(lseek(fd, 0, SEEK_SET) < 0, "lseek(fd %d) succeeded", fd);
+                CHECK(close(fd) < 0, "close(fd %d) succeeded", fd);
+        }
+
+        // closed descriptor
+        {
+                errno = 0;
+                int fd = open(OWN_PATH[0], O_RDWR | O_CREAT, 0666);
+                if (fd < 0) {
+                        int err = errno;
+                        struct stat st;
+                        bool exist = (stat(OWN_PATH[0], &st) == 0);
+                        CHECK(false, "unable to create %s (errno %d: %s, %s)", OWN_PATH[0], err,
+                                strerror(err),
+                                exist ? (S_ISDIR(st.st_mode) ? "exists as directory" : "exists")
+                                      : "does not exist");
+                }
+                CHECK(close(fd) == 0, "close() failed");
+                CHECK(close(fd) < 0, "second close() of descriptor %d succeeded", fd);
+                CHECK(read(fd, c->buf, sizeof(c->buf)) < 0, "read() of closed descriptor succeeded");
+                CHECK(write(fd, c->buf, sizeof(c->buf)) < 0, "write() of closed descriptor succeeded");
+        }
+
+        clock_t tref = get_uptime_ms();
+
+        while (elapsed_ms(tref) < global->stress_duration) {
+                u32_t r = rnd(&seed);
+                size_t slot = (r >> 8) % SLOTS;
+                int fd = ((r >> 4) % 8 == 0) ? BAD_FD[(r >> 12) % ARRAY_SIZE(BAD_FD)] : c->fd[slot];
+                const char *path = PATH[rnd(&seed) % ARRAY_SIZE(PATH)];
+                const char *own = OWN_PATH[rnd(&seed) % ARRAY_SIZE(OWN_PATH)];
+
+                switch (r % 11) {
+                case 0: {                                  // open() with random flags
+                        int flags = (int)(rnd(&seed) % 3); // O_RDONLY, O_WRONLY, O_RDWR
+                        for (size_t i = 0; i < ARRAY_SIZE(OPEN_BITS); i++) {
+                                if (rnd(&seed) & 1) {
+                                        flags |= OPEN_BITS[i];
+                                }
+                        }
+                        if ((rnd(&seed) & 15) == 0) {
+                                flags = (int)(rnd(&seed) & 0xFFFF);
+                        }
+
+                        const char *p = path;
+                        u32_t kind = rnd(&seed) % 16;
+                        p = (kind == 0) ? c->long_path : (kind == 1) ? c->deep_path : p;
+
+                        int nfd = open(p, flags, 0666);
+                        if (nfd >= 0) {
+                                if (c->fd[slot] >= 0) {
+                                        close(c->fd[slot]);
+                                }
+                                c->fd[slot] = nfd;
+                                ok_calls++;
+                        }
+                        break;
+                }
+
+                case 1: // close()
+                        if (close(fd) == 0) {
+                                ok_calls++;
+                                if (fd == c->fd[slot]) {
+                                        c->fd[slot] = -1;
+                                }
+                        }
+                        break;
+
+                case 2: { // read(), count never exceeds the buffer
+                        size_t n = rnd(&seed) % (sizeof(c->buf) + 1);
+                        ok_calls += (read(fd, c->buf, n) >= 0);
+                        break;
+                }
+
+                case 3: { // write()
+                        size_t n = rnd(&seed) % (sizeof(c->buf) + 1);
+                        pattern_fill((u8_t *)c->buf, n, r);
+                        ok_calls += (write(fd, c->buf, n) >= 0);
+                        break;
+                }
+
+                case 4: { // lseek(): far positions are not used (a following write must not fill the gap)
+                        off_t off = OFFSET[rnd(&seed) % ARRAY_SIZE(OFFSET)];
+                        int whence = WHENCE[rnd(&seed) % ARRAY_SIZE(WHENCE)];
+                        ok_calls += (lseek(fd, off, whence) >= 0);
+
+                        if ((rnd(&seed) & 7) == 0) {
+                                ok_calls += (lseek(fd, 0x7FFFFFFF, SEEK_SET) >= 0);
+                                lseek(fd, 0, SEEK_SET);
+                        }
+                        break;
+                }
+
+                case 5: // mkdir()
+                        ok_calls += (mkdir(path, 0777) == 0);
+                        break;
+
+                case 6: // remove()
+                        ok_calls += (remove(own) == 0);
+                        break;
+
+                case 7: // rename()
+                        ok_calls += (rename(own, OWN_PATH[rnd(&seed) % ARRAY_SIZE(OWN_PATH)]) == 0);
+                        break;
+
+                case 8: { // stat()
+                        const char *p = path;
+                        u32_t kind = rnd(&seed) % 8;
+                        p = (kind == 0) ? c->long_path : (kind == 1) ? c->deep_path : p;
+                        ok_calls += (stat(p, &c->st) == 0);
+                        break;
+                }
+
+                case 9: { // opendir(), readdir(), closedir()
+                        DIR *dir = opendir(path);
+                        if (dir) {
+                                for (int i = 0; i < 8 && readdir(dir); i++) {
+                                }
+                                closedir(dir);
+                                ok_calls++;
+                        }
+                        break;
+                }
+
+                default: // many descriptors of one file at the same time
+                        for (size_t i = 0; i < SLOTS; i++) {
+                                if (c->fd[i] < 0) {
+                                        c->fd[i] = open("/dev/null", O_RDWR);
+                                        ok_calls += (c->fd[i] >= 0);
+                                }
+                        }
+                        break;
+                }
+
+                ops++;
+
+                if ((ops & 255) == 0) {
+                        CHECK(check_heap_consistency() == 0, "heap inconsistent after %u operations",
+                                (unsigned)ops);
+                }
+        }
+
+        // release
+        for (size_t i = 0; i < SLOTS; i++) {
+                if (c->fd[i] >= 0) {
+                        close(c->fd[i]);
+                        c->fd[i] = -1;
+                }
+        }
+
+        // files and directories of the test (reverse order: directory after its content)
+        syscall_misuse_cleanup();
+        remove(c->long_path);
+
+        for (size_t i = 0; i < 3; i++) {
+                struct stat st;
+                CHECK(stat(OWN_PATH[i], &st) != 0, "%s was not removed after the test", OWN_PATH[i]);
+        }
+
+        // the file that is not used by the test
+        {
+                memset(c->canary, 0, sizeof(c->canary));
+                int fd = open(CANARY, O_RDONLY);
+                CHECK(fd >= 0, "file of the test disappeared");
+                ssize_t n = read(fd, c->canary, sizeof(c->canary));
+                close(fd);
+                CHECK(n == (ssize_t)sizeof(c->canary), "file of the test truncated (%d B)", (int)n);
+                CHECK(pattern_check(c->canary, sizeof(c->canary), 0x5A5A) == sizeof(c->canary),
+                        "file of the test damaged");
+        }
+
+        CHECK(check_heap_consistency() == 0, "heap inconsistent after the test");
+
+        info_printf("%u operations, %u successful", (unsigned)ops, (unsigned)ok_calls);
+
+        // NULL path (the last step: the first crash ends the test)
+        errno = 0;
+        CHECK(open(NULL, O_RDONLY) < 0, "open(NULL) succeeded");
+        CHECK(stat(NULL, &c->st) != 0, "stat(NULL) succeeded");
+        CHECK(mkdir(NULL, 0777) != 0, "mkdir(NULL) succeeded");
+        CHECK(remove(NULL) != 0, "remove(NULL) succeeded");
+        CHECK(rename(NULL, OWN_PATH[0]) != 0, "rename(NULL, path) succeeded");
+        CHECK(rename(OWN_PATH[0], NULL) != 0, "rename(path, NULL) succeeded");
+        {
+                DIR *dir = opendir(NULL);
+                if (dir) {
+                        closedir(dir);
+                }
+                CHECK(dir == NULL, "opendir(NULL) succeeded");
+        }
+
+cleanup:
+        if (c) {
+                for (size_t i = 0; i < SLOTS; i++) {
+                        if (c->fd[i] >= 0) {
+                                close(c->fd[i]);
+                        }
+                }
+                free(c);
+        }
+
+        if (canary) {
+                syscall_misuse_cleanup();
+                remove(CANARY);
+        }
+
+        return exit_msg;
 }
 
 //==============================================================================
