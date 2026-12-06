@@ -14,8 +14,9 @@
 #           - driver configuration strings (sim-env/tests/devcfg.lua, modprobe -c), UART:1 is
 #             connected to the host pseudo terminal and its configuration is checked by termios,
 #           - board model (sim-env/boards/test.lua): GPIO, I2C, I2CEE/eefs, DS2482/DS18B20 (1-Wire),
-#             SPI, SPIEE/eefs, MCP23S17 (dnx.spi), UART (echo, NMEA GPS), Ethernet (netdev models: ping,
-#             UDP, TCP by nc program), authentication (/dev/urandom, passwd, logins of telnetd, ftpd,
+#             PN532 NFC (I2C, simulated MIFARE Classic card), SPI, SPIEE/eefs, MCP23S17 (dnx.spi),
+#             UART (echo, NMEA GPS), Ethernet (netdev models: ping, UDP, TCP by nc program),
+#             authentication (/dev/urandom, passwd, logins of telnetd, ftpd,
 #             mqtt_broker) and SDSPI/ext2 tests (sim-env/tests/*.lua) executed by dnx Lua
 #             interpreter, fstest on ext2
 #             on SD card model (SDSPI driver), board panel protocol (socket of tools/simpanel.py,
@@ -1520,10 +1521,10 @@ class TestRunner:
 
         # board model (before fstest on hostfs, test files are removed after test)
         board_tests = ("board: gpio", "board: adc", "board: i2c", "board: i2cee", "board: ds2482",
-                       "board: onewire", "board: spi", "board: spiee", "board: norflash", "board: mcp23s17",
-                       "board: uart", "board: max310x", "board: net", "board: w5500", "board: inet2", "board: auth",
-                       "board: bt817",
-                       "board: sdcard", "fstest: ext2 on sdspi", "board: panel")
+                       "board: pn532", "board: onewire", "board: spi", "board: spiee", "board: norflash",
+                       "board: mcp23s17", "board: uart", "board: max310x", "board: net", "board: w5500",
+                       "board: inet2", "board: auth", "board: bt817", "board: sdcard", "fstest: ext2 on sdspi",
+                       "board: panel")
         if args.board:
             # Ethernet models of the board: netmgr configures the network in background, its
             # messages are printed to the terminal (wait, so they do not interrupt tests)
@@ -1542,6 +1543,7 @@ class TestRunner:
 
             self.summary_test(sim, "board: i2cee", "/host/sim-env", "lua i2cee.lua", FSTEST_TIMEOUT)
             self.summary_test(sim, "board: ds2482", "/host/sim-env", "lua ds2482.lua", DEFAULT_TIMEOUT)
+            self.summary_test(sim, "board: pn532", "/host/sim-env", "lua pn532.lua", DEFAULT_TIMEOUT)
             self.summary_test(sim, "board: onewire", "/host/sim-env", "lua onewire.lua", DEFAULT_TIMEOUT)
             self.summary_test(sim, "board: mcp23s17", "/host/sim-env", "lua mcp23s17.lua", DEFAULT_TIMEOUT)
             self.summary_test(sim, "board: uart", "/host/sim-env", "lua uart.lua", DEFAULT_TIMEOUT)

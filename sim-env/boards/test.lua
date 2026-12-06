@@ -143,6 +143,7 @@ local bt817 = require("models.bt817")
 local max310x = require("models.max310x")
 local onewire_uart = require("models.onewire_uart")
 local w5500 = require("models.w5500")
+local pn532 = require("models.pn532")
 
 gpio.connect("PA0", "PA8", true)
 gpio.connect("PA1", "PA9")
@@ -179,6 +180,10 @@ end)
 
 eeprom.new({ type = "24c256" }):attach("I2C:0", 0x50)
 eeprom.new({ type = "24c32" }):attach("I2C:0", 0x51)
+
+-- PN532 NFC controller with a simulated MIFARE Classic 1K card (tests/pn532.lua),
+-- the card is controlled by the test control device: "nfc card <0|1>", "nfc reset"
+local nfc = pn532.new():attach("I2C:0", 0x24)
 
 -- I2C:0: DS2482-100 bridges with DS18B20 sensors, ROM codes are selected for
 -- SEARCH ROM: discrepancies in the family code, in the first and last bits of
@@ -466,6 +471,19 @@ OW_COMMANDS.net = function(what, a, b, ...)
         return tostring(n)
     else
         error("net: unknown command " .. tostring(what))
+    end
+end
+
+-- PN532 card control of the test control device: "nfc card <0|1>" (card in
+-- the field), "nfc reset" (card to transport configuration)
+OW_COMMANDS.nfc = function(what, a)
+    if what == "card" then
+        nfc:card_present(a == "1")
+    elseif what == "reset" then
+        assert(nfc.card, "no card")
+        nfc.card:reset()
+    else
+        return "error: unknown nfc command " .. tostring(what)
     end
 end
 
