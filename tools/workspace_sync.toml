@@ -57,30 +57,36 @@ ref = "workspace"
 src = "tools"
 
 [[sync]]
-src = "common_libs"
-# exclude = ["mylib"]                 # own library of the project
-
-[[sync]]
-src = "common_apps"
+src = "common"
+# exclude = ["libs/mylib"]            # own library of the project
 
 [[sync]]
 src = "sim-env"
 exclude = ["boards/myboard.lua"]      # own board of the simulator
 
 [[sync]]
-src = "btl-appset"
+src = "Makefile"
 
-# program and library list of the workspace appset, own programs of the
-# project in the appset are kept
+# appsets of the example project of the workspace as a base of appsets of the
+# project (projects/<name>), own programs of the project in the appset are kept
 [[sync]]
-src = "app-appset"
+src = "projects/example/appset/btl"
+dst = "projects/myproject/appset/btl"
+
+[[sync]]
+src = "projects/example/appset/app"
+dst = "projects/myproject/appset/app"
 mode = "update"
 
 # the same appset of the workspace as a base of another appset of the project
 # [[sync]]
-# src = "app-appset"
-# dst = "ptr-app-appset"
+# src = "projects/example/appset/app"
+# dst = "projects/myproject/appset/ptr"
 # include = ["libs/*.mk"]
+
+# tests on real boards (project hil of the workspace)
+# [[sync]]
+# src = "projects/hil"
 
 [[sync]]
 src = "LICENSES"
@@ -89,12 +95,13 @@ src = "LICENSES"
 src = "run_container.py"
 
 #-------------------------------------------------------------------------------
-# Configuration: sync = true runs tools/config_sync.sh (configurations
-# synchronized with defaults of the kernel, appset and romfs, BSP files of the
-# project re-imported and re-exported), then BSP files of the list are applied
-# in the given order to restore the configuration of the project; sync = false
-# only applies the BSP files.
+# Configuration: sync = true runs tools/config_sync.sh (configurations of
+# projects/*/config synchronized with defaults of the kernel, appset and romfs,
+# values of the projects kept; BSP files projects/*/bsp/*.bsp re-imported and
+# re-exported), then BSP files of the list (optional) are applied in the given
+# order to restore the configuration of the project; sync = false only applies
+# the BSP files.
 #-------------------------------------------------------------------------------
 [config]
 sync = true
-bsp = ["bsp/stm32h747i-disc1.bsp", "bsp/posix-sim.bsp"]
+bsp = ["projects/myproject/bsp/stm32h747i-disc1.bsp", "projects/myproject/bsp/posix-sim.bsp"]

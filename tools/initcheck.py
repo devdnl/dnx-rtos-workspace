@@ -19,21 +19,24 @@
 #             (option --units of initsys, default /etc/init) is found in the ROMFS directory
 #             (--romfs-dir), other directory has to be selected by option --units of this script.
 #
-#         Configuration of other target (project with many configurations) is selected by
-#         options --config (kernel configuration), --appset and --romfs-dir, e.g.:
-#             tools/initcheck.py --config my-kernel --appset my-appset --romfs-dir my-romfs
+#         The project is selected by option --project (directory projects/<name>, default
+#         example, PROJECT of environment): kernel configuration config/app-kernel, appset
+#         appset/app and ROMFS romfs/app of the project, simulator build/<name>/dnx-sim. Other
+#         configuration is selected by options --config (kernel configuration), --appset and
+#         --romfs-dir, e.g.:
+#             tools/initcheck.py --project controller --config f7-app-kernel
 #         Paths are relative to the current directory or to the workspace, --config can be a
-#         name of directory in config/. A BSP file is checked without import by option --bsp
-#         (configuration of the file selected by --config, default app-kernel), e.g. the tests on
-#         a real board:
-#             tools/initcheck.py --bsp tools/hil/bsp/stm32h747i-disc1.bsp --appset tools/hil/app-appset
-#                                --romfs-dir tools/hil/app-romfs
+#         name of directory in config/ of the project. A BSP file is checked without import by
+#         option --bsp (configuration of the file selected by --config, default app-kernel), e.g.
+#         the tests on a real board:
+#             tools/initcheck.py --project hil --bsp projects/hil/bsp/stm32h747i-disc1.bsp
 #
 #         Exit status: 0 - no errors (warnings are allowed), 1 - errors.
 #
-# Usage:  tools/initcheck.py [--config app-kernel] [--appset app-appset] [--romfs-dir app-romfs]
-#                            [--units <directory>] [--init "<command line>"]
-#                            [--sim build/dnx-sim] [--rom build/sim-romfs.bin] [--no-sim]
+# Usage:  tools/initcheck.py [--project example] [--config app-kernel] [--appset <dir>]
+#                            [--romfs-dir <dir>] [--units <directory>] [--init "<command line>"]
+#                            [--sim build/<project>/dnx-sim] [--rom build/<project>/sim-romfs.bin]
+#                            [--no-sim]
 # ==================================================================================================
 import argparse
 import os
@@ -45,7 +48,7 @@ import tempfile
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKSPACE = os.path.dirname(TOOLS_DIR)
 
-GPIO_PORTS_MAX = 32  # the same as in common_apps/initsys/initsys.c
+GPIO_PORTS_MAX = 32  # the same as in common/apps/initsys/initsys.c
 DRIVER_SPEC_LEN = 128
 DEFAULT_ROMFS = "memory_address=0x08080000,block_size=0x80000,access=rdonly"
 SIM_TIMEOUT = 30
@@ -417,22 +420,30 @@ def find_dir(path, *bases):
 
 def main():
     parser = argparse.ArgumentParser(description="Check of the start configuration of initsys.")
+    parser.add_argument("--project", default=os.environ.get("PROJECT") or "example",
+                        help="project: projects/<name> (default: example, PROJECT of environment)")
     parser.add_argument("--config", default="app-kernel",
-                        help="kernel configuration: directory or name in config/ (default: app-kernel)")
+                        help="kernel configuration: directory or name in config/ of the project (default: app-kernel)")
     parser.add_argument("--bsp", help="BSP file instead of config/ (configuration --config of the file, "
-                        "e.g. tools/hil/bsp/stm32h747i-disc1.bsp)")
-    parser.add_argument("--appset", default="app-appset", help="appset with program initsys (default: app-appset)")
-    parser.add_argument("--romfs-dir", default="app-romfs",
-                        help="content of ROMFS mounted in /etc on the board (default: app-romfs)")
+                        "e.g. projects/hil/bsp/stm32h747i-disc1.bsp)")
+    parser.add_argument("--appset", help="appset with program initsys (default: appset/app of the project)")
+    parser.add_argument("--romfs-dir",
+                        help="content of ROMFS mounted in /etc on the board (default: romfs/app of the project)")
     parser.add_argument("--init", help="command line instead of __OS_INIT_PROG__ of configuration")
     parser.add_argument("--units", help="directory of unit files on PC (default: directory of initsys "
-                        "option --units in --romfs-dir, e.g. app-romfs/init)")
-    parser.add_argument("--sim", default=os.path.join(WORKSPACE, "build", "dnx-sim"), help="simulator")
-    parser.add_argument("--rom", default=os.path.join(WORKSPACE, "build", "sim-romfs.bin"),
-                        help="ROMFS image of simulator")
+                        "option --units in --romfs-dir, e.g. romfs/app/init)")
+    parser.add_argument("--sim", help="simulator (default: build/<project>/dnx-sim)")
+    parser.add_argument("--rom", help="ROMFS image of simulator (default: build/<project>/sim-romfs.bin)")
     parser.add_argument("--no-sim", action="store_true", help="unit files are not checked in the simulator "
                         "(only modules of driver units)")
     args = parser.parse_args()
+
+    project = os.path.join(WORKSPACE, "projects", args.project)
+    build = os.path.join(WORKSPACE, "build", args.project)
+    args.appset = args.appset or os.path.join(project, "appset", "app")
+    args.romfs_dir = args.romfs_dir or os.path.join(project, "romfs", "app")
+    args.sim = args.sim or os.path.join(build, "dnx-sim")
+    args.rom = args.rom or os.path.join(build, "sim-romfs.bin")
 
     if args.bsp:
         args.bsp = os.path.abspath(args.bsp if os.path.isfile(args.bsp) else os.path.join(WORKSPACE, args.bsp))
@@ -441,7 +452,7 @@ def main():
             return 1
         args.config = os.path.basename(os.path.normpath(args.config))
     else:
-        args.config = find_dir(args.config, WORKSPACE, os.path.join(WORKSPACE, "config"))
+        args.config = find_dir(args.config, WORKSPACE, os.path.join(project, "config"))
     args.appset = find_dir(args.appset, WORKSPACE)
     args.romfs_dir = find_dir(args.romfs_dir, WORKSPACE)
     if args.units:

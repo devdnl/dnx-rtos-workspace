@@ -48,8 +48,8 @@
 # workspace and base paths
 BASE_DIR    := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 WORKSPACE   := $(abspath $(BASE_DIR)/../..)
-COMMON_APPS := $(WORKSPACE)/common_apps
-COMMON_LIBS := $(WORKSPACE)/common_libs
+COMMON_APPS := $(WORKSPACE)/common/apps
+COMMON_LIBS := $(WORKSPACE)/common/libs
 
 # name and value of definition of APPSET_DEFS (NAME or NAME=VALUE)
 defs_name  = $(firstword $(subst =, ,$(1)))
@@ -325,7 +325,7 @@ build_start : buildobjects linkobjects hex licenses status
 .PHONY : check_appset
 check_appset :
 ifeq ($(APPSET_DIR),)
-	$(error APPSET_DIR is not defined (appset directory, e.g. APPSET_DIR=app-appset))
+	$(error APPSET_DIR is not defined (appset directory, e.g. APPSET_DIR=projects/example/appset/app))
 endif
 	@if [ ! -d "$(APPSET_DIR)" ]; then $(ECHO) "Appset directory not found: $(APPSET_DIR)"; exit 1; fi
 

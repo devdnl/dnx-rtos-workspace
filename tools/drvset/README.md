@@ -23,7 +23,7 @@ repository (`kernel/src/drvset/`):
 | `mkirqtab.awk` | generates interrupt list from the kernel vector table |
 
 ## Kernel configuration
-Drvset is built for the kernel configuration (`config/app-kernel` by default),
+Drvset is built for the kernel configuration (`projects/example/config/app-kernel` by default),
 in which external drivers are enabled (`__OS_ENABLE_DRVSET__`) and the following
 values are set:
 
@@ -40,13 +40,13 @@ configuration is rejected by the kernel at start (message on the system
 console), it is never started.
 
 ## POSIX simulator
-Drvset can be built for the simulator configuration (`config/sim-kernel`,
+Drvset can be built for the simulator configuration (`config/sim-kernel` of the project,
 i386) and started with the simulator option `--drvset`: the simulator maps the
 image at `__OS_DRVSET_FLASH_ADDRESS__` (0x50000000) and the partition RAM after
 it, the kernel registers modules as on the microcontroller:
 ```
 make build-sim build-sim-drvset [SIM_DRVSET_DIR=<drvset>]   # default: tools/drvset/test/sim
-build/dnx-sim --disk 0=build/sim-romfs.bin:ro --drvset build/sim-drvset.bin
+build/example/dnx-sim --disk 0=build/example/sim-romfs.bin:ro --drvset build/example/sim-drvset.bin
 $ modprobe -i EXAMPLE 0 0 /dev/example
 $ cat /dev/example
 ```
@@ -171,7 +171,7 @@ make -C tools/drvset all DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] [BUILD
 | Variable | Description |
 |----------|-------------|
 | `DRVSET_DIR` | directory with `Makefile.in` of drivers |
-| `CONFIG_DIR` | kernel configuration, default: `config/app-kernel` |
+| `CONFIG_DIR` | kernel configuration, default: `projects/example/config/app-kernel` |
 | `CFLAGS_DRVSET` | additional compiler flags of drivers (also in `Makefile.in`) |
 | `BUILD_DIR` | build directory, default: `build/<drvset name>` |
 | `KERNEL_VECTORS` | kernel vector table address, default: origin of the kernel flash region (e.g. vector table after a boot stage of RP2040 shall be given) |
@@ -186,15 +186,15 @@ programming (no hardware needed): the same checks as the kernel at start
 kernel function used by drivers shall select the kernel symbol table entry of
 the function with the same name.
 ```
-make -C tools/drvset check DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] KERNEL_ELF=build/app-kernel.elf
+make -C tools/drvset check DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] KERNEL_ELF=build/example/app-kernel.elf
 tools/drvset/drvset_check.py [-v] <kernel.elf> <drvset.elf> [--flash ADDR] [--size BYTES] [--ram BYTES] [--max-modules N]
 ```
-The simulator image is checked against `build/dnx-sim` (also by `make test-sim`).
-`make build-app-drvset` checks the partition when `build/app-kernel.elf`
+The simulator image is checked against `build/<project>/dnx-sim` (also by `make test-sim`).
+`make build-app-drvset` checks the partition when `build/<project>/app-kernel.elf`
 exists.
 
 ## Tests
-`make test-drvset` (`test/test.sh`) builds the test kernel (`config/app-kernel`
+`make test-drvset` (`test/test.sh`) builds the test kernel (`config/app-kernel` of the project
 with drvset and IRQ module, `test/kernel.bsp`), the example partition, test
 drivers (`test/drivers`: kernel functions, driver interfaces, exclusive and
 shared interrupt handlers, block device, file system) and negative tests (not

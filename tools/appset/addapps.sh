@@ -4,7 +4,7 @@
 # Script add programs and libraries to the system.
 #
 # Programs and libraries of the appset (<appset>/programs, <appset>/libs):
-#   <name>.mk           program/library from common_apps/common_libs (the file
+#   <name>.mk           program/library from common/apps/common/libs (the file
 #                       sets PROG_ROOT_<NAME>/LIB_ROOT_<NAME> and includes its
 #                       Makefile.in)
 #   <name>/Makefile.in  local program/library of the appset (PROG_ROOT_<NAME>/

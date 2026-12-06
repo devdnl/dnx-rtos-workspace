@@ -6,7 +6,7 @@ board (devices and connections between them) is described by a single Lua
 script selected by the simulator option `--board`:
 ```
 make run-sim SIM_OPTS="--board sim-env/boards/example.lua"
-build/dnx-sim --disk 0=build/sim-romfs.bin:ro --board sim-env/boards/example.lua
+build/example/dnx-sim --disk 0=build/example/sim-romfs.bin:ro --board sim-env/boards/example.lua
 ```
 
 Directories:
@@ -29,7 +29,7 @@ Directories:
   the model file, see [Writing device models](#writing-device-models),
 - Service manager: when the host directory (`--hostfs host=<dir>`) contains
   `initsys` with unit files, `siminit` starts `initsys -d /host/initsys` instead of
-  shells and netmgr (see `common_apps/initsys/README.md`).
+  shells and netmgr (see `common/apps/initsys/README.md`).
 - `tests/` – test programs executed in dnx RTOS (e.g. `lua /host/gpio.lua`),
 - `testappset/` – test appset linked with the simulator by `make test-sim`
   (`SIM_APPSETS`, mounted by `siminit` in `/opt/testappset`, program
@@ -276,7 +276,7 @@ modprobe -i ADC 0 0 /dev/adc0 -c resolution=12,oversampling=4
 ### eth
 Ethernet models of the board script are connected to the Ethernet interface
 of the system (`ETH` driver, `/dev/eth`, configured by `netmgr`, see
-`app-romfs/netmgr.conf`: network 192.168.77.0/24, the system is
+`projects/example/romfs/app/netmgr.conf`: network 192.168.77.0/24, the system is
 192.168.77.2). The network is a hub: frames of the system go to models and
 to the host TAP interface (option `--tap`), frames of models to the system,
 TAP and other models, frames received by TAP to the system and models. So
@@ -337,7 +337,7 @@ ping 192.168.77.51
 nc -v -u -l -w 30 5000                        # datagrams of the sensor
 nc -w 5 -h -s hello 192.168.77.50 7           # TCP echo of test board
 ```
-Host with `--tap tap0` (TAP interface 192.168.77.1/24, see `app-romfs/netmgr.conf`):
+Host with `--tap tap0` (TAP interface 192.168.77.1/24, see `projects/example/romfs/app/netmgr.conf`):
 `ping 192.168.77.51`, `nc -u -l 5000`. `tests/net.lua` tests the network with
 `boards/test.lua` (ping, UDP, TCP in both directions).
 
@@ -416,7 +416,7 @@ The interface can be used by the TCP/IP stack (`path = /dev/eth1` in
 `netmgr.conf`, or as a second network next to `inet`), or by luadnx `dnx.eth`
 (raw frames, `tests/w5500.lua`). Second network of the TCP/IP stack is defined
 in `netmgr.conf` by sections `[interface:<name>]` and `[IP:<name>]` (keys as
-in `[interface]` and `[IP]`; `app-romfs/netmgr.conf` defines `inet1` on
+in `[interface]` and `[IP]`; `projects/example/romfs/app/netmgr.conf` defines `inet1` on
 `/dev/eth-w5500`, configured by netmgr when `tests/inet2.lua` creates the
 device), or manually:
 ```
@@ -548,14 +548,14 @@ make run-sim PANEL=1 SIM_OPTS="--board sim-env/boards/example.lua"
 ```
 then open `http://localhost:8080` (the Docker container uses the host
 network on Linux). `PANEL=1` starts `tools/simpanel.py` in background (log:
-`build/simpanel.log`) and the simulator with option `--panel
-build/dnx-panel.sock`. Options: `SIM_PANEL_PORT=<port>` (default 8080),
+`build/<project>/simpanel.log`) and the simulator with option `--panel
+build/<project>/dnx-panel.sock`. Options: `SIM_PANEL_PORT=<port>` (default 8080),
 `PANEL_OPTS="..."` (options of `simpanel.py`, e.g. `--bind 0.0.0.0` to open
 the panel from other computers, `--page <name>`).
 
 The panel can be also started manually (e.g. in other terminal):
 ```
-build/dnx-sim --disk 0=build/sim-romfs.bin:ro --board sim-env/boards/example.lua --panel /tmp/dnx-panel.sock
+build/example/dnx-sim --disk 0=build/example/sim-romfs.bin:ro --board sim-env/boards/example.lua --panel /tmp/dnx-panel.sock
 tools/simpanel.py --socket /tmp/dnx-panel.sock [--port 8080] [--bind 127.0.0.1] [--page <name>] [-v]
 ```
 The panel reconnects automatically after simulator restart (`reboot`); more
@@ -650,7 +650,7 @@ values and active LCDs), `/api/set` (POST, JSON `{"id": "...", "value": ...}`),
 `curl -d '{"id":"BUTTON","value":true}' localhost:8080/api/set`.
 
 ### LCD and touch
-The `LTDC` driver of the simulator (enabled in `config/sim-kernel`, size of
+The `LTDC` driver of the simulator (enabled in `config/sim-kernel` of the project, size of
 the display: `__LTDC_WIDTH__`, `__LTDC_HEIGHT__` in
 `config/sim-kernel/arch/posix/ltdc_flags.h`, default 480×272) allocates the
 framebuffer in the system memory, the simulator sends changed lines of the

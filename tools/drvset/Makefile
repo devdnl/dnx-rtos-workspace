@@ -33,7 +33,7 @@
 #
 #   DRVSET_DIR      directory with Makefile.in of drivers (see README.md)
 #   CONFIG_DIR      kernel configuration used to build the kernel image
-#                   (default: config/app-kernel), drvset shall be enabled
+#                   (default: projects/example/config/app-kernel), drvset shall be enabled
 #   BUILD_DIR       build directory (default: build/<drvset name>)
 #   KERNEL_VECTORS  kernel vector table address (default: origin of kernel
 #                   flash region of <config>/custom_linker_script.ld)
@@ -54,7 +54,7 @@ KERNEL_SRC  := $(KERNEL)/src
 ws_path = $(abspath $(if $(filter /%,$(1)),$(1),$(WORKSPACE)/$(1)))
 
 ifeq ($(CONFIG_DIR),)
-override CONFIG_DIR := $(WORKSPACE)/config/app-kernel
+override CONFIG_DIR := $(WORKSPACE)/projects/example/config/app-kernel
 else
 override CONFIG_DIR := $(call ws_path,$(CONFIG_DIR))
 endif
@@ -335,7 +335,7 @@ ioctl :
 .PHONY : check
 check :
 ifeq ($(KERNEL_ELF),)
-	$(error KERNEL_ELF is not defined (kernel image, e.g. KERNEL_ELF=build/app-kernel.elf))
+	$(error KERNEL_ELF is not defined (kernel image, e.g. KERNEL_ELF=build/example/app-kernel.elf))
 endif
 	@python3 $(BASE_DIR)/drvset_check.py $(call ws_path,$(KERNEL_ELF)) $(TARGET_PATH)/$(PROJECT).elf \
 	         --flash $(FLASH_ADDR) --size $$(( $(FLASH_SIZE) * 1024 )) --ram $$(( $(RAM_SIZE) * 1024 )) \

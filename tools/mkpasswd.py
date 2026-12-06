@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Create account of dnx RTOS account files (common_libs/auth): line of passwd file
+Create account of dnx RTOS account files (common/libs/auth): line of passwd file
 (public account) and line of shadow file (PBKDF2-HMAC-SHA256 hash of password with
 random salt). Lines can be added to the default files (e.g. /etc/passwd and
 /etc/shadow of ROMFS image). Do not keep shadow files in public repositories: hash
@@ -26,7 +26,7 @@ Usage: tools/mkpasswd.py [options] <user> [services]
   -o <dir>      append lines to <dir>/passwd (only new user) and <dir>/shadow
                 instead of printing them
 
-Example: tools/mkpasswd.py -o app-romfs root
+Example: tools/mkpasswd.py -o projects/example/romfs/app root
 """
 
 import argparse

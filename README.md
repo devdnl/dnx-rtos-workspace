@@ -4,9 +4,10 @@
 The dnx RTOS workspace is a set of operating system (dnx RTOS), application sets (appset),
 common libraries, configuration and tools. The purpose of this repository is an example of basic
 system configuration and as a reference project. Repository constructed in that way
-allows user to create many different projects in single repository. It is much easier
-to keep system up-to-date and also is much easier to create multi-processor projects,
-because libraries can be shared between particular sub projects.
+allows user to create many different projects in single repository (directories
+`projects/<name>`, see [Projects](#projects)). It is much easier to keep system up-to-date
+and also is much easier to create multi-processor projects, because programs and libraries
+(`common/`) can be shared between particular projects.
 
 ### What is dnx RTOS
 dnx RTOS is a general purpose operating system for small (mostly 32-bit)
@@ -39,11 +40,11 @@ partition:
 - **application set (appset)** – collection of programs and libraries that run on
   top of the kernel. The appset is linked as a separate image and the kernel finds
   programs through the appset table placed at a configured flash address. There are
-  two appsets in the workspace:
-  - `app-appset` – regular application set (shell, system tools, servers, etc.),
-  - `btl-appset` – boot loader application set (`bootloader` program).
+  two appsets in the example project of the workspace (`projects/example`):
+  - `appset/app` – regular application set (shell, system tools, servers, etc.),
+  - `appset/btl` – boot loader application set (`bootloader` program).
 - **romfs** – read-only file system image (`app-romfs`) created from the
-  `app-romfs` directory at build time. It is a simple way to deliver
+  `romfs/app` directory of the project at build time. It is a simple way to deliver
   configuration files, scripts, web pages or graphics from the PC to the
   microcontroller.
 
@@ -72,7 +73,8 @@ The minimal hardware requirements are about 64 KiB of flash and 20 KiB of RAM,
 but the real needs depend on the configuration.
 
 ### Application set
-The `app-appset` contains a reference set of programs, e.g.:
+The application appset of the example project (`projects/example/appset/app`) contains a
+reference set of programs, e.g.:
 
 - shell and terminal: `dsh`, `login`, `tmux`, `more`, `ed` (line editor),
 - full-screen (TUI) programs: `nano` (text editor), `mc` (file manager),
@@ -92,7 +94,7 @@ The `app-appset` contains a reference set of programs, e.g.:
 - network: `ifconfig`, `netmgr`, `ping`, `ethstat`, `canstat`, `httpsrv` (HTTP
   server with Lua scripting), `ftpd`, `telnetd`, `sntpd`, `mqtt_broker`
   (`telnetd`, `ftpd`, `mqtt_broker` and `login` accept accounts of the
-  `passwd`/`shadow` files managed by `passwd`, see `common_libs/auth/auth.h`;
+  `passwd`/`shadow` files managed by `passwd`, see `common/libs/auth/auth.h`;
   lines of the default files can be created on PC by `tools/mkpasswd.py`),
 - users: `su`, `sudo`, `id`, `whoami`, `chown`, `chmod`, `passwd` (optional users and
   file permissions: kernel `__OS_ENABLE_PERMISSIONS__`, libc
@@ -108,7 +110,7 @@ The `initd` program is started by the kernel as the first process and is
 responsible for initializing drivers, mounting file systems and starting the
 user programs (in the simulator the `siminit` program is used instead).
 
-Sources of programs shared by appsets are placed in `common_apps/<name>/`. An
+Sources of programs shared by appsets are placed in `common/apps/<name>/`. An
 appset contains a program by the file `<appset>/programs/<name>.mk`:
 ```make
 PROG_ROOT_CAT = $(COMMON_APPS)/
@@ -118,7 +120,7 @@ Programs specific to a single appset are directories in `<appset>/programs/`
 with `Makefile.in` (`initd`, `siminit`, `bootloader`, `PROG_ROOT_<NAME>` is
 set by the build). All programs of the appset are built except programs listed
 in `__PROGRAMS_EXCLUDE_LIST__` of the appset configuration
-(`config/<appset>/programs/programs_flags.h`).
+(`config/<appset>/programs/programs_flags.h` of the project).
 
 The program name (command) is the name of the `.mk` file or of the program
 directory and can contain `.` and `-` (e.g. `mkfs.eefs`). The program source
@@ -131,16 +133,17 @@ built by the common build base `tools/appset` (Makefile, default
 configuration, scripts) with the appset directory, the configuration and the
 build directory given as arguments, e.g.:
 ```
-make -C tools/appset all APPSET_DIR=app-appset CONFIG_DIR=config/app-appset BUILD_DIR=build/app-appset
+make -C tools/appset all APPSET_DIR=projects/example/appset/app \
+     CONFIG_DIR=projects/example/config/app-appset BUILD_DIR=build/example/app-appset
 ```
 The top-level targets (`build-app-appset`, `build-btl-appset`, ...) do this,
 see `tools/appset/README.md`. Definitions of the project for programs are set by
-`APPSET_DEFS` in the project `Makefile` (e.g. `APPSET_DEFS = MYPROJECT HW_REV=2`):
+`APPSET_DEFS` in `project.mk` of the project (e.g. `APPSET_DEFS = MYPROJECT HW_REV=2`):
 the build puts them to `build/defs.h` of each appset, of the board and of the
 simulator (`#include <build/defs.h>`, `#ifdef MYPROJECT`). A new appset is a new directory with
-`programs/` and `libs/` and its configuration in `config/` (copy of the default
-configuration `tools/appset/config`). The ROMFS image is built the same way by
-`tools/romfs` from the directory with files of the image (`app-romfs`).
+`programs/` and `libs/` (`appset/<name>` of the project) and its configuration in `config/` of
+the project (copy of the default configuration `tools/appset/config`). The ROMFS image is built
+the same way by `tools/romfs` from the directory with files of the image (`romfs/app`).
 
 Programs of the main appset (`__PROJ_APPSET_TABLE_ADDRESS__`) are started by
 name. More appsets can be programmed in other flash partitions (linked for
@@ -166,7 +169,7 @@ twice. `df` shows the partition size (memory region of the `MEMBLOCK` device,
 and the space used by the appset image.
 
 ### Common libraries
-The `common_libs` directory contains libraries shared by all appsets (and by
+The `common/libs` directory contains libraries shared by all appsets (and by
 possible other sub projects): `libc` (dnx RTOS C library: POSIX-like API,
 buffered streams — regular files are fully buffered, terminals, pipes, devices
 and `stderr` unbuffered, `setvbuf()` selects other mode), `lua`, `zlib`,
@@ -177,11 +180,12 @@ and `stderr` unbuffered, `setvbuf()` selects other mode), `lua`, `zlib`,
 `passwd`/`shadow` files with PBKDF2-SHA256 hashes, limit of failed logins). Libraries are attached to particular appset by
 makefiles placed in `<appset>/libs` (`<name>.mk`: `LIB_ROOT_<NAME> = $(COMMON_LIBS)/` and
 `include $(COMMON_LIBS)/<name>/Makefile.in`), local libraries of the appset are
-directories with `Makefile.in` (e.g. `app-appset/libs/liblocal`).
+directories with `Makefile.in` (e.g. `projects/example/appset/app/libs/liblocal`).
 
 ### Board Support Packages
-Configuration of the whole workspace for a selected board is stored in a single
-BSP file (`bsp/*.bsp`). Included BSPs:
+Configuration of a project for a selected board is stored in a single BSP file
+(`bsp/*.bsp` of the project, keys are paths of its configuration directories
+`config/<name>/...`). BSPs of the example project (`projects/example/bsp`):
 
 - `stm32f746g-disco.bsp` – STM32F746G-DISCO board,
 - `stm32h747i-disc1.bsp` – STM32H747I-DISCO board,
@@ -190,46 +194,76 @@ BSP file (`bsp/*.bsp`). Included BSPs:
 - `posix-sim.bsp` – POSIX simulator (`config/sim-*`).
 
 ### Workspace structure
-- `app-appset` – application set: programs (`programs/`) and libraries (`libs/`),
-- `app-dist` – files added to the application FPKG update package,
-- `app-romfs` – content of the romfs image,
-- `bsp` – board support packages,
-- `btl-appset` – boot loader application set (programs and libraries),
-- `build` – output binaries and build directories of appsets and romfs
-  (`build/<configuration name>/`, created after compilation),
-- `common_apps` – programs shared between appsets,
-- `common_libs` – libraries shared between appsets,
-- `config` – current configuration of all parts (`app-kernel`, `app-appset`,
-  `app-romfs`, `btl-kernel`, `btl-appset`) and of the POSIX simulator
-  (`sim-kernel`, `sim-appset`, `sim-romfs`),
+- `common/apps` – programs shared between appsets and projects,
+- `common/libs` – libraries shared between appsets and projects,
 - `kernel` – dnx RTOS kernel (git submodule),
+- `projects` – projects of the workspace, one directory per project (see
+  [Projects](#projects)): `example` (reference project: application, boot
+  loader and POSIX simulator) and `hil` (tests on real boards, see
+  `projects/hil/README.md`),
 - `sim-env` – simulation environment of the POSIX simulator (board model:
   Lua description of hardware connected to the microcontroller, pages of the
   board panel, see `sim-env/README.md`),
-- `tools` – workspace tools: build bases of appsets (`tools/appset`) and
-  romfs (`tools/romfs`) with their default configurations, helper scripts
-  (BSP import/export, flashing, OpenOCD, terminal, linker script generator,
-  Docker image, simulator tests `simtest.py`, board panel `simpanel.py`),
-  updated with the workspace (see `tools/README.md`),
+- `tools` – workspace tools: the core of the Makefile (`tools/workspace.mk`,
+  example targets `tools/target_*.mk`), build bases of appsets
+  (`tools/appset`) and romfs (`tools/romfs`) with their default
+  configurations, helper scripts (BSP import/export, flashing, OpenOCD,
+  terminal, linker script generator, Docker image, simulator tests
+  `simtest.py`, board panel `simpanel.py`), updated with the workspace (see
+  `tools/README.md`),
 - `utils` – scripts and tools of the user project (not changed by the
   workspace),
-- `Makefile` – build of the project: settings, the core of the workspace
-  `tools/workspace.mk`, example targets `tools/target_*.mk` and own targets of
-  the project (see below).
+- `build` – outputs of projects (`build/<project>/`: binaries and build
+  directories of appsets and romfs `build/<project>/<configuration name>/`,
+  created after compilation),
+- `Makefile` – Makefile of the workspace: selects the project (`PROJECT`,
+  default `example`) and includes its `project.mk`.
+
+### Projects
+Each project is a directory `projects/<name>` (paths of the project in this
+document, e.g. `config/app-kernel`, are relative to it):
+- `project.mk` – Makefile of the project (see below),
+- `config/` – configuration of all parts of the project, one directory per
+  configuration, the name ends with its type: `<name>-kernel`,
+  `<name>-appset`, `<name>-romfs` (the example project: `app-kernel`,
+  `app-appset`, `app-romfs`, `btl-kernel`, `btl-appset` and the POSIX
+  simulator `sim-kernel`, `sim-appset`, `sim-romfs`),
+- `appset/<name>/` – application sets: programs (`programs/`) and libraries
+  (`libs/`), e.g. `appset/app`, `appset/btl`,
+- `romfs/<name>/` – content of romfs images, e.g. `romfs/app`,
+- `dist/` – files added to the application FPKG update package,
+- `bsp/` – board support packages of the project.
+
+The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`)
+or by its name in the target: `<verb>-<project>[-<rest>]` runs the target
+`<verb>[-<rest>]` of the project (`make build-hil-app`, `make
+build-example-app-appset`, `make config-example-sim-kernel`, `make clean-hil`;
+targets of several projects are built one after another, the longest matching
+name of a project is used, so names of projects shall differ from target words
+like `app` or `sim`). Outputs are placed in `build/<project>/`. A project is created by a copy of
+`projects/example` (only the directories it needs). Several boards or
+processors with the same code use more configurations with own names (e.g.
+`f7-app-kernel` and `h7-app-kernel` for one `appset/app`), each processor with
+own code is a separate project (`projects/controller`,
+`projects/thermometer`). Builds of projects use the same kernel build
+directory (`kernel/build`), so they are built one after another.
 
 ### Makefile of the project
-The top-level `Makefile` belongs to the project: it contains settings and own
-targets of the project and includes files of the workspace, which are updated
-with it:
+The `project.mk` of the project contains settings and own targets of the
+project and includes files of the workspace, which are updated with it
+(the top-level `Makefile` of the workspace includes `project.mk` of the
+selected project, `PROJECT_DIR` is its directory):
 - `tools/workspace.mk` – the core: macros (`build_kernel`, `build_appset`,
   `build_sim_kernel`, `build_sim_appset`, `build_romfs`, `install_hex`,
   `config_*`, ...), `help`, `clean`, `test-drvset`,
 - `tools/target_app.mk` – application (`app-kernel`, `app-appset`,
-  `app-romfs`, update package from `app-dist`, drvset partition):
+  `app-romfs`, update package from `dist`, drvset partition):
   `build-app*`, `install-app*`, `config-app-*`, `initcheck-app`, `appset-rungens`; directories
-  `APP_APPSET_DIR`, `APP_ROMFS_DIR`, `APP_DIST_DIR`, `DRVSET_DIR`,
+  `APP_APPSET_DIR`, `APP_ROMFS_DIR`, `APP_DIST_DIR`, `DRVSET_DIR`, configuration names
+  `APP_KERNEL_CONFIG`, `APP_APPSET_CONFIG`, `APP_ROMFS_CONFIG`,
 - `tools/target_btl.mk` – boot loader (`btl-kernel`, `btl-appset`):
-  `build-btl*`, `install-btl`, `config-btl-*`; directory `BTL_APPSET_DIR`;
+  `build-btl*`, `install-btl`, `config-btl-*`; directory `BTL_APPSET_DIR`, configuration
+  names `BTL_KERNEL_CONFIG`, `BTL_APPSET_CONFIG`;
   with targets of the application (included before) also `build-all` and
   `install`,
 - `tools/target_sim.mk` – POSIX simulator (`sim-kernel`, `sim-appset`,
@@ -239,14 +273,15 @@ with it:
 - `tools/target_test_sim.mk` – tests in the simulator: `test-sim` (needs
   `tools/target_sim.mk`).
 
-Because the targets are not in the project `Makefile`, updating the workspace
-does not need merging of the `Makefile`. The `target_*.mk` files are examples:
+Because the targets are not in `project.mk`, updating the workspace does not
+need merging of the Makefile of the project. The `target_*.mk` files are examples:
 each of them can be removed from the includes and the core works without them.
 A project with another layout (e.g. a framework without bootloader) removes
 the includes it does not use and defines own targets by the macros of the core
-(the example files show how to do it). Minimal project with own layout:
+(the example files show how to do it). Minimal project with own layout
+(`projects/myproject/project.mk`, configurations `config/my-kernel`,
+`config/my-appset`, `config/my-romfs`; `make PROJECT=myproject build-my`):
 ```make
-PROJECT = myproject
 include tools/workspace.mk
 
 help ::
@@ -254,20 +289,22 @@ help ::
 	@$(ECHO) "   build-my            build kernel, appset and romfs"
 
 build-my : _build_prepare
-	@$(call build_romfs, my-romfs, my-romfs)
+	@$(call build_romfs, $(PROJECT_DIR)/romfs/my, my-romfs)
 	@$(call clean_kernel)
 	@$(call build_kernel, my-kernel)
-	@$(call build_appset, my-appset, my-appset, myboard, myopts)
+	@$(call build_appset, $(PROJECT_DIR)/appset/my, my-appset, myboard, myopts)
 
 initcheck-my :
-	@$(call initcheck, my-kernel, my-appset, my-romfs)
+	@$(call initcheck, my-kernel, $(PROJECT_DIR)/appset/my, $(PROJECT_DIR)/romfs/my)
 ```
 Settings of the core and of the example targets are defined by `?=` and set
 before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
 `SIM_APPSET_CONFIG`, `SIM_ROMFS_CONFIG`, options of `run-sim-example`
 `SIM_EXAMPLE_OPTS`, programs, ...), help of the project is added by `help ::` rules, additional cleaning by
 `clean ::` rules (`clean` of the core cleans the kernel and removes the build
-directory). Macros: `build_kernel <config>`, `build_appset <appset directory>
+directory of the project). Configurations are `$(CONFIG_ROOT)/<config>` (default
+`$(PROJECT_DIR)/config`), outputs are in `$(TARGET_DIR_NAME)` (default
+`build/$(PROJECT)`). Macros: `build_kernel <config>`, `build_appset <appset directory>
 <config> <board name> <project options>`, `build_sim_kernel <config>`, `build_sim_appset <appset directory>
 <config directory> <build name> <program table symbol>`, `build_romfs
 <directory> <config>`, `initcheck <kernel config> <appset directory> <romfs directory>`
@@ -314,9 +351,12 @@ next to the project works in the container); a container created before has to
 be removed to get them (`run_container.py` prints a warning).
 
 ### Select board
-Import the BSP file of the selected board to the `config` directory:
+Import the BSP file of the selected board to the `config` directory of its
+project (BSP file `projects/<name>/bsp/<board>.bsp` is imported to
+`projects/<name>/config`; a BSP file in other location needs the project
+directory in the environment variable `PROJECT_DIR`):
 ```
-./tools/bsp_import.sh bsp/stm32f746g-disco.bsp
+./tools/bsp_import.sh projects/example/bsp/stm32f746g-disco.bsp
 ```
 Configuration directories included in the BSP file (e.g. `config/app-*` and
 `config/btl-*` of a board) are reset to the default configuration before
@@ -325,11 +365,11 @@ directories are not changed (`--no-reset` applies the BSP values on the current
 configuration). The simulator configuration (`config/sim-*`) is stored in
 `bsp/posix-sim.bsp`.
 
-The current configuration can be saved as a BSP by `./tools/bsp_export.sh`:
+The current configuration of a project can be saved as a BSP by `./tools/bsp_export.sh`:
 ```
-./tools/bsp_export.sh ~/my-project.bsp               # all directories (default, same as "all")
-./tools/bsp_export.sh bsp/my-board.bsp "app*|btl*"   # only application and bootloader
-./tools/bsp_export.sh my-sim.bsp sim-                # only simulator
+./tools/bsp_export.sh projects/example/bsp/my-board.bsp               # all directories (default, same as "all")
+./tools/bsp_export.sh projects/example/bsp/my-board.bsp "app*|btl*"   # only application and bootloader
+PROJECT_DIR=projects/example ./tools/bsp_export.sh ~/my-sim.bsp sim-  # only simulator, file outside the project
 ```
 Directories are given as patterns separated by `|` (pattern with `*` is a shell
 pattern, other patterns are prefixes, e.g. `app-|sim-`); patterns with `*` or
@@ -338,13 +378,14 @@ current directory. Each directory is
 optimized for its CPU architecture (`__CPU_ARCH__`): files of other
 architectures are not exported, they have default values after import.
 
-`./tools/config_sync.sh` synchronizes all configuration directories and BSP
-files with the default configurations (after a new configuration flag is added
-to the kernel, appset or romfs): BSP files are imported and exported again
-with the same directories, then BSP files given as arguments are applied in
-the given order (`./tools/config_sync.sh bsp/myboard.bsp bsp/posix-sim.bsp`);
-without arguments the default BSP (`bsp/stm32h747i-disc1.bsp`) and the
-simulator BSP (`bsp/posix-sim.bsp`) are applied.
+`./tools/config_sync.sh` synchronizes configuration directories and BSP files
+of all projects with the default configurations (after a new configuration
+flag is added to the kernel, appset or romfs): new flags are added to
+`projects/*/config` with default values (values of the projects are kept), BSP
+files `projects/*/bsp/*.bsp` are imported to a temporary directory and exported
+again with the same directories, then BSP files given as arguments are applied
+in the given order (`./tools/config_sync.sh projects/example/bsp/stm32h747i-disc1.bsp
+projects/example/bsp/posix-sim.bsp`).
 
 ### Update of the project from the workspace
 A project based on the workspace is updated by `make workspace-sync`
@@ -360,7 +401,7 @@ options: `tools/workspace_sync.toml`):
   of the project in directories of the workspace) and another destination
   (`dst`, e.g. a workspace appset as a base of an appset of the project),
 - configuration: `tools/config_sync.sh` with BSP files of the project that
-  restore its configuration.
+  restore its configuration (optional).
 
 Destinations and the kernel that are symbolic links in the project (shared
 directories) are skipped; relative paths of the definition resolve symbolic
@@ -372,7 +413,8 @@ anything, `-v` lists changed files, `-s files,kernel,config` selects steps,
 changes in synchronized paths (refused by default).
 
 ### Configuration
-Each part has its own configuration (TUI configtool):
+Each part has its own configuration (TUI configtool, `PROJECT=<name>` selects
+other project):
 ```
 make config-app-kernel
 make config-app-appset
@@ -391,13 +433,13 @@ Parts can be also built separately: `build-app-kernel`, `build-app-appset`,
 `build-app-romfs`, `build-btl-kernel`, `build-btl-appset`. Type `make help` to
 see all targets.
 
-Results are placed in the `build` directory:
+Results are placed in the `build/<project>` directory (`build/example`):
 - `*.hex`, `*.bin`, `*.elf` files of particular parts,
-- `project_app.hex`, `project_btl.hex`, `project_btl_app.hex` – merged images,
-- `project-app.fpkg`, `project-btl.fpkg` – FPKG packages that can be used by
+- `example_app.hex`, `example_btl.hex`, `example_btl_app.hex` – merged images,
+- `example-app.fpkg`, `example-btl.fpkg` – FPKG packages that can be used by
   the boot loader to update the firmware,
-- `project_app.spdx`, `project_btl.spdx` (SBOM, SPDX 2.3) and
-  `project_app-licenses.txt.gz`, `project_btl-licenses.txt.gz` – licenses of
+- `example_app.spdx`, `example_btl.spdx` (SBOM, SPDX 2.3) and
+  `example_app-licenses.txt.gz`, `example_btl-licenses.txt.gz` – licenses of
   the build (see [Licenses](#licenses)).
 
 ### Licenses
@@ -428,12 +470,13 @@ projects added to the workspace (programs, libraries, appsets) need own
 with directories of files without license information.
 
 The licenses file can be delivered with the device by the project, e.g. copied
-to the romfs directory (`app-romfs/licenses.txt.gz`, `/etc/licenses.txt.gz` in
+to the romfs directory (`romfs/app/licenses.txt.gz`, `/etc/licenses.txt.gz` in
 the system), and printed by program `licenses` (`licenses [file] | more`).
 
 ### Flash
-Start OpenOCD (target is selected according to the kernel configuration) and
-then install selected image:
+Start OpenOCD (target is selected according to the kernel configuration
+`config/app-kernel` of the project `PROJECT`, other configuration as argument)
+and then install selected image:
 ```
 ./tools/runocd.sh       # in separate terminal
 make install-app        # or: install, install-btl, install-app-kernel,
@@ -444,10 +487,10 @@ The system terminal can be opened by `./tools/terminal.sh [/dev/ttyUSBx]`.
 ### POSIX simulator (Linux)
 dnx RTOS can be started on PC as a Linux program (FreeRTOS POSIX port, 32-bit
 x86 executable). The simulator uses its own configuration: `config/sim-kernel`,
-`config/sim-appset`, `config/sim-romfs` (appset `app-appset` and ROMFS content
-`app-romfs` are shared with the application). The init program of the simulator is `siminit`.
+`config/sim-appset`, `config/sim-romfs` of the project (appset `appset/app` and ROMFS content
+`romfs/app` are shared with the application). The init program of the simulator is `siminit`.
 ```
-make build-sim      # creates build/dnx-sim and build/sim-romfs.bin
+make build-sim      # creates build/example/dnx-sim and build/example/sim-romfs.bin
 make run-sim        # builds and starts simulator in the current terminal
 ```
 The quickest start is the example simulation (board `sim-env/boards/example.lua`
@@ -464,11 +507,11 @@ options can be added by `SIM_OPTS`, the port of the panel by `SIM_PANEL_PORT`.
 Other appsets can be linked with the simulator too (e.g. the bootloader appset
 or an appset of another project): `SIM_APPSETS` is a list of `<appset
 directory>[:<configuration directory>]` (relative to the workspace or absolute,
-default configuration `config/sim-appset`), each appset is built in
-`build/sim-<appset directory name>`:
+default configuration `config/sim-appset` of the project), each appset is built in
+`build/<project>/sim-<appset directory name>`:
 ```
-make build-sim SIM_APPSETS="btl-appset /home/user/project/appset"
-make run-sim SIM_APPSETS=btl-appset
+make build-sim SIM_APPSETS="projects/example/appset/btl /home/user/project/appset"
+make run-sim SIM_APPSETS=projects/example/appset/btl
 ```
 `siminit` mounts each of them by `appsetfs` in `/opt/<appset directory name>`
 (memory region device `/dev/appset<n>` of its program table, as an appset
@@ -486,7 +529,7 @@ The simulator is built by the `i686-unknown-linux-musl-` toolchain (installed
 in the Docker image on x86_64 hosts) as a static executable, so it can be
 started also outside the container. Program options:
 ```
-build/dnx-sim [--ram <KiB>] [--disk <n>=<file>[:ro]] [--hostfs <name>=<dir>]
+build/example/dnx-sim [--ram <KiB>] [--disk <n>=<file>[:ro]] [--hostfs <name>=<dir>]
               [--uart <n>=pty[:<link>]|<device>] [--tap <name>]
               [--board <script> [--panel <socket>]] [--uptime <ms>]
 make run-sim SIM_OPTS="--hostfs host=."
@@ -494,7 +537,7 @@ make run-sim SIM_OPTS="--hostfs host=."
 - `--ram` sets size of RAM (in KiB),
 - `--disk` connects host file to the `HOSTDISK` driver (major number `<n>`);
   disk 0 is ROMFS image mounted by `siminit` in `/etc`
-  (`--disk 0=build/sim-romfs.bin:ro`, used by `make run-sim`),
+  (`--disk 0=build/example/sim-romfs.bin:ro`, used by `make run-sim`),
   disks 1..3 are initialized by `siminit` (raw device `/dev/hostdiskN`) as
   `/dev/sda`..`/dev/sdc` (`PART` disk), GPT or MBR partitions as
   `/dev/sdX1`.., named GPT partitions as `/dev/sdX-<name>`, FAT and ext4
@@ -520,7 +563,7 @@ make run-sim SIM_OPTS="--hostfs host=."
   `--uart 0=pty` moves the system console to PTY,
 - `--tap` connects the `ETH` driver (`/dev/eth`) to the host TAP interface,
   `siminit` starts `netmgr` with `/etc/netmgr.conf` (static address
-  192.168.77.2/24, gateway 192.168.77.1, file `app-romfs/netmgr.conf`;
+  192.168.77.2/24, gateway 192.168.77.1, file `romfs/app/netmgr.conf`;
   additional networks are defined by sections `[interface:<name>]` and
   `[IP:<name>]`, e.g. `inet1` on W5500 of the test board),
 - `--board` loads the board model – Lua script which describes hardware
@@ -556,7 +599,7 @@ printf 'label: dos\n2048,32M,6\n,,83\n' | sfdisk sd.img
 sudo losetup -P -f --show sd.img      # e.g. /dev/loop0
 sudo mkfs.vfat /dev/loop0p1 && sudo mkfs.ext4 /dev/loop0p2
 sudo losetup -d /dev/loop0
-build/dnx-sim --disk 0=build/sim-romfs.bin:ro --disk 1=sd.img
+build/example/dnx-sim --disk 0=build/example/sim-romfs.bin:ro --disk 1=sd.img
 ```
 Images of flatfs and eefs are formatted in the simulator by `mkflatfs` and
 `mkeefs` programs (e.g. on empty image connected by `--disk 2=raw.img`).
@@ -579,7 +622,7 @@ sudo iptables -t nat -A POSTROUTING -s 192.168.77.0/24 ! -o tap0 -j MASQUERADE
 ```
 
 #### Debugging
-`build/dnx-sim` is one executable (kernel and programs, `-ggdb3 -Os`) debugged by
+`build/example/dnx-sim` is one executable (kernel and programs, `-ggdb3 -Os`) debugged by
 gdb (`gdb`, `gdbserver` are also in the container). The simulator runs in its
 terminal as usual and the debugger is attached to it (a program started by
 gdbserver is not in the foreground of the terminal and stops on the terminal
@@ -589,10 +632,10 @@ make run-sim                 # terminal 1 (or run-sim-example, run target of pro
 ./run_container.py make attach-sim    # terminal 2: gdbserver at localhost:2345
 ```
 `attach-sim` attaches gdbserver (`SIM_GDB_PORT`, default 2345) to the newest
-running `build/dnx-sim`; `run_container.py` only runs the command in an
+running `build/example/dnx-sim`; `run_container.py` only runs the command in an
 already running container. Eclipse: import `tools/dnx-sim.launch` (GDB
 Hardware Debugging, `gdb`, remote target `localhost:2345`, symbols of
-`build/dnx-sim`; set the project in the Main tab when it has another name) and
+`build/example/dnx-sim`; set the project in the Main tab when it has another name) and
 start it; the container uses the host network, so the debugger of the host
 connects too. The simulator uses signals, gdb has to pass them without stopping
 (initialization commands of the launch file):
@@ -613,7 +656,7 @@ publishes the gdbserver port 2345 when the container is created (a container
 created before has to be removed). The gdb of the host started by Eclipse has to
 support the target i386-linux (e.g. `gdb-multiarch`; gdb of MinGW usually
 supports only Windows programs), or gdb of the container is used in its shell
-(`gdb build/dnx-sim`, `target remote :2345`). When the source paths of the
+(`gdb build/example/dnx-sim`, `target remote :2345`). When the source paths of the
 container differ from the host paths (Windows), they are mapped in Eclipse
 (Source Lookup, Path Mapping) or by an initialization command
 `set substitute-path <container path> <host path>`.
@@ -626,7 +669,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | Test             | Description |
 |------------------|-------------|
 | boot             | system starts, shell responds |
-| `licenses: file and SBOM` | program `licenses` prints the licenses file of the build (`build/sim-licenses.txt.gz` in `/host`: components, license texts), `build/sim.spdx` has all fields of packages and texts of `LicenseRef-*` licenses |
+| `licenses: file and SBOM` | program `licenses` prints the licenses file of the build (`build/example/sim-licenses.txt.gz` in `/host`: components, license texts), `build/example/sim.spdx` has all fields of packages and texts of `LicenseRef-*` licenses |
 | `devcfg: config strings` | driver configuration strings (`sim-env/tests/devcfg.lua`, `modprobe -c`): PART, FBRIDGE, UART, MEMBLOCK, invalid values |
 | `devcfg: uart termios` | UART:1 configured in dnx (baud rate, stop bits) is checked on the host pseudo terminal |
 | `board: gpio`    | GPIO test (`sim-env/tests/gpio.lua`) with board model `sim-env/boards/test.lua` |
@@ -677,7 +720,7 @@ make test-sim SIMTEST_OPTS="--iostat"            # block device statistics of fi
 python3 tools/simtest.py -h                      # all options (e.g. -v, --keep)
 ```
 Exit status is 0 when all executed tests passed, the simulator output is saved
-in `build/simtest.log`. FAT and ext4 tests require `dosfstools` and
+in `build/example/simtest.log`. FAT and ext4 tests require `dosfstools` and
 `e2fsprogs` (installed in the Docker image), otherwise are skipped (ext2 and
 ext3 tests are executed, only `e2fsck` check is skipped). All tests
 take about 7 minutes (most of the time take fstest on eefs, because of small
@@ -779,7 +822,7 @@ The addresses have to be consistent between parts:
 - `__LIBC_DNX_RTOS_ADDRESS__` in `config/app-appset/project/project_flags.h`
   must be equal to the kernel address (`0x08000000`),
 - the application mounts romfs from `__ROMFS_ADDRESS__` (`0x08080000`, see
-  `app-romfs/README`).
+  `romfs/app/README`).
 
 The whole flash is programmed by:
 ```
@@ -794,7 +837,7 @@ The application section contains operating system, application set and romfs
 partitions.
 
 The boot loader is a regular dnx RTOS system (`btl-kernel`) with its own
-application set (`btl-appset`) that contains only the `bootloader` program. It is
+application set (`appset/btl`) that contains only the `bootloader` program. It is
 started after reset, can update the application from a package and then jumps to
 the application.
 
@@ -842,7 +885,7 @@ The addresses have to be consistent between parts:
 - the boot loader starts the application from the `app-kernel` address
   (`APP_BASE_ADDRESS` in the `bootloader` program),
 - the application mounts romfs from `__ROMFS_ADDRESS__` (see
-  `app-romfs/README`).
+  `romfs/app/README`).
 
 The RAM (AXI SRAM, SRAM1–4, ITCM, DTCM and backup SRAM) is not partitioned –
 the boot loader and the application use the same regions, because only one of
@@ -850,12 +893,12 @@ them is running at a time.
 
 ### Boot sequence
 1. After reset the CPU starts `btl-kernel` from `0x08000000`, which runs the
-   `bootloader` program from `btl-appset`.
+   `bootloader` program from `appset/btl`.
 2. The boot loader initializes basic drivers and mounts the SD card
    (`/dev/sd0p1`, FAT) at `/sd`.
-3. If the update package `/sd/vendor/project-app.fpkg` exists, the boot loader
+3. If the update package `/sd/vendor/example-app.fpkg` exists, the boot loader
    extracts the `manifest` file from it and executes it as a TCL script.
-   The manifest (`app-dist/manifest`) describes which images from the package
+   The manifest (`dist/manifest`) describes which images from the package
    are written to which addresses:
    ```
    flash_erase 0x08080000 [get_file_size "/app-kernel.bin"]
@@ -876,14 +919,14 @@ them is running at a time.
    `qspi_flash_write`, `get_file_size`, `fpkg_extract`, `remove`, `mkdir` and
    `rename`. Internal flash commands can access only the application section
    (`0x08080000`–`0x081FFFFF`), so the boot loader cannot overwrite itself.
-   After the update the package is renamed to `project-app.fpkg.bak`, so it is
+   After the update the package is renamed to `example-app.fpkg.bak`, so it is
    not installed again at next start.
 4. The boot loader unmounts the SD card and jumps to the application reset
    vector stored at `0x08080000`. If the application partition is empty (erased
    flash) the boot loader stops and waits.
 
-The update package is created by `make build-app` (`build/project-app.fpkg`;
-copy it to `vendor/` on the SD card) from the content of the `app-dist` directory (manifest and other files) and the
+The update package is created by `make build-app` (`build/example/example-app.fpkg`;
+copy it to `vendor/` on the SD card) from the content of the `dist` directory (manifest and other files) and the
 application binaries (`app-kernel.bin`, `app-appset.bin`, `app-romfs.bin`).
 
 ### Programming

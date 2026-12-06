@@ -1,0 +1,2 @@
+# configuration imported from bsp/<board>.bsp before the build (tools/bsp_import.sh)
+config/

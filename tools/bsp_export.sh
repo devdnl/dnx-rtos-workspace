@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # @file    bsp_export.sh
-# @brief   Export workspace configuration (config/*) to BSP file. Each exported
+# @brief   Export configuration of the project (config/* of the project, see
+#          tools/bsp_common.sh: projects/<name>/bsp/<board>.bsp is exported
+#          from projects/<name>/config, other location: PROJECT_DIR) to BSP file. Each exported
 #          configuration directory is optimized for its CPU architecture
 #          (__CPU_ARCH__ of the directory): files of other architectures are
 #          not exported (they have default values after import).
@@ -27,8 +29,11 @@ fi
 bsp="$(bsp_abspath "$1")"
 spec="${2:-*}"
 
+proj="$(bsp_project_dir "$bsp")"
+
 dirs=""
-for dir in "$BSP_ROOT_DIR"/config/*/; do
+for dir in "$proj"/config/*/; do
+    [ -d "$dir" ] || continue
     name="$(basename "$dir")"
     if bsp_match "$name" "$spec"; then
         dirs="$dirs,config/$name"
@@ -40,5 +45,5 @@ if [ -z "$dirs" ]; then
     exit 1
 fi
 
-bash "$BSP_CONFIGTOOL" export="$bsp":"$BSP_ROOT_DIR/$dirs"
+bash "$BSP_CONFIGTOOL" export="$bsp":"$proj/$dirs"
 lua "$BSP_ROOT_DIR/tools/optimize_bsp.lua" "$bsp"

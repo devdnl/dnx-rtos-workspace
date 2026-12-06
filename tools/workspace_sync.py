@@ -12,9 +12,9 @@
 #            2. kernel: the kernel is checked out from git (branch, tag,
 #               commit or the commit used by the workspace) or copied from a
 #               directory
-#            3. config: configurations are synchronized by
-#               tools/config_sync.sh and the BSP files of the project are
-#               applied to restore the configuration of the project
+#            3. config: configurations of the projects (projects/*/config)
+#               are synchronized by tools/config_sync.sh, optionally the BSP
+#               files of the list are applied to restore the configuration
 #
 #          Usage: tools/workspace_sync.py [-c FILE] [-n] [-f] [-s STEPS]
 #
@@ -464,8 +464,6 @@ def step_config(cfg, args):
         cmd = ["bash", "tools/config_sync.sh"] + bsps
         log(f"==> {' '.join(cmd)}")
         if not args.dry_run:
-            if not bsps:
-                raise SyncError("config.bsp: list BSP files of the project to restore configuration")
             run(cmd, cwd=ROOT_DIR)
     else:
         for bsp in bsps:
@@ -485,7 +483,7 @@ def check_clean(cfg, steps):
     if "kernel" in steps and kernel_config(cfg)[1] != "none":
         paths.append("kernel")
     if "config" in steps:
-        paths += ["config", "bsp"]
+        paths += ["projects"]
     paths = [p for p in paths if os.path.lexists(os.path.join(ROOT_DIR, p))]
     if not paths:
         return

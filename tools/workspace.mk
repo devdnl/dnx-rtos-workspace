@@ -27,10 +27,11 @@
 ####################################################################################################
 
 #
-# This file belongs to the workspace and is updated with it, do not edit it. The project Makefile
-# sets its settings (variables of this file defined by ?=) and includes this file:
+# This file belongs to the workspace and is updated with it, do not edit it. The Makefile of the
+# workspace selects the project (PROJECT, PROJECT_DIR = projects/<PROJECT>) and includes its Makefile
+# projects/<PROJECT>/project.mk, which sets its settings (variables of this file defined by ?=) and
+# includes this file:
 #
-#     PROJECT = myproject
 #     include tools/workspace.mk
 #
 # and then includes example targets (each file can be omitted, the core works without them):
@@ -50,9 +51,14 @@
 #---------------------------------------------------------------------------------------------------
 # SETTINGS (defaults, set in the project Makefile before include)
 #---------------------------------------------------------------------------------------------------
-PROJECT         ?= project
+# name and directory of the project (set by the Makefile of the workspace), configurations of
+# partitions (<CONFIG_ROOT>/<name>) and build directory of the project; paths relative to the
+# workspace or absolute
+PROJECT         ?= example
+PROJECT_DIR     ?= projects/$(PROJECT)
+CONFIG_ROOT     ?= $(PROJECT_DIR)/config
+TARGET_DIR_NAME ?= build/$(PROJECT)
 TOOLCHAIN       ?= arm-none-eabi-
-TARGET_DIR_NAME ?= build
 
 # definitions of the project added to build/defs.h of each appset (board and simulator), e.g.
 # APPSET_DEFS = STEROWNIK HW_REV=2 gives "#define STEROWNIK" and "#define HW_REV 2"; an appset can
@@ -100,13 +106,20 @@ SPACE := $(EMPTY) $(EMPTY)
 # defines this makefile name
 THIS_MAKEFILE = $(firstword $(MAKEFILE_LIST))
 
+# path of the workspace (relative or absolute) seen from a directory of the workspace one level
+# down (kernel/, tools/)
+ws_up = $(if $(filter /%,$(1)),$(1),../$(1))
+
+# configuration directory of the given configuration name
+config_dir = $(CONFIG_ROOT)/$(strip $(1))
+
 # define macro used to build kernel according to application name
 define build_kernel
 	$(eval $@_APP_NAME = $(1))
 	$(ECHO) "Start building dnx RTOS image..."
-	$(MKLINKERSCRIPT) ./config/${$@_APP_NAME}/custom_linker_script.h ./config/${$@_APP_NAME}/custom_linker_script.ld
+	$(MKLINKERSCRIPT) $(call config_dir,${$@_APP_NAME})/custom_linker_script.h $(call config_dir,${$@_APP_NAME})/custom_linker_script.ld
 	$(REMOVE) kernel/build/ioctl
-	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=../config/${$@_APP_NAME}
+	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,$(call config_dir,${$@_APP_NAME}))
 	$(COPY) kernel/build/output/dnx.hex $(TARGET_DIR_NAME)/${$@_APP_NAME}.hex
 	$(COPY) kernel/build/output/dnx.elf $(TARGET_DIR_NAME)/${$@_APP_NAME}.elf
 	$(COPY) kernel/build/output/dnx.bin $(TARGET_DIR_NAME)/${$@_APP_NAME}.bin
@@ -117,13 +130,13 @@ define build_kernel
 endef
 
 # define macro used to build appset: appset directory (programs, libs), configuration name
-# (config/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
+# ($(CONFIG_ROOT)/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
 define build_appset
 	$(eval $@_APP_NAME = $(1))
 	$(eval $@_CONFIG_NAME = $(2))
 	$(eval $@_BOARD_NAME = $(3))
 	$(eval $@_PROJECT_OPTS = $(4))
-	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=config/${$@_CONFIG_NAME} BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME} BOARD_NAME=${$@_BOARD_NAME} PROJECT_OPTS=${$@_PROJECT_OPTS} APPSET_DEFS="$(APPSET_DEFS)"
+	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME} BOARD_NAME=${$@_BOARD_NAME} PROJECT_OPTS=${$@_PROJECT_OPTS} APPSET_DEFS="$(APPSET_DEFS)"
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.elf $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.elf
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin
@@ -135,7 +148,7 @@ define build_sim_kernel
 	$(eval $@_APP_NAME = $(1))
 	$(ECHO) "Start building dnx RTOS simulator kernel..."
 	$(REMOVE) kernel/build/ioctl
-	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=../config/${$@_APP_NAME}
+	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,$(call config_dir,${$@_APP_NAME}))
 	$(COPY) kernel/build/output/dnx.a $(TARGET_DIR_NAME)/${$@_APP_NAME}.a
 	$(COPY) kernel/build/output/dnx.files $(TARGET_DIR_NAME)/${$@_APP_NAME}.files
 	$(MKDIR) $(TARGET_DIR_NAME)/ioctl
@@ -158,7 +171,7 @@ endef
 # other appsets of the POSIX simulator (entry: <appset directory>[:<configuration directory>]):
 # fields of entry, build name, table symbol
 sim_appset_dir    = $(word 1,$(subst :, ,$(1)))
-sim_appset_config = $(or $(word 2,$(subst :, ,$(1))),config/sim-appset)
+sim_appset_config = $(or $(word 2,$(subst :, ,$(1))),$(call config_dir,sim-appset))
 sim_appset_name   = sim-$(notdir $(abspath $(call sim_appset_dir,$(1))))
 sim_appset_symbol = _program_table_desc_$(subst .,_,$(subst -,_,$(notdir $(abspath $(call sim_appset_dir,$(1))))))
 
@@ -174,11 +187,11 @@ build-$(call sim_appset_name,$(1)) : _build_prepare
 endef
 
 # define macro used to create ROMFS: directory with files of the image, configuration name
-# (config/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
+# ($(CONFIG_ROOT)/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
 define build_romfs
 	$(eval $@_ROMFS_NAME = $(1))
 	$(eval $@_CONFIG_NAME = $(2))
-	$(MAKE) -C $(ROMFS_BASE) -s -j 1 -fMakefile all ROMFS_DIR=${$@_ROMFS_NAME} CONFIG_DIR=config/${$@_CONFIG_NAME} BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME}
+	$(MAKE) -C $(ROMFS_BASE) -s -j 1 -fMakefile all ROMFS_DIR=${$@_ROMFS_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME}
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/romfs.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/romfs.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex
 endef
@@ -196,7 +209,7 @@ define licenses_report
 endef
 
 # define macro used to check start configuration of service manager initsys on PC
-# (tools/initcheck.py): kernel configuration name (config/<name>), appset directory, romfs
+# (tools/initcheck.py): kernel configuration name ($(CONFIG_ROOT)/<name>), appset directory, romfs
 # directory; unit files are checked in the simulator ($(TARGET_DIR_NAME)/dnx-sim, make build-sim),
 # without simulator only arguments of __OS_INIT_PROG__ are checked
 define initcheck
@@ -205,7 +218,7 @@ define initcheck
 	$(eval $@_ROMFS_DIR = $(strip $(3)))
 	$(eval $@_SIM = $(TARGET_DIR_NAME)/dnx-sim)
 	$(if $(wildcard ${$@_SIM}),,$(ECHO) "Simulator not built (make build-sim): unit files are not checked.")
-	$(INITCHECK) --config config/${$@_CONFIG_NAME} --appset ${$@_APPSET_DIR} --romfs-dir ${$@_ROMFS_DIR} \
+	$(INITCHECK) --config $(call config_dir,${$@_CONFIG_NAME}) --appset ${$@_APPSET_DIR} --romfs-dir ${$@_ROMFS_DIR} \
 	    --sim ${$@_SIM} --rom $(TARGET_DIR_NAME)/$(or $(SIM_ROMFS_CONFIG),sim-romfs).bin \
 	    $(if $(wildcard ${$@_SIM}),,--no-sim)
 endef
@@ -233,25 +246,25 @@ endef
 # define macro install
 define install_hex
 	$(eval $@_HEX_FILE = $(1))
-	$(FLASH_CPU) ../$(TARGET_DIR_NAME)/${$@_HEX_FILE}
+	$(FLASH_CPU) $(call ws_up,$(TARGET_DIR_NAME))/${$@_HEX_FILE}
 endef
 
 # define macro used to configure kernel
 define config_kernel
 	$(eval $@_CONFIG_NAME = $(1))
-	$(CONFIGTOOL) ./config/${$@_CONFIG_NAME}/config.h
+	$(CONFIGTOOL) $(call config_dir,${$@_CONFIG_NAME})/config.h
 endef
 
 # define macro used to configure appset
 define config_appset
 	$(eval $@_CONFIG_NAME = $(1))
-	$(CONFIGTOOL) ./config/${$@_CONFIG_NAME}/config.h
+	$(CONFIGTOOL) $(call config_dir,${$@_CONFIG_NAME})/config.h
 endef
 
 # define macro used to configure romfs
 define config_romfs
 	$(eval $@_CONFIG_NAME = $(1))
-	$(CONFIGTOOL) ./config/${$@_CONFIG_NAME}/config.h
+	$(CONFIGTOOL) $(call config_dir,${$@_CONFIG_NAME})/config.h
 endef
 
 ####################################################################################################
@@ -265,6 +278,9 @@ endif
 .PHONY : help
 help ::
 	@$(ECHO) "This is help for this $(THIS_MAKEFILE)"
+	@$(ECHO) "Project: $(PROJECT) ($(PROJECT_DIR), output $(TARGET_DIR_NAME))"
+	@$(ECHO) "Other project: make PROJECT=<name> <target> or make <verb>-<name>[-<rest>] (build-$(PROJECT)-app = build-app)"
+	@$(ECHO) ""
 	@$(ECHO) "Workspace targets:"
 	@$(ECHO) "   help                this help"
 	@$(ECHO) "   clean               clean project (kernel and $(TARGET_DIR_NAME) directory)"
@@ -287,4 +303,4 @@ workspace-sync :
 
 .PHONY : test-drvset
 test-drvset :
-	@$(SHELL) tools/drvset/test/test.sh
+	@PROJECT_DIR=$(PROJECT_DIR) $(SHELL) tools/drvset/test/test.sh

@@ -2,19 +2,19 @@
 
 The directory contains everything that is common to all application sets
 (appsets) of the workspace: the Makefile, the default appset configuration
-and the build scripts. An appset directory (e.g. `app-appset`, `btl-appset`)
-contains only its programs and libraries:
+and the build scripts. An appset directory (e.g. `projects/example/appset/app`,
+`projects/example/appset/btl`) contains only its programs and libraries:
 ```
 <appset>/
   programs/
-    <name>.mk           program from common_apps/<name>
+    <name>.mk           program from common/apps/<name>
     <name>/Makefile.in  local program of the appset
   libs/
-    <name>.mk           library from common_libs/<name>
+    <name>.mk           library from common/libs/<name>
     <name>/Makefile.in  local library of the appset
 ```
 
-Program from `common_apps` (the same for libraries, `LIB_ROOT_<NAME>` and
+Program from `common/apps` (the same for libraries, `LIB_ROOT_<NAME>` and
 `$(COMMON_LIBS)`):
 ```make
 # Makefile for GNU make
@@ -63,10 +63,12 @@ make -C tools/appset all APPSET_DIR=<appset> [CONFIG_DIR=<config>] [BUILD_DIR=<b
 | `TABLE_SYMBOL` | POSIX simulator: global symbol of the program table in `output/appset.o`, default: `_program_table_desc` (main appset), other appsets linked with the same kernel use unique names (`SIM_APPSETS` of the workspace), their table references are put in the section `dnx_appset_tables` (name, size), `siminit` mounts them by `appsetfs` |
 
 Relative paths are relative to the workspace directory. The workspace build
-uses `config/<name>` and `build/<name>` (e.g. `config/sim-appset` and
-`build/sim-appset` for the simulator appset built from `app-appset`), so
-appsets built from the same directory with different configurations do not
-share objects.
+uses `projects/<project>/config/<name>` and `build/<project>/<name>` (e.g.
+`config/sim-appset` and `build/example/sim-appset` for the simulator appset
+built from `projects/example/appset/app`), so appsets built from the same
+directory with different configurations do not share objects. The ioctl
+headers of the kernel are in `build/<project>/ioctl` (`__LIBC_IOCTL_REQUEST_FILE__`
+is relative to the build directory of the appset: `../ioctl/ioctl_requests.h`).
 
 The build generates `build/defs.h` in the build directory (included by
 `#include <build/defs.h>`): `COMMIT_HASH`, `BRANCH_NAME`, `BOARD_NAME`,
@@ -75,7 +77,7 @@ workspace passes `APPSET_DEFS` of the project Makefile to all appsets, of the
 board and of the simulator, so a program can test the project independently
 of the target and `ARCH_posix` only where the simulator differs:
 ```
-APPSET_DEFS = STEROWNIK HW_REV=2                 # project Makefile
+APPSET_DEFS = STEROWNIK HW_REV=2                 # project.mk of the project
 build-btl-appset : APPSET_DEFS += BOOTLOADER     # definition of one appset
 ```
 ```c
@@ -101,7 +103,7 @@ Targets:
 
 ## Files
 - `Makefile` – build of the appset,
-- `config/` – default appset configuration (template of `config/*-appset`,
+- `config/` – default appset configuration (template of `config/*-appset` of projects,
   used by `tools/config_sync.sh` and BSP import),
 - `addapps.sh` – generates the program registration table
   (`program_registration.c`), the makefile of programs and libraries and the
@@ -118,7 +120,7 @@ information) are relative to the workspace directory.
 ## ROMFS
 The ROMFS image is built by `tools/romfs` in the same way:
 ```
-make -C tools/romfs all ROMFS_DIR=app-romfs [CONFIG_DIR=config/app-romfs] [BUILD_DIR=build/app-romfs]
+make -C tools/romfs all ROMFS_DIR=projects/example/romfs/app [CONFIG_DIR=projects/example/config/app-romfs] [BUILD_DIR=build/example/app-romfs]
 ```
 `ROMFS_DIR` is the directory with files of the image, the default
 configuration is `tools/romfs/config`.

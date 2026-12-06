@@ -1,0 +1,43 @@
+File system can be mounted by using MEMBLOCK driver mapped to the memory region
+that contains ROMFS file system.
+
+    const u32_t        romfs_address   = 0x08070000; // example address - use valid one
+    const u32_t       *romfs_ptr       = cast(typeof(romfs_ptr), romfs_address);
+    static const char *romfs_signature = "FPKG\n";
+
+    if (memcmp(romfs_ptr, romfs_signature, strlen(romfs_signature)) == 0) {
+
+            const u32_t romfs_size_offset_words = 16; // romfs header size
+            u32_t       romfs_size = *(romfs_ptr + romfs_size_offset_words);
+
+            if (romfs_size != UINT32_MAX) {
+                    char conf[64];
+                    snprintf(conf, sizeof(conf), "memory_address=%#lx,block_size=%lu,access=rdonly",
+                             (unsigned long)romfs_address, (unsigned long)romfs_size);
+
+                    driver_init("MEMBLOCK", 0, 0, "/dev/romfs", conf);
+
+                    mount("romfs", "/dev/romfs", "/mnt", "validate");
+            }
+    }
+
+POSIX simulator
+---------------
+The same image is used by the simulator (build/example/sim-romfs.bin), it is connected
+as host disk 0 and mounted by the siminit program in the /etc folder:
+
+    build/example/dnx-sim --disk 0=build/example/sim-romfs.bin:ro
+
+Files:
+    netmgr.conf  - network configuration of boards, used by the netmgr program
+                   started by initd (mounted in /etc),
+    passwd,      - default accounts (boards and simulator),
+    shadow
+    dns.conf     - DNS servers (one address per line, max 128 bytes) of boards
+                   and the simulator (in the simulator they are reachable when
+                   the host routes traffic of the TAP interface, NAT),
+    sim/         - files of the simulator only:
+      netmgr.conf  - network configuration used by the netmgr program when
+                     the simulator is started with the --tap <name> option
+                     (network inet: sections [interface] and [IP], other
+                     networks: sections [interface:<name>] and [IP:<name>]).

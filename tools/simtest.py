@@ -35,7 +35,7 @@
 #           - fstest and fsbench on flatfs mounted with options async (deferred file descriptor)
 #             and cache=8 (write-through block cache),
 #           - fsbench on flatfs (smoke test, results are printed with option --perf),
-#           - licenses of the build: file printed by program licenses, SBOM build/sim.spdx,
+#           - licenses of the build: file printed by program licenses, SBOM build/<project>/sim.spdx,
 #           - other appset linked with simulator (sim-env/testappset mounted by siminit in
 #             /opt/testappset by appsetfs, program appsettest: libc, threads, child process,
 #             search order of programs, start by path and program search path, files of
@@ -85,10 +85,11 @@
 #         their commands).
 #
 #         Usage:
-#           tools/simtest.py [--sim build/dnx-sim] [--rom build/sim-romfs.bin] [--tap tap0]
-#                            [--drvset build/sim-drvset.bin|none]
+#           tools/simtest.py [--sim build/example/dnx-sim] [--rom build/example/sim-romfs.bin]
+#                            [--tap tap0] [--drvset build/example/sim-drvset.bin|none]
 #                            [--board sim-env/boards/test.lua|none] [--perf] [--iostat]
-#                            [--log build/simtest.log] [-v] [filter]
+#                            [--log build/example/simtest.log] [-v] [filter]
+#           (default paths: build/<PROJECT>/..., PROJECT of environment, default example)
 #
 #         Exit status: 0 if all executed tests passed, otherwise 1.
 #
@@ -416,7 +417,7 @@ def create_romfs_image(path, root, tmpdir):
     content = os.path.join(tmpdir, "romfs")
     os.mkdir(content)
     run = lambda args: subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
-    run([sys.executable, os.path.join(root, "common_apps", "fstest", "fstest_ref.py"), content])
+    run([sys.executable, os.path.join(root, "common", "apps", "fstest", "fstest_ref.py"), content])
     run([sys.executable, os.path.join(root, "kernel", "tools", "mkfpkg.py"), "-s", "0x10000", content, path])
 
     # partition bigger than image (erased flash): romfs finds the image by size of header
@@ -1691,18 +1692,20 @@ class TestRunner:
 # --------------------------------------------------------------------------------------------------
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # build directory of the project (make PROJECT=<name> build-sim): build/<PROJECT>, default example
+    build = os.path.join(root, "build", os.environ.get("PROJECT") or "example")
 
     parser = argparse.ArgumentParser(description="dnx RTOS POSIX simulator tests")
-    parser.add_argument("--sim", default=os.path.join(root, "build", "dnx-sim"), help="simulator program")
-    parser.add_argument("--rom", default=os.path.join(root, "build", "sim-romfs.bin"), help="ROMFS image")
+    parser.add_argument("--sim", default=os.path.join(build, "dnx-sim"), help="simulator program")
+    parser.add_argument("--rom", default=os.path.join(build, "sim-romfs.bin"), help="ROMFS image")
     parser.add_argument("--tap", default=None, help="TAP interface (enables inettest)")
-    parser.add_argument("--drvset", default=os.path.join(root, "build", "sim-drvset.bin"),
+    parser.add_argument("--drvset", default=os.path.join(build, "sim-drvset.bin"),
                         help="drvset partition image (tools/drvset/example), 'none' disables drvset tests")
     parser.add_argument("--board", default=os.path.join(root, "sim-env", "boards", "test.lua"),
                         help="board model script, 'none' disables board tests")
     parser.add_argument("--perf", action="store_true", help="also performance measurements of network tests and perf")
     parser.add_argument("--iostat", action="store_true", help="print block device statistics of file system tests")
-    parser.add_argument("--log", default=os.path.join(root, "build", "simtest.log"), help="log file")
+    parser.add_argument("--log", default=os.path.join(build, "simtest.log"), help="log file")
     parser.add_argument("--keep", action="store_true", help="keep temporary files (disk image, hostfs)")
     parser.add_argument("-v", "--verbose", action="store_true", help="show simulator output")
     parser.add_argument("filter", nargs="?", default=None, help="run only tests which name contains text (alternatives separated by |)")

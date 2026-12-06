@@ -52,7 +52,7 @@ help ::
 test-sim :
 	@$(MAKE) --no-print-directory -f $(THIS_MAKEFILE) build-sim build-sim-drvset \
 	         SIM_APPSETS="$(strip $(SIM_APPSETS) sim-env/testappset)"
-	@$(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=config/$(SIM_KERNEL_CONFIG) \
+	@$(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) \
 	         BUILD_DIR=$(TARGET_DIR_NAME)/sim-drvset KERNEL_ELF=$(TARGET_DIR_NAME)/dnx-sim
 	@$(PYTHON3) tools/simtest.py --sim $(TARGET_DIR_NAME)/dnx-sim --rom $(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin\
 	 --drvset $(TARGET_DIR_NAME)/sim-drvset.bin --log $(TARGET_DIR_NAME)/simtest.log $(SIMTEST_OPTS)

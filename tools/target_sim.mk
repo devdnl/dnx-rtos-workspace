@@ -27,9 +27,9 @@
 ####################################################################################################
 
 #
-# Targets of the POSIX simulator (Linux): kernel config/$(SIM_KERNEL_CONFIG), appset
-# $(SIM_APPSET_DIR) with configuration config/$(SIM_APPSET_CONFIG), romfs $(SIM_ROMFS_DIR) with
-# configuration config/$(SIM_ROMFS_CONFIG), other appsets $(SIM_APPSETS) and drvset partition
+# Targets of the POSIX simulator (Linux): kernel $(CONFIG_ROOT)/$(SIM_KERNEL_CONFIG), appset
+# $(SIM_APPSET_DIR) with configuration $(SIM_APPSET_CONFIG), romfs $(SIM_ROMFS_DIR) with
+# configuration $(SIM_ROMFS_CONFIG), other appsets $(SIM_APPSETS) and drvset partition
 # $(SIM_DRVSET_DIR). Included by the project Makefile after tools/workspace.mk. The project which
 # does not need these targets removes the include (also of tools/target_test_sim.mk) and defines
 # own targets with the macros of tools/workspace.mk (this file is an example how to do it). This
@@ -41,9 +41,9 @@ TARGET_SIM_MK := 1
 # SETTINGS (defaults, set in the project Makefile before include)
 #---------------------------------------------------------------------------------------------------
 # POSIX simulator: appset and romfs directories of the simulator system (sources of the project),
-# configuration names (config/<name>)
-SIM_APPSET_DIR    ?= app-appset
-SIM_ROMFS_DIR     ?= app-romfs
+# configuration names ($(CONFIG_ROOT)/<name>)
+SIM_APPSET_DIR    ?= $(PROJECT_DIR)/appset/app
+SIM_ROMFS_DIR     ?= $(PROJECT_DIR)/romfs/app
 SIM_KERNEL_CONFIG ?= sim-kernel
 SIM_APPSET_CONFIG ?= sim-appset
 SIM_ROMFS_CONFIG  ?= sim-romfs
@@ -62,7 +62,7 @@ SIM_EXAMPLE_OPTS ?= --board sim-env/boards/example.lua --hostfs host=sim-env --t
 # POSIX simulator: other appsets linked with the simulator kernel (siminit mounts them by appsetfs
 # in /opt/<appset directory name>, programs are started by path): list of <appset directory>
 # [:<configuration directory>] (relative to the workspace or absolute), default configuration is
-# config/sim-appset, e.g. SIM_APPSETS="btl-appset /home/user/project/appset:config/sim-appset";
+# $(CONFIG_ROOT)/sim-appset, e.g. SIM_APPSETS="projects/example/appset/btl /home/user/appset:my-config";
 # appset is built in $(TARGET_DIR_NAME)/sim-<appset directory name>, so names must be unique
 SIM_APPSETS ?=
 
@@ -96,9 +96,9 @@ build-sim : _build_prepare build-sim-romfs build-sim-kernel build-sim-appset
 	@$(call licenses_report, sim, dnx RTOS simulator, $(TARGET_DIR_NAME)/$(SIM_KERNEL_CONFIG).files \
 	        $(TARGET_DIR_NAME)/sim-appset.files $(SIM_APPSET_OBJS:.o=.files), \
 	        $(SIM_APPSET_DIR) $(foreach a,$(SIM_APPSETS),$(call sim_appset_dir,$(a))))
-	@$(MAKE) -C kernel -s -j 1 -fMakefile link-sim CONFIG_DIR=../config/$(SIM_KERNEL_CONFIG) \
-	         APPSET_OBJ="../$(TARGET_DIR_NAME)/sim-appset.o $(addprefix ../,$(SIM_APPSET_OBJS))" \
-	         OUTPUT=../$(TARGET_DIR_NAME)/dnx-sim
+	@$(MAKE) -C kernel -s -j 1 -fMakefile link-sim CONFIG_DIR=$(call ws_up,$(call config_dir,$(SIM_KERNEL_CONFIG))) \
+	         APPSET_OBJ="$(foreach o,$(TARGET_DIR_NAME)/sim-appset.o $(SIM_APPSET_OBJS),$(call ws_up,$(o)))" \
+	         OUTPUT=$(call ws_up,$(TARGET_DIR_NAME))/dnx-sim
 	@$(ECHO) "Target sim built successfully: $(TARGET_DIR_NAME)/dnx-sim --disk 0=$(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin:ro"
 
 .PHONY : build-sim-kernel
@@ -108,13 +108,13 @@ build-sim-kernel : _build_prepare
 
 .PHONY : build-sim-appset
 build-sim-appset : _build_prepare $(foreach a,$(SIM_APPSETS),build-$(call sim_appset_name,$(a)))
-	@$(call build_sim_appset, $(SIM_APPSET_DIR), config/$(SIM_APPSET_CONFIG), sim-appset, _program_table_desc)
+	@$(call build_sim_appset, $(SIM_APPSET_DIR), $(call config_dir,$(SIM_APPSET_CONFIG)), sim-appset, _program_table_desc)
 
 $(foreach a,$(SIM_APPSETS),$(eval $(call sim_appset_rule,$(a))))
 
 .PHONY : build-sim-drvset
 build-sim-drvset : _build_prepare
-	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=config/$(SIM_KERNEL_CONFIG) \
+	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) \
 	         BUILD_DIR=$(TARGET_DIR_NAME)/sim-drvset
 	@$(COPY) $(TARGET_DIR_NAME)/sim-drvset/output/drvset.bin $(TARGET_DIR_NAME)/sim-drvset.bin
 

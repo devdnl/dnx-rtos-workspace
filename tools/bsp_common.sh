@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # @file    bsp_common.sh
 # @brief   Common functions of BSP scripts (bsp_import.sh, bsp_export.sh,
-#          config_sync.sh). The file is sourced, paths are relative to the
-#          workspace root (BSP_ROOT_DIR).
+#          config_sync.sh). The file is sourced. Keys of a BSP file are paths
+#          of configuration directories of a project (config/<name>/...), they
+#          are relative to the directory of the project: PROJECT_DIR (variable
+#          of environment, relative to the current directory or to the
+#          workspace) or the parent directory of the bsp/ directory of the BSP
+#          file (projects/<name>/bsp/<board>.bsp: projects/<name>).
 #
 #          MIT License
 #
@@ -39,6 +43,33 @@ bsp_abspath()
         /*) echo "$1" ;;
         *)  echo "$PWD/$1" ;;
     esac
+}
+
+#-------------------------------------------------------------------------------
+# @brief  Absolute directory of the project of BSP file (see the file header).
+#-------------------------------------------------------------------------------
+bsp_project_dir()
+{
+    local bsp="$1" dir
+
+    if [ -n "${PROJECT_DIR:-}" ]; then
+        case "$PROJECT_DIR" in
+            /*) dir="$PROJECT_DIR" ;;
+            *)  if [ -d "$PROJECT_DIR" ]; then dir="$PWD/$PROJECT_DIR"; else dir="$BSP_ROOT_DIR/$PROJECT_DIR"; fi ;;
+        esac
+    elif [ "$(basename "$(dirname "$bsp")")" == "bsp" ]; then
+        dir="$(dirname "$(dirname "$bsp")")"
+    else
+        echo "[error] $bsp: project unknown (BSP file not in <project>/bsp/), set PROJECT_DIR" >&2
+        return 1
+    fi
+
+    if [ ! -d "$dir" ]; then
+        echo "[error] project directory not found: $dir" >&2
+        return 1
+    fi
+
+    (cd "$dir" && pwd)
 }
 
 #-------------------------------------------------------------------------------
@@ -110,11 +141,12 @@ bsp_copy_defaults()
 }
 
 #-------------------------------------------------------------------------------
-# @brief  Reset configuration directory to the default configuration.
+# @brief  Reset configuration directory to the default configuration:
+#         <configuration name> <project directory>
 #-------------------------------------------------------------------------------
 bsp_reset_dir()
 {
-    local name="$1"
+    local name="$1" proj="$2"
     local def
     def="$(bsp_default_dir "$name")"
 
@@ -123,5 +155,5 @@ bsp_reset_dir()
         return 0
     fi
 
-    bsp_copy_defaults "$def" "$BSP_ROOT_DIR/config/$name"
+    bsp_copy_defaults "$def" "$proj/config/$name"
 }

@@ -6,7 +6,8 @@
 #
 # @brief  Tests of drvset partition (drivers built separately from the kernel), no hardware needed.
 #
-#         The script builds the test kernel (configuration config/app-kernel with drvset and IRQ
+#         The script builds the test kernel (configuration config/app-kernel of the project
+#         PROJECT_DIR, default projects/example, with drvset and IRQ
 #         module enabled by kernel.bsp), drvset partitions and checks them against the kernel
 #         image by drvset_check.py (the same checks as the kernel at start and binary interface
 #         of kernel functions):
@@ -102,7 +103,7 @@ expect_check_error()
 echo "Preparing test kernel configuration..."
 rm -rf "$OUT"
 mkdir -p "$OUT/kconf"
-cp -r config/app-kernel "$KCONF"
+cp -r "${PROJECT_DIR:-projects/example}/config/app-kernel" "$KCONF"
 if ! bash kernel/tools/configtool.sh import=$TEST_DIR/kernel.bsp:$OUT/kconf > "$OUT/config.log" 2>&1 ||
    ! bash tools/create_linker_script.sh "$KCONF/custom_linker_script.h" "$KCONF/custom_linker_script.ld" \
           >> "$OUT/config.log" 2>&1; then

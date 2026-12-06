@@ -4,7 +4,7 @@
   TCP. Device models use it to talk to the system (and to the host by TAP
   interface: --tap, devices are visible from the host, e.g. ping, Wireshark).
 
-  Network of the simulator (app-romfs/sim/netmgr.conf): 192.168.77.0/24, the
+  Network of the simulator (projects/example/romfs/app/sim/netmgr.conf): 192.168.77.0/24, the
   system is 192.168.77.2, host TAP interface is usually 192.168.77.1.
 
   Usage:

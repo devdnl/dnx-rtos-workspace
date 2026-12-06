@@ -34,7 +34,7 @@
 #                               touch <x> <y> <0|1> <lcd id> (LCD touched/released)
 #
 #         Usage:
-#           tools/simpanel.py [--socket build/dnx-panel.sock] [--dir sim-env/panel] [--port 8080]
+#           tools/simpanel.py [--socket build/example/dnx-panel.sock] [--dir sim-env/panel] [--port 8080]
 #                             [--bind 127.0.0.1] [--page <name>]
 #
 #         HTTP interface: / (panel page), /p/<page>/... (page files), /panel.js, /events (server
@@ -843,7 +843,8 @@ def main():
     root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
     parser = argparse.ArgumentParser(description="dnx RTOS simulator board panel (web browser)")
-    parser.add_argument("--socket", default=os.path.join(root, "build", "dnx-panel.sock"),
+    parser.add_argument("--socket", default=os.path.join(root, "build", os.environ.get("PROJECT") or "example",
+                                                         "dnx-panel.sock"),
                         help="panel socket of the simulator (option --panel)")
     parser.add_argument("--dir", default=os.path.join(root, "sim-env", "panel"), help="directory of panel pages")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")

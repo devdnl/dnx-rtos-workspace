@@ -7,10 +7,10 @@
 # @brief  Automatic tests of dnx RTOS on a real board (hardware in the loop). The project is built, the board is flashed
 #         and restarted by the debug probe, commands are executed in the dsh shell of the serial
 #         console and SUMMARY lines of test programs are checked. Boards started by initsys: units
-#         without errors and reboot by the service manager. See tools/hil/README.md.
+#         without errors and reboot by the service manager. See projects/hil/README.md.
 #
 #         The build command is executed in a copy of the workspace (build-hil/<board>/), so the
-#         configuration of tests does not change files of the user (config/, build/).
+#         configuration of tests does not change files of the user (config/ of projects, build/).
 #
 #         Usage: tools/hiltest.py [options] <board.ini> [filter]
 #
@@ -40,7 +40,7 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TESTS = os.path.join(ROOT, "tools", "hil", "tests")
+TESTS = os.path.join(ROOT, "projects", "hil", "tests")
 # copies of the workspace, not in build/: it is removed by "make clean"
 BUILD_ROOT = os.path.join(ROOT, "build-hil")
 # directories of the workspace not copied: results of builds and tests
@@ -778,7 +778,7 @@ class Runner:
 
 def main():
     p = argparse.ArgumentParser(description="dnx RTOS tests on a real board.")
-    p.add_argument("config", help="board configuration, e.g. tools/hil/stm32h747i-disc1.ini")
+    p.add_argument("config", help="board configuration, e.g. projects/hil/stm32h747i-disc1.ini")
     p.add_argument("filter", nargs="?", help="run only tests whose name contains this text")
     p.add_argument("--port", help="serial port (overrides the configuration)")
     p.add_argument("--no-build", action="store_true", help="flash the existing file without building")

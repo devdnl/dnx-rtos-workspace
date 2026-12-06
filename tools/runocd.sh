@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 
+# kernel configuration of the target: argument (default: app-kernel of the project PROJECT, default
+# example), e.g. tools/runocd.sh projects/hil/config/app-kernel
+config="${1:-projects/${PROJECT:-example}/config/app-kernel}"
+
 get_target_name() {
-    echo $(cat ./config/app-kernel/project/project_flags.h | grep  -oP '^#\s*define\s+__CPU_ARCH__\s+(.*)' | sed 's/^#s*define __CPU_ARCH__ //g')
+    echo $(cat "$config/project/project_flags.h" | grep  -oP '^#\s*define\s+__CPU_ARCH__\s+(.*)' | sed 's/^#s*define __CPU_ARCH__ //g')
 }
 
 target=$(get_target_name)

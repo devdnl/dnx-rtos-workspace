@@ -87,7 +87,7 @@ MKFPKG          = $(PYTHON3) $(WORKSPACE)/kernel/tools/mkfpkg.py
 .PHONY : all
 all :
 ifeq ($(ROMFS_DIR),)
-	$(error ROMFS_DIR is not defined (directory with files of the image, e.g. ROMFS_DIR=app-romfs))
+	$(error ROMFS_DIR is not defined (directory with files of the image, e.g. ROMFS_DIR=projects/example/romfs/app))
 endif
 	@if [ ! -d "$(ROMFS_DIR)" ]; then $(ECHO) "ROMFS directory not found: $(ROMFS_DIR)"; exit 1; fi
 	@$(ECHO) "Creating '$(ROMFS_NAME)' ROMFS image..."

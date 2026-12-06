@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # @file    config_sync.sh
 #
-# @brief   Synchronize all workspace configuration directories (config/*) and
-#          BSP files (bsp/*) with the default configurations of the kernel,
-#          appset and romfs build bases:
+# @brief   Synchronize configuration directories of all projects
+#          (projects/*/config/*) and their BSP files (projects/*/bsp/*.bsp)
+#          with the default configurations of the kernel, appset and romfs
+#          build bases:
 #
 #            1. config/*-kernel  is synchronized with kernel/config
 #            2. config/*-appset  is synchronized with tools/appset/config
 #            3. config/*-romfs   is synchronized with tools/romfs/config
-#            4. every BSP file (bsp/, tools/hil/bsp/) is imported (its configuration directories are
-#               reset to the default configuration before import) and exported
-#               again with the same configuration directories (each directory
-#               is optimized for its CPU architecture)
+#               (values of the project are kept, new flags get default values)
+#            4. every BSP file of the projects is imported to a temporary
+#               directory (its configuration directories are reset to the
+#               default configuration before import) and exported again with
+#               the same configuration directories (each directory is
+#               optimized for its CPU architecture); the configuration of the
+#               projects is not changed
 #            5. BSP files given as arguments are applied in the given order
-#               to restore the configuration of the project; without
-#               arguments bsp/stm32h747i-disc1.bsp (default configuration of
-#               the workspace) and bsp/posix-sim.bsp (configuration of the
-#               simulator, config/sim-*) are applied
+#               (imported to the configuration of their projects), e.g. to
+#               restore the configuration of a project from its BSP files
 #
 #          Usage: tools/config_sync.sh [BSP file...]
 #
@@ -61,47 +63,34 @@ for bsp in "$@"; do
 done
 
 
-#--- Step 1: sync kernel configurations ---------------------------------------
-for target in config/*-kernel; do
-    if [ ! -d "$target" ]; then
-        continue
-    fi
-    if [ ! -d kernel/config ]; then
-        echo "[error] source directory not found: kernel/config" >&2
-        exit 1
-    fi
-    echo "==> Sync $target with default from kernel/config"
-    bsp_copy_defaults kernel/config "$target"
-done
+#--- Steps 1-3: sync configurations of projects with defaults -----------------
+sync_defaults()
+{
+    local suffix="$1" src="$2" target
 
-#--- Step 2: sync appset configurations ---------------------------------------
-for target in config/*-appset; do
-    if [ ! -d "$target" ]; then
-        continue
-    fi
-    if [ ! -d tools/appset/config ]; then
-        echo "[error] source directory not found: tools/appset/config" >&2
+    if [ ! -d "$src" ]; then
+        echo "[error] source directory not found: $src" >&2
         exit 1
     fi
-    echo "==> Sync $target with default from tools/appset/config"
-    bsp_copy_defaults tools/appset/config "$target"
-done
 
-#--- Step 3: sync romfs configurations ----------------------------------------
-for target in config/*-romfs; do
-    if [ ! -d "$target" ]; then
-        continue
-    fi
-    if [ ! -d tools/romfs/config ]; then
-        echo "[error] source directory not found: tools/romfs/config" >&2
-        exit 1
-    fi
-    echo "==> Sync $target with default from tools/romfs/config"
-    bsp_copy_defaults tools/romfs/config "$target"
-done
+    for target in projects/*/config/*-"$suffix"; do
+        if [ ! -d "$target" ]; then
+            continue
+        fi
+        echo "==> Sync $target with default from $src"
+        bsp_copy_defaults "$src" "$target"
+    done
+}
+
+sync_defaults kernel kernel/config
+sync_defaults appset tools/appset/config
+sync_defaults romfs  tools/romfs/config
 
 #--- Step 4: re-import and re-export every BSP file ---------------------------
-for bsp in bsp/*.bsp tools/hil/bsp/*.bsp; do
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+for bsp in projects/*/bsp/*.bsp; do
     if [ ! -f "$bsp" ]; then
         continue
     fi
@@ -113,18 +102,16 @@ for bsp in bsp/*.bsp tools/hil/bsp/*.bsp; do
         continue
     fi
 
+    rm -rf "$tmp/config"
+
     echo "==> Import $bsp"
-    bash tools/bsp_import.sh "$bsp"
+    PROJECT_DIR="$tmp" bash tools/bsp_import.sh "$bsp"
 
     echo "==> Export $bsp ($dirs)"
-    bash tools/bsp_export.sh "$bsp" "$dirs"
+    PROJECT_DIR="$tmp" bash tools/bsp_export.sh "$bsp" "$dirs"
 done
 
-#--- Step 5: apply BSP files of the project -----------------------------------
-if [ $# -eq 0 ]; then
-    set -- bsp/stm32h747i-disc1.bsp bsp/posix-sim.bsp
-fi
-
+#--- Step 5: apply BSP files given as arguments --------------------------------
 for bsp in "$@"; do
     echo "==> Apply BSP $bsp"
     bash tools/bsp_import.sh "$bsp"

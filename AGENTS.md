@@ -7,16 +7,18 @@ changing code, configuration or build scripts.
 
 `dnx-rtos-workspace` is a reference/multi-project workspace for **dnx RTOS** —
 a Unix-like OS layer on top of FreeRTOS for 32-bit microcontrollers (STM32
-F1/F3/F4/F7/H7, RP2040 `rpcm0`). One workspace builds several flash partitions
-that can be built and flashed separately:
+F1/F3/F4/F7/H7, RP2040 `rpcm0`). The workspace holds several projects
+(`projects/<name>/`, selected by `make PROJECT=<name>`, default `example`), each
+builds several flash partitions that can be built and flashed separately. The
+example project (`projects/example`, paths below are relative to it):
 
 | Partition     | Sources                         | Config               |
 |---------------|---------------------------------|----------------------|
 | app kernel    | `kernel/` (git submodule)       | `config/app-kernel/` |
-| app appset    | `app-appset/`                   | `config/app-appset/` |
-| app romfs     | `app-romfs/`                    | `config/app-romfs/`  |
+| app appset    | `appset/app/`                   | `config/app-appset/` |
+| app romfs     | `romfs/app/`                    | `config/app-romfs/`  |
 | bootloader kernel | `kernel/` (same submodule)  | `config/btl-kernel/` |
-| bootloader appset | `btl-appset/`               | `config/btl-appset/` |
+| bootloader appset | `appset/btl/`               | `config/btl-appset/` |
 
 The default configuration targets **stm32h7** (`__CPU_ARCH__` in
 `config/*/project/project_flags.h`).
@@ -33,15 +35,21 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
     procfs, appsetfs), `vfs.c`, `pipe.c`
   - `src/net/` (inet, cannet, sipc, uds), `src/mm/`, `src/cpu/<arch>/`
   - `src/include/` internal kernel headers (`drivers/driver.h`, `fs/fs.h`, …)
-  - `config/` default kernel config (the workspace overrides it via `config/app-kernel`)
+  - `config/` default kernel config (projects override it via `config/app-kernel`)
   - `tools/` configtool-cli (Lua), `mkfpkg.py`, `syncdir.py`, helper scripts
-- `app-appset/`, `btl-appset/` — user-space application sets (only programs
-  and libraries, built by `tools/appset`; the simulator appset is built from
-  `app-appset` with `config/sim-appset`)
-  - `programs/<prog>.mk` pulls in a program from `common_apps/`;
+- `projects/<name>/` — a project: `project.mk` (Makefile of the project: settings,
+  includes of `tools/workspace.mk` and `tools/target_*.mk`, own targets),
+  `config/` (configurations, see below), `appset/<name>/`, `romfs/<name>/`,
+  `dist/`, `bsp/`. Projects of the workspace: `example` (reference: app,
+  bootloader, simulator) and `hil` (tests on real boards, `tools/hiltest.py`,
+  configuration only in `bsp/`, imported before the build).
+- `projects/example/appset/app/`, `projects/example/appset/btl/` — user-space
+  application sets (only programs and libraries, built by `tools/appset`; the
+  simulator appset is built from `appset/app` with `config/sim-appset`)
+  - `programs/<prog>.mk` pulls in a program from `common/apps/`;
     `programs/<prog>/` program specific to this appset (`initd`, `siminit`,
     `bootloader`)
-  - `libs/<lib>.mk` pulls in libraries from `common_libs/`; `libs/liblocal/` local lib
+  - `libs/<lib>.mk` pulls in libraries from `common/libs/`; `libs/liblocal/` local lib
 - `tools/appset/` — appset build base: `Makefile` (`APPSET_DIR`, `CONFIG_DIR`,
   `BUILD_DIR`), default appset configuration `config/`, `addapps.sh` (generates
   program registration), `find_global_vars.sh`, `memory_layout.ld`.
@@ -54,9 +62,9 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   `drvset_check.py` (offline check against kernel image), example driver
   `example/`, tests `test/`; ABI parts are in `kernel/src/drvset/`. Top-level
   targets `build-app-drvset`, `test-drvset`.
-- `common_apps/` — programs shared by appsets, one directory per program
+- `common/apps/` — programs shared by appsets, one directory per program
   (`Makefile.in` + sources).
-- `common_libs/` — libraries shared by appsets: `libc` (the dnx user-space
+- `common/libs/` — libraries shared by appsets: `libc` (the dnx user-space
   libc: `stdio.h`, `dnx/misc.h`, `dnx/os.h`, `dnx/thread.h`, …), `bs`, `lua`,
   `zlib`, `llist`, `fpkg`, `crc`, `md5`, `sha*`, `http-parser`, `libmqtt`, `auth`
   (accounts like in Linux: public `passwd` file
@@ -65,20 +73,24 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   of services: `shell` (login on console, su), `telnet`, `ftp`, `mqtt`,
   `sudo`; used by telnetd, ftpd, mqtt_broker, login, passwd, su, sudo, id,
   whoami, dsh), …
-- `config/` — the actual configuration of each partition (see below).
-- `bsp/` — exported board configurations (`*.bsp`), applied with `tools/bsp_import.sh`
-  (directories of the BSP are reset to defaults before import); `bsp/posix-sim.bsp`
-  holds the simulator configuration (`config/sim-*`). `tools/bsp_export.sh <bsp>
-  ["app*|btl*"]` exports selected directories, each optimized for its own
-  `__CPU_ARCH__`; `tools/config_sync.sh` re-syncs all configs and BSPs with the
-  defaults (run it after adding a configuration flag; arguments: BSP files
-  applied at the end, default `bsp/stm32h747i-disc1.bsp bsp/posix-sim.bsp`).
+- `projects/<name>/config/` — the actual configuration of each partition of the
+  project (see below); names end with the type: `*-kernel`, `*-appset`, `*-romfs`.
+- `projects/<name>/bsp/` — exported board configurations (`*.bsp`, keys
+  `config/<name>/...` relative to the project), applied with `tools/bsp_import.sh`
+  to the project of the BSP file (directories of the BSP are reset to defaults
+  before import; other location of the file: `PROJECT_DIR=...`);
+  `projects/example/bsp/posix-sim.bsp` holds the simulator configuration
+  (`config/sim-*`). `tools/bsp_export.sh <bsp> ["app*|btl*"]` exports selected
+  directories, each optimized for its own `__CPU_ARCH__`; `tools/config_sync.sh`
+  re-syncs configs of all projects (values kept, new flags added) and their BSPs
+  (imported/exported in a temporary directory) with the defaults (run it after
+  adding a configuration flag; arguments: BSP files applied at the end).
 - `tools/workspace_sync.py` (`make workspace-sync`) updates a project based on
   the workspace by its definition `utils/workspace_sync.toml` (example
   `tools/workspace_sync.toml`): files (`[[sync]]` mirror/update with
   include/exclude), kernel (git detached HEAD or copy), config_sync with BSPs
   of the project; never creates branches.
-- `app-romfs/` — files packed into the ROMFS image (owner and modes of files
+- `projects/<name>/romfs/<name>/` — files packed into the ROMFS image (owner and modes of files
   set by `config/*-romfs/config.h`: `__ROMFS_UID__`, `__ROMFS_GID__`,
   `__ROMFS_FILE_MODE__`, `__ROMFS_DIR_MODE__` and exceptions
   `__ROMFS_PERMISSIONS__` "path:mode[:uid[:gid]] ..." (entries separated by
@@ -90,14 +102,14 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
 - `sim-env/` — POSIX simulator environment: board models (`boards/`), device
   models (`models/`), tests and demos executed in dnx (`tests/`, `demos/`),
   pages of the board panel (`panel/`); API in `sim-env/README.md`.
-- `app-dist/` — manifest for the `.fpkg` update package.
+- `projects/<name>/dist/` — manifest for the `.fpkg` update package.
 - `tools/` — workspace tools: Dockerfile, flashing (`flash.sh`, `runocd.sh`),
   linker-script generator, BSP import/export, simulator tests (`simtest.py`)
   and board panel (`simpanel.py`). Scripts of the user project go to `utils/`,
   not here (`tools/README.md`).
 - `utils/` — scripts and tools of the user project.
 - `build/` — output (git-ignored): images and build directories of appsets and
-  romfs (`build/<config name>/`). Never edit or commit.
+  romfs of projects (`build/<project>/<config name>/`). Never edit or commit.
 
 ## Build environment
 
@@ -128,7 +140,9 @@ build could not be verified.
 
 ## Build commands (top-level `Makefile`)
 
-The top-level `Makefile` belongs to the project (settings and own targets) and
+The top-level `Makefile` of the workspace selects the project (`PROJECT`,
+default `example`, `PROJECT_DIR = projects/<PROJECT>`) and includes its
+`project.mk`. `project.mk` belongs to the project (settings and own targets) and
 includes the core `tools/workspace.mk` (macros, `test-drvset`, `help`,
 `clean`) and example targets which projects can drop from the includes:
 `tools/target_app.mk` (`app-*`), `tools/target_btl.mk` (`btl-*`, with app also
@@ -136,12 +150,14 @@ includes the core `tools/workspace.mk` (macros, `test-drvset`, `help`,
 `config-sim-*`) and `tools/target_test_sim.mk` (`test-sim`, needs
 `target_sim.mk`). The core must work without the example targets (do not use
 their variables or targets there). Change the core and `target_*.mk` only for
-workspace features; project targets go to the `Makefile` (`help ::` /
+workspace features; project targets go to `project.mk` (`help ::` /
 `clean ::` rules extend help and cleaning).
 
 ```sh
 make help               # list targets
-make build-app          # app kernel + appset + romfs -> build/project_app.hex, project-app.fpkg
+make build-app          # app kernel + appset + romfs -> build/example/example_app.hex, example-app.fpkg
+make PROJECT=hil build-app   # other project (outputs build/hil/)
+make build-hil-app           # the same: <verb>-<project>[-<rest>] runs <verb>[-<rest>] of the project
 make build-btl          # bootloader kernel + appset
 make build-all          # bootloader + application in one hex
 make build-app-kernel   # single partition (also build-app-appset, build-app-romfs, build-btl-*)
@@ -152,29 +168,34 @@ make config-app-kernel  # interactive configtool (also config-app-appset, config
 
 Notes:
 - The kernel is shared by app and bootloader; `build-*-kernel` always cleans
-  the kernel first and builds it with `CONFIG_DIR=../config/<name>`.
-- Kernel build exports generated ioctl headers to `build/ioctl/`.
+  the kernel first and builds it with `CONFIG_DIR=../projects/<project>/config/<name>`
+  (`CONFIG_ROOT` of `tools/workspace.mk`); projects share `kernel/build`, so they
+  are built one after another.
+- Kernel build exports generated ioctl headers to `build/<project>/ioctl/`
+  (libc includes `__LIBC_IOCTL_REQUEST_FILE__` `"../ioctl/ioctl_requests.h"`,
+  relative to the appset build directory `build/<project>/<name>`).
 - Appset build (`make -C tools/appset all APPSET_DIR=<appset>
-  CONFIG_DIR=config/<name> BUILD_DIR=build/<name>`, relative paths are relative
-  to the workspace) runs `addapps.sh`, which generates `program_registration.c`,
-  the program Makefile and the linker script in `build/<name>/program/`. Do not
+  CONFIG_DIR=projects/<project>/config/<name> BUILD_DIR=build/<project>/<name>`,
+  relative paths are relative to the workspace) runs `addapps.sh`, which
+  generates `program_registration.c`, the program Makefile and the linker script
+  in `build/<project>/<name>/program/`. Do not
   hand-edit generated files. Do not add Makefiles, configuration or scripts to
   appset directories: everything common belongs to `tools/appset`.
 - `install*` and `config-*` targets need hardware / an interactive terminal —
   do not run them unless the user asks.
 - Static analysis: `make check` inside `kernel/`, `make -C tools/appset check`
-  / `checkprog` with `APPSET_DIR=app-appset CONFIG_DIR=config/app-appset`
+  / `checkprog` with `APPSET_DIR=projects/example/appset/app CONFIG_DIR=projects/example/config/app-appset`
   (cppcheck).
 - `kernel/tools/tests.sh` builds the kernel for all test configurations in
   `kernel/tools/test_bsp/` and restores the kernel's default `config/`.
 - `make test-drvset` (`tools/drvset/test/test.sh`) builds the test kernel
-  (`config/app-kernel` + drvset and IRQ), drvset partitions (example, test
+  (`config/app-kernel` of the project + drvset and IRQ), drvset partitions (example, test
   drivers, negative tests) and checks them by `tools/drvset/drvset_check.py`
   (no hardware); output in `build/drvset-test`.
 
 ## POSIX simulator
 
-- `make build-sim` builds dnx RTOS as a Linux program `build/dnx-sim`
+- `make build-sim` builds dnx RTOS as a Linux program `build/example/dnx-sim`
   (kernel `__CPU_ARCH__ posix`, configs `config/sim-kernel`, `config/sim-appset`,
   `config/sim-romfs`, init program `siminit`). `make run-sim` starts it.
 - Toolchain: `i686-unknown-linux-musl-` (static 32-bit executable). The kernel
@@ -220,7 +241,7 @@ Notes:
   model by `uart.send()`. Model of GPS: `sim-env/models/nmea_gps.lua`.
 - `--tap <name>` connects `eth/posix` (`/dev/eth`, frames via
   `/dev/net/tun`, software MAC filter) to the host TAP interface; `siminit`
-  starts `netmgr --daemon /etc/netmgr.conf` (ROMFS content `app-romfs`
+  starts `netmgr --daemon /etc/netmgr.conf` (ROMFS content `romfs/app`
   is shared with the application, `config/sim-romfs` sets image parameters;
   network 192.168.77.0/24, system 192.168.77.2). Board scripts attach
   Ethernet models (`eth.attach(dev)`, `dev:receive(frame)`, `eth.send()`):
@@ -229,7 +250,7 @@ Notes:
   models are visible from the host with it. `sim-env/models/netdev.lua` is an
   IPv4 stack in Lua for device models (ARP, ICMP echo, UDP, TCP),
   `udp_sensor.lua` an example (UDP broadcast sensor). Program `nc`
-  (`common_apps/nc`) is a simple netcat (TCP/UDP client and server).
+  (`common/apps/nc`) is a simple netcat (TCP/UDP client and server).
 - Drivers are configured by structures (`IOCTL_<DRV>__CONFIGURE`) or by
   configuration strings (`IOCTL_<DRV>__CONFIGURE_STR` = `IOCTL_DEVICE__CONFIGURE_STR`,
   "key=value,key=value", parsed by `sys_opt_*()`, enumerations by
@@ -323,7 +344,7 @@ Notes:
   kernel and host library symbols. libc calls kernel by `_dnx_syscall` when
   `__LIBC_DNX_RTOS_ADDRESS__` is 0.
 - More appsets in the simulator: `make build-sim SIM_APPSETS="<appset>[:<config>] ..."`
-  (default config `config/sim-appset`, build `build/sim-<appset name>`). Other
+  (default config `config/sim-appset` of the project, build `build/<project>/sim-<appset name>`). Other
   appsets get the table symbol `_program_table_desc_<appset name>`
   (`TABLE_SYMBOL` of `tools/appset`); when `__PROJ_APPSET_TABLE_ADDRESS__` is 0
   the generated `program_registration.c` puts a reference of the table (table,
@@ -353,7 +374,7 @@ both C preprocessor and make**. Rules:
 - Prefer changing configuration through configtool (`make config-…`); when
   editing by hand, edit only flag values and preserve the file layout.
 - Do not run `clang-format` on configuration files.
-- Workspace configuration lives in `config/`; `kernel/config/` is only the
+- Configuration of a project lives in `projects/<name>/config/`; `kernel/config/` is only the
   kernel's default and is not used by the workspace build.
 - Program selection: `__PROGRAMS_EXCLUDE_LIST__` in
   `config/*-appset/programs/programs_flags.h`.
@@ -463,7 +484,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
 
 ## Appset-side conventions (programs and libraries)
 
-- A program shared by appsets is a directory `common_apps/<name>/` with a
+- A program shared by appsets is a directory `common/apps/<name>/` with a
   `Makefile.in` listing sources:
   ```make
   CSRC_PROGRAMS   += $(PROG_ROOT_<NAME>)<name>/<name>.c
@@ -499,14 +520,14 @@ Programs must not depend on the kernel flag; use the libc flag or the
   dynamically allocated memory. The build enforces this with
   `tools/appset/find_global_vars.sh` (any `.bss`/`.data` symbol fails the build).
   `const` data in flash is fine.
-- Programs use the dnx libc from `common_libs/libc` (POSIX-like API,
+- Programs use the dnx libc from `common/libs/libc` (POSIX-like API,
   `<dnx/os.h>`, `<dnx/misc.h>`, `<dnx/thread.h>`). Mind the small stack and
   heap — avoid large local arrays; prefer `malloc` or `global->` buffers.
   Big I/O buffers of block device or file transfers should be allocated by
   `posix_memalign()` with alignment `sysconf(_SC_LEVEL1_DCACHE_LINESIZE)`
   (at least `sizeof(void *)`), so DMA transfers on CPUs with data cache
   (STM32F7/H7) do not need kernel bounce buffers (see `dd`, `cp`).
-- libc streams (`common_libs/libc/source/stream.c`): regular files are fully
+- libc streams (`common/libs/libc/source/stream.c`): regular files are fully
   buffered (`BUFSIZ`, buffer allocated at the first read/write), other files
   (terminals, pipes, devices) and `stderr` are unbuffered, so programs that
   read keys from the terminal, share a descriptor with a child process or mix
@@ -543,13 +564,13 @@ Programs must not depend on the kernel flag; use the libc flag or the
   are never joined. A killed process (`process_kill()`) that is not detached
   must be waited for by `process_wait()`, like a process that finished itself;
   its exit status is `PROCESS_STATUS_KILLED` (137).
-- A shared library lives in `common_libs/<lib>/` with a `Makefile.in`
+- A shared library lives in `common/libs/<lib>/` with a `Makefile.in`
   (`CSRC_LIB`, `CXXSRC_LIB`, `HDRLOC_LIB`) and is linked into an appset by
   `libs/<lib>.mk` (`LIB_ROOT_<NAME> = $(COMMON_LIBS)/`,
-  `include $(COMMON_LIBS)/<lib>/Makefile.in`). Changes in `common_libs` affect
+  `include $(COMMON_LIBS)/<lib>/Makefile.in`). Changes in `common/libs` affect
   both appsets.
 - Full-screen terminal programs (`nano`, `mc`, `dialog`, `tuidemo`) use
-  `common_libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
+  `common/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
   screen buffers with differential refresh (slow serial links), key decoder
   (xterm/VT100/minicom sequences, Esc+digit as F key), modal boxes
   (`tui_msgbox`, `tui_question`, `tui_inputbox`, …) and `tui_suspend`/
@@ -564,11 +585,11 @@ Programs must not depend on the kernel flag; use the libc flag or the
   (single/double quotes, backslash; quoted parts are joined). `system()` passes
   the command to `__LIBC_SYSTEM_PROG__` (`dsh -e`) as one single-quoted
   argument.
-- Lua (third-party, keep changes minimal): `common_libs/lua/ldnxlib.c` adds
+- Lua (third-party, keep changes minimal): `common/libs/lua/ldnxlib.c` adds
   `io.popen()` (program started without shell; output/input through a
   temporary file in `/run`, so it is not streamed). configtool runs on the
   target with `lua configtool-cli.lua <config.h>` and the `dialog` program.
-- `common_libs/luadnx` (MIT) contains Lua bindings to dnx services, preloaded
+- `common/libs/luadnx` (MIT) contains Lua bindings to dnx services, preloaded
   by the `lua` program with `luadnx_openlibs()`: `lfs` (LuaFileSystem 1.8
   compatible), `dnx.sys` (system info, memory, CPU load, syslog, reboot,
   sleep), `dnx.proc` (spawn/run/wait/kill, process and thread statistics) and
@@ -577,7 +598,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   the kernel is built without the SPI driver). Functions return
   `nil, message, errno` on error. Do not duplicate Lua standard library
   functionality there. Test script:
-  `common_libs/luadnx/test/luadnx_test.lua` (run on target).
+  `common/libs/luadnx/test/luadnx_test.lua` (run on target).
 
 ## Working rules for agents
 

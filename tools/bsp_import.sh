@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # @file    bsp_import.sh
-# @brief   Import BSP file to the workspace configuration (config/*).
+# @brief   Import BSP file to the configuration of its project (config/* of
+#          the project, see tools/bsp_common.sh: projects/<name>/bsp/<board>.bsp
+#          is imported to projects/<name>/config, other location: PROJECT_DIR).
 #          Configuration directories included in the BSP file are reset to the
 #          default configuration before import (result: default configuration
 #          + BSP values, independent of the previous configuration), other
@@ -33,10 +35,12 @@ if [ ! -f "$bsp" ]; then
     exit 1
 fi
 
+proj="$(bsp_project_dir "$bsp")"
+
 if $reset; then
     for name in $(bsp_dirs "$bsp"); do
-        bsp_reset_dir "$name"
+        bsp_reset_dir "$name" "$proj"
     done
 fi
 
-bash "$BSP_CONFIGTOOL" import="$bsp":"$BSP_ROOT_DIR/"
+bash "$BSP_CONFIGTOOL" import="$bsp":"$proj/"
