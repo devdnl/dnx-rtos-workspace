@@ -134,6 +134,18 @@ __ROMFS_DIR_MODE__=0555
 __ROMFS_PERMISSIONS__="/shadow:0600"
 #*/
 
+#// configuration of the project included by this configuration (optional file project_config.h in
+#// this directory, not changed by the configuration tools, BSP import and tools/config_sync.sh),
+#// e.g. a configuration shared by configurations of the project: #include "../common/config.h";
+#// the file is included by Make too (lines of C preprocessor are comments of Make, Make part of a
+#// hybrid file in a #/* ... #*/ block, as in this file)
+#if __has_include("project_config.h")
+#include "project_config.h"
+#endif
+#/*
+-include $(CONFIG_DIR)/project_config.h
+#*/
+
 #endif /* _ROMFS_CONFIG_H_ */
 #/*=============================================================================
 #  End of file

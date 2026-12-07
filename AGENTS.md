@@ -374,6 +374,9 @@ both C preprocessor and make**. Rules:
 - Prefer changing configuration through configtool (`make config-…`); when
   editing by hand, edit only flag values and preserve the file layout.
 - Do not run `clang-format` on configuration files.
+- Optional `config/<name>/project_config.h` (hybrid C/Make) is included by
+  `config.h` of the configuration; tools (configtool, BSP import, config_sync)
+  never change it: definitions shared by configurations of a project go there.
 - Configuration of a project lives in `projects/<name>/config/`; `kernel/config/` is only the
   kernel's default and is not used by the workspace build.
 - Program selection: `__PROGRAMS_EXCLUDE_LIST__` in

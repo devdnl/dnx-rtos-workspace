@@ -68,6 +68,18 @@ include $(CONFIG_DIR)/programs/programs_flags.h
 # this:AddExtraWidget("Submenu", "HL_PROGS", "Programs", "programs/programs_flags.h")
 #++*/
 
+#// configuration of the project included by this configuration (optional file project_config.h in
+#// this directory, not changed by the configuration tools, BSP import and tools/config_sync.sh),
+#// e.g. a configuration shared by configurations of the project: #include "../common/config.h";
+#// the file is included by Make too (lines of C preprocessor are comments of Make, Make part of a
+#// hybrid file in a #/* ... #*/ block, as in this file)
+#if __has_include("project_config.h")
+#include "project_config.h"
+#endif
+#/*
+-include $(CONFIG_DIR)/project_config.h
+#*/
+
 #endif /* _CONFIG_CONFIG_H_ */
 #/*=============================================================================
 #  End of file

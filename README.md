@@ -432,6 +432,21 @@ make config-btl-kernel
 make config-btl-appset
 ```
 
+A configuration can include own definitions of the project: optional file
+`project_config.h` in the configuration directory (`config/<name>/`) is
+included by `config.h` of the configuration, both by the C preprocessor and by
+Make. The configuration tools, BSP import and `tools/config_sync.sh` do not
+change it, so it is the place for definitions shared by several
+configurations of the project, e.g. `config/dryer-hmi-app-appset/project_config.h`:
+```
+#include "../dryer/config.h"
+#/*
+include $(CONFIG_DIR)/../dryer/config.h
+#*/
+```
+(`#/* ... #*/` is the Make part of a hybrid file, lines of the C preprocessor
+are comments of Make.)
+
 ### Build
 ```
 make build-app      # application: kernel + appset + romfs
