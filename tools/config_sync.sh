@@ -9,7 +9,8 @@
 #            1. config/*-kernel  is synchronized with kernel/config
 #            2. config/*-appset  is synchronized with tools/appset/config
 #            3. config/*-romfs   is synchronized with tools/romfs/config
-#               (values of the project are kept, new flags get default values)
+#               (values of the projects are kept: exported before the sync and
+#               imported again, new flags get default values)
 #            4. every BSP file of the projects is imported to a temporary
 #               directory (its configuration directories are reset to the
 #               default configuration before import) and exported again with
@@ -63,10 +64,17 @@ for bsp in "$@"; do
 done
 
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
 #--- Steps 1-3: sync configurations of projects with defaults -----------------
+# values of the configuration directory are exported to a temporary BSP file,
+# the directory is replaced by the default configuration and the values are
+# imported again (flags not existing in the default configuration are dropped,
+# new flags get default values)
 sync_defaults()
 {
-    local suffix="$1" src="$2" target
+    local suffix="$1" src="$2" target proj name
 
     if [ ! -d "$src" ]; then
         echo "[error] source directory not found: $src" >&2
@@ -78,7 +86,12 @@ sync_defaults()
             continue
         fi
         echo "==> Sync $target with default from $src"
+        proj="$BSP_ROOT_DIR/$(dirname "$(dirname "$target")")"
+        name="$(basename "$target")"
+        rm -f "$tmp/values.bsp"
+        bash "$BSP_CONFIGTOOL" export="$tmp/values.bsp":"$proj/,config/$name" > /dev/null
         bsp_copy_defaults "$src" "$target"
+        bash "$BSP_CONFIGTOOL" import="$tmp/values.bsp":"$proj/" > /dev/null
     done
 }
 
@@ -87,8 +100,6 @@ sync_defaults appset tools/appset/config
 sync_defaults romfs  tools/romfs/config
 
 #--- Step 4: re-import and re-export every BSP file ---------------------------
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 
 for bsp in projects/*/bsp/*.bsp; do
     if [ ! -f "$bsp" ]; then

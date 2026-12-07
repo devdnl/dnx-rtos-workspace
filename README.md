@@ -234,7 +234,8 @@ document, e.g. `config/app-kernel`, are relative to it):
 - `dist/` – files added to the application FPKG update package,
 - `bsp/` – board support packages of the project.
 
-The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`)
+The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`,
+also from the environment, as for `tools/simtest.py` and `tools/initcheck.py`)
 or by its name in the target: `<verb>-<project>[-<rest>]` runs the target
 `<verb>[-<rest>]` of the project (`make build-hil-app`, `make
 build-example-app-appset`, `make config-example-sim-kernel`, `make clean-hil`;

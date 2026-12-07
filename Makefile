@@ -30,7 +30,8 @@
 # Makefile of the workspace: selects the project and includes its Makefile projects/<name>/project.mk
 # (settings, the core of the workspace tools/workspace.mk and targets of the project). This file
 # belongs to the workspace and is updated with it, do not edit it. The project is selected by
-# PROJECT (default: example) or by the name of the project in the target: <verb>-<project>[-<rest>]
+# PROJECT (command line or environment, default: example) or by the name of the project in the
+# target: <verb>-<project>[-<rest>]
 # runs the target <verb>[-<rest>] of the project, e.g. these lines are the same:
 #
 #     make PROJECT=hil build-app
@@ -61,6 +62,11 @@
 # Outputs of the project: build/<PROJECT>/ (TARGET_DIR_NAME).
 ####################################################################################################
 
+# PROJECT and PROJECT_DIR are passed to sub-makes in the environment, not as variables of the command
+# line: other Makefiles have own variables of these names (PROJECT of the kernel Makefile is the
+# name of its image) and variables of the command line would override them
+MAKEOVERRIDES := $(filter-out PROJECT=% PROJECT_DIR=%,$(MAKEOVERRIDES))
+
 # projects of the workspace
 WS_PROJECTS := $(notdir $(patsubst %/project.mk,%,$(wildcard projects/*/project.mk)))
 
@@ -73,7 +79,7 @@ ws_longest = $(strip $(foreach p,$(1),$(if $(filter $(p)-%,$(1)),,$(p))))
 ws_project = $(call ws_longest,$(call ws_cands,$(1)))
 ws_target  = $(call ws_verb,$(1))$(patsubst $(call ws_project,$(1))%,%,$(call ws_tail,$(1)))
 
-WS_PROJECT_GOALS := $(foreach g,$(MAKECMDGOALS),$(if $(call ws_project,$(g)),$(g)))
+WS_PROJECT_GOALS := $(strip $(foreach g,$(MAKECMDGOALS),$(if $(call ws_project,$(g)),$(g))))
 
 ifneq ($(WS_PROJECT_GOALS),)
 #---------------------------------------------------------------------------------------------------
@@ -88,7 +94,7 @@ endif
 
 define ws_project_goal
 $(1) :
-	@$$(MAKE) --no-print-directory PROJECT=$(call ws_project,$(1)) PROJECT_DIR=projects/$(call ws_project,$(1)) $(call ws_target,$(1))
+	@PROJECT=$(call ws_project,$(1)) PROJECT_DIR=projects/$(call ws_project,$(1)) $$(MAKE) --no-print-directory $(call ws_target,$(1))
 endef
 
 $(foreach g,$(WS_PROJECT_GOALS),$(eval $(call ws_project_goal,$(g))))
@@ -99,6 +105,7 @@ else
 #---------------------------------------------------------------------------------------------------
 PROJECT     ?= example
 PROJECT_DIR ?= projects/$(PROJECT)
+export PROJECT PROJECT_DIR
 
 ifeq ($(wildcard $(PROJECT_DIR)/project.mk),)
 $(error project not found: $(PROJECT_DIR)/project.mk (projects: $(WS_PROJECTS)))
