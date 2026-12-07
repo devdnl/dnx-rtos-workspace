@@ -31,10 +31,13 @@ The configuration of `initsys` is checked on PC by:
     tools/initcheck.py --project hil --bsp projects/hil/bsp/stm32h747i-disc1.bsp
     tools/initcheck.py --project hil --bsp projects/hil/bsp/stm32f746g-disco.bsp
 
-The build command is executed in a copy of the workspace, `build-hil/<board>/`, made from the
+The build command is executed in a copy of the workspace, `build/hil-run/<board>/`, made from the
 current files (not committed changes of the kernel and programs are tested). `config/` of the
 projects and `build/` of the workspace are not changed. Each build compiles everything. Files of
-the last build (`build-hil/<board>/build/hil/`, e.g. ELF files for the debugger) are kept.
+the last build (`build/hil-run/<board>/build/hil/`, e.g. ELF files for the debugger) are kept until
+`make clean` of the workspace. The copy keeps the kernel build directory and `config/` of this
+project of the workspace untouched (builds of the user and of other boards can run at the same
+time).
 
 A test which needs a new program: add its `.mk` file (and libraries) to `appset/app/`. A board can
 use own directory, set `APP_APPSET_DIR` or `APP_ROMFS_DIR` in its `build` command.
@@ -59,7 +62,7 @@ tests should cover them.
         tools/hiltest.py --no-build projects/hil/stm32h747i-disc1.ini  # flash file of the last build
         tools/hiltest.py --no-flash -v projects/hil/stm32h747i-disc1.ini
 
-Logs: `hil-logs/`. `fstest` works in the `hil` directory of the tested file system.
+Logs: `build/hil-logs/` (removed by `make clean`). `fstest` works in the `hil` directory of the tested file system.
 
 Each test fails when the system reports `System assert` or an SD card read/write error in `dmesg` during it (and `boot` for
 assertions of the start). The log of the board is cleared by restart and is limited, the oldest

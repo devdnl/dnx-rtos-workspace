@@ -283,7 +283,7 @@ help ::
 	@$(ECHO) ""
 	@$(ECHO) "Workspace targets:"
 	@$(ECHO) "   help                this help"
-	@$(ECHO) "   clean               clean project (kernel and $(TARGET_DIR_NAME) directory)"
+	@$(ECHO) "   clean               clean workspace (kernel, build/: all projects, HIL tests and logs)"
 	@$(ECHO) "   test-drvset         build and check drvset partitions with test kernel (no hardware needed)"
 	@$(ECHO) "   workspace-sync      synchronize project with workspace (utils/workspace_sync.toml, options SYNC_OPTS=-n ...)"
 	@$(ECHO) ""
@@ -295,7 +295,7 @@ _build_prepare :
 .PHONY : clean
 clean ::
 	@$(call clean_kernel)
-	@$(REMOVE) -r $(TARGET_DIR_NAME)
+	@$(REMOVE) build $(TARGET_DIR_NAME)
 
 .PHONY : workspace-sync
 workspace-sync :

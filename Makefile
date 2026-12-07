@@ -39,7 +39,6 @@
 #
 #     make build-example-app-appset      # make PROJECT=example build-app-appset
 #     make config-example-sim-kernel     # make PROJECT=example config-sim-kernel
-#     make clean-hil                     # make PROJECT=hil clean
 #
 # The name of the project can contain "-" (build-dryer-hmi-app, the longest matching name of the
 # project is used: project dryer-hmi before dryer). A target is not a target with a

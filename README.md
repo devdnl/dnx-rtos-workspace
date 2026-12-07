@@ -238,7 +238,7 @@ The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`,
 also from the environment, as for `tools/simtest.py` and `tools/initcheck.py`)
 or by its name in the target: `<verb>-<project>[-<rest>]` runs the target
 `<verb>[-<rest>]` of the project (`make build-hil-app`, `make
-build-example-app-appset`, `make config-example-sim-kernel`, `make clean-hil`;
+build-example-app-appset`, `make config-example-sim-kernel`;
 targets of several projects are built one after another, the longest matching
 name of a project is used, so names of projects shall differ from target words
 like `app` or `sim`). Outputs are placed in `build/<project>/`. A project is created by a copy of
@@ -302,8 +302,9 @@ Settings of the core and of the example targets are defined by `?=` and set
 before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
 `SIM_APPSET_CONFIG`, `SIM_ROMFS_CONFIG`, options of `run-sim-example`
 `SIM_EXAMPLE_OPTS`, programs, ...), help of the project is added by `help ::` rules, additional cleaning by
-`clean ::` rules (`clean` of the core cleans the kernel and removes the build
-directory of the project). Configurations are `$(CONFIG_ROOT)/<config>` (default
+`clean ::` rules (`clean` of the core cleans the kernel and removes `build/`:
+outputs of all projects, copies of HIL tests `build/hil-run/` and their logs
+`build/hil-logs/`). Configurations are `$(CONFIG_ROOT)/<config>` (default
 `$(PROJECT_DIR)/config`), outputs are in `$(TARGET_DIR_NAME)` (default
 `build/$(PROJECT)`). Macros: `build_kernel <config>`, `build_appset <appset directory>
 <config> <board name> <project options>`, `build_sim_kernel <config>`, `build_sim_appset <appset directory>

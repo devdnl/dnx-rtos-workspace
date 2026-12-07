@@ -161,7 +161,7 @@ make build-hil-app           # the same: <verb>-<project>[-<rest>] runs <verb>[-
 make build-btl          # bootloader kernel + appset
 make build-all          # bootloader + application in one hex
 make build-app-kernel   # single partition (also build-app-appset, build-app-romfs, build-btl-*)
-make clean
+make clean               # kernel and build/ (all projects, HIL copies build/hil-run, logs build/hil-logs)
 make install[-app|-btl|-app-kernel|-app-appset|-app-romfs]   # flash via OpenOCD/GDB
 make config-app-kernel  # interactive configtool (also config-app-appset, config-btl-*)
 ```

@@ -9,7 +9,7 @@
 #         console and SUMMARY lines of test programs are checked. Boards started by initsys: units
 #         without errors and reboot by the service manager. See projects/hil/README.md.
 #
-#         The build command is executed in a copy of the workspace (build-hil/<board>/), so the
+#         The build command is executed in a copy of the workspace (build/hil-run/<board>/), so the
 #         configuration of tests does not change files of the user (config/ of projects, build/).
 #
 #         Usage: tools/hiltest.py [options] <board.ini> [filter]
@@ -41,10 +41,13 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "projects", "hil", "tests")
-# copies of the workspace, not in build/: it is removed by "make clean"
-BUILD_ROOT = os.path.join(ROOT, "build-hil")
+# copies of the workspace (in build/ of the workspace, not copied to the copy; build/hil is the
+# output of the project hil built in the workspace itself)
+BUILD_ROOT = os.path.join(ROOT, "build", "hil-run")
+# logs of tests
+LOG_DIR = os.path.join(ROOT, "build", "hil-logs")
 # directories of the workspace not copied: results of builds and tests
-NOT_COPIED = ("build", "build-hil", "hil-logs", ".git", os.path.join("kernel", "build"))
+NOT_COPIED = ("build", ".git", os.path.join("kernel", "build"))
 
 BOOT_TIMEOUT = 60
 DEFAULT_TIMEOUT = 60
@@ -544,7 +547,8 @@ class Runner:
     def ftp_transfers(self, ip, user, password):
         duration = self.cfg.getint("features", "net_load_time", fallback=30)
 
-        conf = os.path.join(ROOT, "hil-logs", "ftpd.conf")
+        os.makedirs(LOG_DIR, exist_ok=True)
+        conf = os.path.join(LOG_DIR, "ftpd.conf")
         with open(conf, "w") as f:
             f.write('root-dir = "/run"\nport = %d\npasv-port = %d\n' % (FTP_PORT, FTP_PASV_PORT))
         assert self.console.upload(conf, "/run/hil-ftpd.conf"), "upload of ftpd configuration failed"
@@ -741,8 +745,7 @@ class Runner:
         return count[FAIL]
 
     def execute(self):
-        # not in build/: it is removed by "make clean" of the build command
-        log_dir = os.path.join(ROOT, "hil-logs")
+        log_dir = LOG_DIR
         os.makedirs(log_dir, exist_ok=True)
         log_path = os.path.join(log_dir, time.strftime("%Y%m%d-%H%M%S.log"))
 
