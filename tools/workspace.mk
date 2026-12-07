@@ -275,18 +275,34 @@ ifeq ($(.DEFAULT_GOAL),)
 .DEFAULT_GOAL := help
 endif
 
-.PHONY : help
-help ::
-	@$(ECHO) "This is help for this $(THIS_MAKEFILE)"
-	@$(ECHO) "Project: $(PROJECT) ($(PROJECT_DIR), output $(TARGET_DIR_NAME))"
-	@$(ECHO) "Other project: make PROJECT=<name> <target> or make <verb>-<name>[-<rest>] (build-$(PROJECT)-app = build-app)"
-	@$(ECHO) ""
+# help of the workspace (make help without a project: help-workspace and help of each project with
+# WS_HELP_PART=1, only the title of the project before its targets)
+define ws_help
 	@$(ECHO) "Workspace targets:"
-	@$(ECHO) "   help                this help"
+	@$(ECHO) "   help                help of all projects (help-<project> or PROJECT=<name>: one project)"
 	@$(ECHO) "   clean               clean workspace (kernel, build/: all projects, HIL tests and logs)"
 	@$(ECHO) "   test-drvset         build and check drvset partitions with test kernel (no hardware needed)"
 	@$(ECHO) "   workspace-sync      synchronize project with workspace (utils/workspace_sync.toml, options SYNC_OPTS=-n ...)"
 	@$(ECHO) ""
+	@$(ECHO) "Targets of a project: make <target> when it has the name of the project (build-dryer-hmi-app),"
+	@$(ECHO) "otherwise make <verb>-<project>[-<rest>] (build-app of example: build-example-app) or"
+	@$(ECHO) "make PROJECT=<project> <target>"
+	@$(ECHO) "Projects: $(or $(WS_PROJECTS),$(PROJECT))"
+	@$(ECHO) ""
+endef
+
+.PHONY : help-workspace
+help-workspace :
+	$(ws_help)
+
+.PHONY : help
+help ::
+ifeq ($(WS_HELP_PART),)
+	$(ws_help)
+endif
+	@$(ECHO) "================================================================================"
+	@$(ECHO) "Project $(PROJECT) ($(PROJECT_DIR), output $(TARGET_DIR_NAME))"
+	@$(ECHO) "================================================================================"
 
 .PHONY : _build_prepare
 _build_prepare :

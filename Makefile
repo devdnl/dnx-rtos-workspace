@@ -78,25 +78,71 @@ ws_longest = $(strip $(foreach p,$(1),$(if $(filter $(p)-%,$(1)),,$(p))))
 ws_project = $(call ws_longest,$(call ws_cands,$(1)))
 ws_target  = $(call ws_verb,$(1))$(patsubst $(call ws_project,$(1))%,%,$(call ws_tail,$(1)))
 
-WS_PROJECT_GOALS := $(strip $(foreach g,$(MAKECMDGOALS),$(if $(call ws_project,$(g)),$(g))))
+# targets of a project: read from the database of make of the project (recipes are not executed;
+# WS_TARGETS_QUERY: make of the project read here, GNU make 4.4 passes variables of the command line
+# to the environment of $(shell)), cached in WS_TARGETS_<project>
+ws_query   = $(shell env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u __BASH_MAKE_COMPLETION__ \
+               WS_TARGETS_QUERY=1 PROJECT=$(1) PROJECT_DIR=projects/$(1) \
+               $(MAKE) -npq --no-print-directory -f Makefile .DEFAULT 2>/dev/null | \
+               awk '/^. Not a target/ {skip = 1; next} \
+                    /^[a-zA-Z0-9][a-zA-Z0-9_.+-]*:([^=]|$$)/ {if (!skip) {sub(/:.*/, ""); print}} \
+                    {skip = 0}')
+ws_targets = $(if $(filter undefined,$(origin WS_TARGETS_$(1))),$(eval WS_TARGETS_$(1) := $(call ws_query,$(1))))$(WS_TARGETS_$(1))
+
+# target of the project for a target with a project: the target itself when the project defines it
+# (e.g. build-dryer-hmi-app of the project dryer), otherwise without the name of the project
+# (build-example-app: build-app of the project example)
+ws_goal    = $(if $(filter $(1),$(call ws_targets,$(call ws_project,$(1)))),$(1),$(call ws_target,$(1)))
+
+# (WS_PROJECT_MAKE: make of a project started for a target with a project, the target is a target of
+# the project, e.g. build-dryer-hmi-app of the project dryer)
+WS_PROJECT_GOALS := $(if $(WS_PROJECT_MAKE),,$(strip $(foreach g,$(MAKECMDGOALS),$(if $(call ws_project,$(g)),$(g)))))
 
 ifneq ($(WS_PROJECT_GOALS),)
 #---------------------------------------------------------------------------------------------------
-# targets with a project: each one runs make of its project
+# targets with a project: each one runs make of its project; targets without a project given with
+# targets of one project are targets of this project (make clean build-dryer: make of the project
+# dryer with the targets clean and build-dryer, in the given order)
 #---------------------------------------------------------------------------------------------------
-ifneq ($(filter-out $(WS_PROJECT_GOALS),$(MAKECMDGOALS)),)
-$(error do not mix targets with a project ($(WS_PROJECT_GOALS)) and without it ($(filter-out $(WS_PROJECT_GOALS),$(MAKECMDGOALS))))
-endif
+WS_OTHER_GOALS   := $(filter-out $(WS_PROJECT_GOALS),$(MAKECMDGOALS))
+WS_GOAL_PROJECTS := $(sort $(foreach g,$(WS_PROJECT_GOALS),$(call ws_project,$(g))))
 
 .NOTPARALLEL :
-.PHONY : $(WS_PROJECT_GOALS)
+.PHONY : $(MAKECMDGOALS)
 
+ifneq ($(WS_OTHER_GOALS),)
+ifneq ($(words $(WS_GOAL_PROJECTS)),1)
+$(error targets without a project ($(WS_OTHER_GOALS)) with targets of several projects ($(WS_GOAL_PROJECTS)): use PROJECT=<name>)
+endif
+
+# one make of the project with all targets (the first target runs it, the others have nothing to do)
+$(firstword $(MAKECMDGOALS)) :
+	@WS_PROJECT_MAKE=1 PROJECT=$(WS_GOAL_PROJECTS) PROJECT_DIR=projects/$(WS_GOAL_PROJECTS) \
+	 $(MAKE) --no-print-directory $(foreach g,$(MAKECMDGOALS),$(if $(filter $(g),$(WS_PROJECT_GOALS)),$(call ws_goal,$(g)),$(g)))
+
+$(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)) : $(firstword $(MAKECMDGOALS))
+	@:
+else
 define ws_project_goal
 $(1) :
-	@PROJECT=$(call ws_project,$(1)) PROJECT_DIR=projects/$(call ws_project,$(1)) $$(MAKE) --no-print-directory $(call ws_target,$(1))
+	@WS_PROJECT_MAKE=1 PROJECT=$(call ws_project,$(1)) PROJECT_DIR=projects/$(call ws_project,$(1)) \
+	 $$(MAKE) --no-print-directory $(call ws_goal,$(1))
 endef
 
 $(foreach g,$(WS_PROJECT_GOALS),$(eval $(call ws_project_goal,$(g))))
+endif
+
+else ifeq ($(strip $(MAKECMDGOALS))-$(origin PROJECT),help-undefined)
+#---------------------------------------------------------------------------------------------------
+# help of all projects (project not selected): help of the workspace, then help of each project
+#---------------------------------------------------------------------------------------------------
+.PHONY : help
+help :
+	@PROJECT=$(firstword $(WS_PROJECTS)) PROJECT_DIR=projects/$(firstword $(WS_PROJECTS)) \
+	 $(MAKE) --no-print-directory help-workspace
+	@set -e; for p in $(WS_PROJECTS); do \
+	    PROJECT=$$p PROJECT_DIR=projects/$$p WS_HELP_PART=1 $(MAKE) --no-print-directory help; \
+	 done
 
 else
 #---------------------------------------------------------------------------------------------------
@@ -111,4 +157,42 @@ $(error project not found: $(PROJECT_DIR)/project.mk (projects: $(WS_PROJECTS)))
 endif
 
 include $(PROJECT_DIR)/project.mk
+endif
+
+#---------------------------------------------------------------------------------------------------
+# targets of all projects with their names, for completion of targets (bash-completion reads the
+# database of "make -npq", other shells, e.g. zsh, read the makefiles and their includes): file
+# $(WS_TARGETS_MK) with a rule without recipe for each target, generated from the targets of the
+# projects (read from make of each project, not executed) when it is missing and remade when a
+# makefile of the projects or of the workspace is changed
+#---------------------------------------------------------------------------------------------------
+ifeq ($(WS_TARGETS_QUERY),)
+WS_TARGETS_MK = build/make-targets.mk
+
+# target of a project with the name of the project: unchanged when it already has the name of the
+# project (build-dryer-hmi-app of the project dryer), otherwise build-app -> build-example-app
+# (internal targets with "_" and targets of the workspace are not offered)
+ws_prefixed = $(foreach t,$(filter-out help-workspace workspace-sync test-drvset,$(call ws_targets,$(1))),\
+                $(if $(findstring _,$(t)),,$(if $(filter $(1),$(call ws_project,$(t))),$(t),\
+                $(call ws_verb,$(t))-$(1)$(patsubst $(call ws_verb,$(t))%,%,$(t)))))
+
+ws_all_targets = $(sort $(foreach p,$(WS_PROJECTS),$(call ws_prefixed,$(p))))
+ws_targets_mk  = mkdir -p $(dir $(WS_TARGETS_MK)) && \
+                 $(if $(ws_all_targets),printf '%s :\n' $(ws_all_targets),true) > $(WS_TARGETS_MK)
+
+ifeq ($(wildcard $(WS_TARGETS_MK)),)
+$(shell $(ws_targets_mk))
+endif
+
+$(WS_TARGETS_MK) : Makefile $(wildcard projects/*/*.mk projects/*/*/*.mk tools/*.mk utils/*.mk)
+	@$(ws_targets_mk)
+
+# clean of the workspace removes build/: the file is created again for completion (the target of
+# a project is run by make of the project, not here)
+ifeq ($(WS_PROJECT_GOALS),)
+clean ::
+	@$(ws_targets_mk)
+endif
+
+include $(WS_TARGETS_MK)
 endif

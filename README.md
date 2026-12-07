@@ -236,12 +236,19 @@ document, e.g. `config/app-kernel`, are relative to it):
 
 The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`,
 also from the environment, as for `tools/simtest.py` and `tools/initcheck.py`)
-or by its name in the target: `<verb>-<project>[-<rest>]` runs the target
-`<verb>[-<rest>]` of the project (`make build-hil-app`, `make
-build-example-app-appset`, `make config-example-sim-kernel`;
-targets of several projects are built one after another, the longest matching
-name of a project is used, so names of projects shall differ from target words
-like `app` or `sim`). Outputs are placed in `build/<project>/`. A project is created by a copy of
+or by its name in the target: `<verb>-<project>[-<rest>]` runs the target of
+the project with this name when the project defines it (`make
+build-dryer-hmi-app`: target `build-dryer-hmi-app` of the project `dryer`),
+otherwise the target `<verb>[-<rest>]` of the project (`make build-hil-app`,
+`make build-example-app-appset`, `make config-example-sim-kernel`); targets without the name of a project
+given with targets of one project belong to this project (`make clean
+build-dryer`); targets of several projects are built one after another, the longest matching name of a
+project is used, so names of projects shall differ from target words like
+`app` or `sim`. `make help` shows targets of all projects, `make
+help-<project>` targets of one project. Completion of targets (bash, zsh)
+offers targets of all projects with their names: they are listed in
+`build/make-targets.mk` (included by the Makefile of the workspace, created
+again when makefiles of the projects are changed and by `make clean`). Outputs are placed in `build/<project>/`. A project is created by a copy of
 `projects/example` (only the directories it needs). Several boards or
 processors with the same code use more configurations with own names (e.g.
 `f7-app-kernel` and `h7-app-kernel` for one `appset/app`), each processor with
