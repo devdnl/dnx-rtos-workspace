@@ -311,7 +311,7 @@ _build_prepare :
 .PHONY : clean
 clean ::
 	@$(call clean_kernel)
-	@$(REMOVE) build $(TARGET_DIR_NAME)
+	@$(REMOVE) build/*
 
 .PHONY : workspace-sync
 workspace-sync :
