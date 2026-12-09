@@ -65,6 +65,11 @@ TOOLCHAIN       ?= arm-none-eabi-
 # have own definitions by a target-specific variable: build-btl-appset : APPSET_DEFS += BOOTLOADER
 APPSET_DEFS     ?=
 
+# definitions given by a product to the project (make of the project started by the macro
+# project_make of the product, e.g. PRODUCT_DEFS="MACHINE_X HW_REV=2"), added to APPSET_DEFS; the
+# project does not set it
+PRODUCT_DEFS    ?=
+
 #---------------------------------------------------------------------------------------------------
 # BASIC PROGRAMS DEFINITIONS
 #---------------------------------------------------------------------------------------------------
@@ -129,6 +134,15 @@ define build_kernel
 	$(REMOVE) kernel/build/ioctl
 endef
 
+# define macro used to run make of another project of the workspace, e.g. a product built from
+# projects of its parts (processors): project name (projects/<name>), targets of the project,
+# variables of make (optional), e.g.
+#     @$(call project_make, wlm, build-wlm-app, PRODUCT_DEFS="MACHINE_X HW_REV=2")
+# The project is built with its own settings and outputs ($(TARGET_DIR_NAME) of the project:
+# build/<name>), variables of the command line of make are passed to it (e.g. SREC_CAT)
+project_make = WS_PROJECT_MAKE=1 PROJECT=$(strip $(1)) PROJECT_DIR=projects/$(strip $(1)) \
+               $(MAKE) --no-print-directory -f Makefile $(2) $(3)
+
 # define macro used to build appset: appset directory (programs, libs), configuration name
 # ($(CONFIG_ROOT)/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
 define build_appset
@@ -136,7 +150,7 @@ define build_appset
 	$(eval $@_CONFIG_NAME = $(2))
 	$(eval $@_BOARD_NAME = $(3))
 	$(eval $@_PROJECT_OPTS = $(4))
-	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME} BOARD_NAME=${$@_BOARD_NAME} PROJECT_OPTS=${$@_PROJECT_OPTS} APPSET_DEFS="$(APPSET_DEFS)"
+	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME} BOARD_NAME=${$@_BOARD_NAME} PROJECT_OPTS=${$@_PROJECT_OPTS} APPSET_DEFS="$(strip $(APPSET_DEFS) $(PRODUCT_DEFS))"
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.elf $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.elf
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin
@@ -163,7 +177,7 @@ define build_sim_appset
 	$(eval $@_CONFIG_DIR = $(2))
 	$(eval $@_BUILD_NAME = $(3))
 	$(eval $@_TABLE_SYMBOL = $(4))
-	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=${$@_CONFIG_DIR} BUILD_DIR=$(TARGET_DIR_NAME)/${$@_BUILD_NAME} BOARD_NAME=posix PROJECT_OPTS=sim TABLE_SYMBOL=${$@_TABLE_SYMBOL} APPSET_DEFS="$(APPSET_DEFS)"
+	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=${$@_CONFIG_DIR} BUILD_DIR=$(TARGET_DIR_NAME)/${$@_BUILD_NAME} BOARD_NAME=posix PROJECT_OPTS=sim TABLE_SYMBOL=${$@_TABLE_SYMBOL} APPSET_DEFS="$(strip $(APPSET_DEFS) $(PRODUCT_DEFS))"
 	$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.o $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.o
 	$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.files $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.files
 endef

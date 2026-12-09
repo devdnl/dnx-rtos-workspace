@@ -158,6 +158,8 @@ make help               # list targets
 make build-app          # app kernel + appset + romfs -> build/example/example_app.hex, example-app.fpkg
 make PROJECT=hil build-app   # other project (outputs build/hil/)
 make build-hil-app           # the same: <verb>-<project>[-<rest>] runs <verb>[-<rest>] of the project
+# product of several projects: targets of projects/<product>/project.mk run
+# $(call project_make, <project>, <targets>[, PRODUCT_DEFS="..."]) (outputs build/<project>/)
 make build-btl          # bootloader kernel + appset
 make build-all          # bootloader + application in one hex
 make build-app-kernel   # single partition (also build-app-appset, build-app-romfs, build-btl-*)

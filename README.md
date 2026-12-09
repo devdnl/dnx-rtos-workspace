@@ -256,6 +256,27 @@ own code is a separate project (`projects/controller`,
 `projects/thermometer`). Builds of projects use the same kernel build
 directory (`kernel/build`), so they are built one after another.
 
+A product made of several processors (e.g. a machine with HMI, NC, WLM and PM)
+is a project of each processor and a project of the product, which only puts
+them together: its targets build the projects of the processors by the macro
+`project_make` and make the package of the product from their outputs. The
+projects of the processors do not depend on the product (a processor can be
+used by another product); definitions given by the product are passed by
+`PRODUCT_DEFS` (added to `APPSET_DEFS` of the project), code shared by the
+processors (e.g. their protocol) is a library in `common/libs`:
+```make
+# projects/machine/project.mk
+include tools/workspace.mk
+
+build-machine : _build_prepare
+	@$(call project_make, hmi, build-hmi-app)
+	@$(call project_make, wlm, build-wlm-app, PRODUCT_DEFS="MACHINE_X HW_REV=2")
+	@$(COPY) build/hmi/hmi-app.hex build/wlm/wlm-app.hex $(TARGET_DIR_NAME)
+```
+The macro runs make of the project (`projects/<name>`) with its settings and
+outputs (`build/<name>/`), variables of the command line of make are passed to
+it.
+
 ### Makefile of the project
 The `project.mk` of the project contains settings and own targets of the
 project and includes files of the workspace, which are updated with it
