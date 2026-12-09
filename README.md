@@ -622,8 +622,8 @@ make run-sim SIM_OPTS="--hostfs host=."
   (LEDs, buttons, values of models, LCD of the `LTDC` driver with touch panel)
   in a web browser by `tools/simpanel.py`,
   e.g. `make run-sim PANEL=1 SIM_OPTS="--board sim-env/boards/example.lua"`
-  and `http://localhost:8080`; pages are defined in `sim-env/panel/`
-  (see `sim-env/README.md`),
+  and `http://localhost:8080`; pages are defined in `sim-env/panel/` and
+  `projects/<name>/sim-env/panel/` (see `sim-env/README.md`),
 - `--uptime` sets the initial system time (uptime) in milliseconds, e.g.
   `--uptime 4294900000` starts about 1 minute before 32-bit millisecond
   counters wrap (2^32 ms = 49.7 days: lwIP time, timeouts of programs stored in
@@ -763,9 +763,12 @@ make test-sim SIMTEST_OPTS="--tap tap0 --perf"   # also network measurements
 make test-sim SIMTEST_OPTS="ext4"                # only tests which name contains text
 make test-sim SIMTEST_OPTS="--iostat"            # block device statistics of file system tests
 python3 tools/simtest.py -h                      # all options (e.g. -v, --keep)
+python3 tools/simtest.py --no-dnx --suite projects/<name>/sim-env   # tests of a project
 ```
 Exit status is 0 when all executed tests passed, the simulator output is saved
-in `build/example/simtest.log`. FAT and ext4 tests require `dosfstools` and
+in `build/example/simtest.log`. Models, boards and tests of a project are kept
+in `projects/<name>/sim-env` with the list of tests `simtest.toml`, not in
+`sim-env` (see "Models and tests of a project" in `sim-env/README.md`). FAT and ext4 tests require `dosfstools` and
 `e2fsprogs` (installed in the Docker image), otherwise are skipped (ext2 and
 ext3 tests are executed, only `e2fsck` check is skipped). All tests
 take about 7 minutes (most of the time take fstest on eefs, because of small

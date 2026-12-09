@@ -13,7 +13,10 @@
 #         by the board script (panel.output(), panel.input(), panel.value(), panel.control()), the
 #         look of the panel is defined by HTML pages in sim-env/panel/<page>/ (the page name is
 #         selected by panel.page() in the board script, default: board script name). Board without
-#         its own page is shown by the generic page sim-env/panel/default/.
+#         its own page is shown by the generic page sim-env/panel/default/. Pages of a project are in
+#         projects/<name>/sim-env/panel/<page>/: option --dir (can be repeated) adds directories of
+#         pages searched before sim-env/panel of the workspace (a page of the project with the name
+#         of a page of the workspace is used instead of it).
 #
 #         Pages use the script /panel.js served by this program:
 #           - attributes: data-signal="<id>" (shows value: class "on", attribute data-value,
@@ -34,7 +37,7 @@
 #                               touch <x> <y> <0|1> <lcd id> (LCD touched/released)
 #
 #         Usage:
-#           tools/simpanel.py [--socket build/example/dnx-panel.sock] [--dir sim-env/panel] [--port 8080]
+#           tools/simpanel.py [--socket build/example/dnx-panel.sock] [--dir <pages>]... [--port 8080]
 #                             [--bind 127.0.0.1] [--page <name>]
 #
 #         HTTP interface: / (panel page), /p/<page>/... (page files), /panel.js, /events (server
@@ -515,9 +518,9 @@ PANEL_JS = r"""
 # Simulator connection and panel state
 # ==================================================================================================
 class Panel:
-    def __init__(self, sock_path, pages_dir, page_override, verbose):
+    def __init__(self, sock_path, pages_dirs, page_override, verbose):
         self.sock_path = sock_path
-        self.pages_dir = pages_dir
+        self.pages_dirs = pages_dirs
         self.page_override = page_override
         self.verbose = verbose
         self.lock = threading.Lock()
@@ -535,9 +538,16 @@ class Panel:
             sys.stderr.write("simpanel: %s\n" % msg)
             sys.stderr.flush()
 
+    # directory of the page (the first directory of pages with it), None: no page
+    def page_dir(self, name):
+        for d in self.pages_dirs:
+            if os.path.isfile(os.path.join(d, name, "index.html")):
+                return os.path.join(d, name)
+        return None
+
     def page_url(self):
         name = self.page_override or self.page
-        if name and ID_RE.match(name) and os.path.isfile(os.path.join(self.pages_dir, name, "index.html")):
+        if name and ID_RE.match(name) and self.page_dir(name):
             return "/p/%s/" % name
         return "/p/default/"
 
@@ -791,7 +801,11 @@ class Handler(BaseHTTPRequestHandler):
             # /p/<name> -> /p/<name>/ (relative paths of page)
             self.reply(301, "", headers=[("Location", "/p/%s/" % name)])
             return
-        base = os.path.realpath(os.path.join(self.panel.pages_dir, name))
+        base = self.panel.page_dir(name)
+        if not base:
+            self.reply(404, "not found: %s\n" % rel)
+            return
+        base = os.path.realpath(base)
         file = os.path.realpath(os.path.join(base, sub or "index.html"))
         if os.path.isdir(file):
             file = os.path.join(file, "index.html")
@@ -846,7 +860,8 @@ def main():
     parser.add_argument("--socket", default=os.path.join(root, "build", os.environ.get("PROJECT") or "example",
                                                          "dnx-panel.sock"),
                         help="panel socket of the simulator (option --panel)")
-    parser.add_argument("--dir", default=os.path.join(root, "sim-env", "panel"), help="directory of panel pages")
+    parser.add_argument("--dir", action="append", default=[],
+                        help="directory of panel pages of a project (searched before sim-env/panel), can be repeated")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")
     parser.add_argument("--bind", default="127.0.0.1",
                         help="HTTP address (0.0.0.0: available for other computers)")
@@ -859,7 +874,8 @@ def main():
     mimetypes.add_type("text/javascript", ".js")
     mimetypes.add_type("image/svg+xml", ".svg")
 
-    panel = Panel(args.socket, os.path.realpath(args.dir), args.page, args.verbose)
+    pages_dirs = [os.path.realpath(d) for d in args.dir] + [os.path.join(root, "sim-env", "panel")]
+    panel = Panel(args.socket, pages_dirs, args.page, args.verbose)
     Handler.panel = panel
 
     try:

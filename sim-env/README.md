@@ -25,6 +25,8 @@ Directories:
   [MCP23S17](#mcp23s17)), `nmea_gps` (NMEA GPS receiver on UART, see
   [uart](#uart)), `netdev` (IPv4 stack of Ethernet devices: ARP, ICMP, UDP,
   TCP) and `udp_sensor` (sensor sending UDP datagrams), see [eth](#eth),
+  `pn532` (I2C NFC controller) and `nfctag` (MIFARE Classic/Ultralight card in
+  its field), see [NFC](#nfc),
   the description of options and methods is in
   the model file, see [Writing device models](#writing-device-models),
 - Service manager: when the host directory (`--hostfs host=<dir>`) contains
@@ -538,11 +540,43 @@ ow.transfer("/dev/ow0", nil, "\x44", 0, 750)            -- CONVERT T, strong pul
 local sp = ow.transfer("/dev/ow0", rom, "\xBE", 9)      -- READ SCRATCHPAD
 ```
 
+### NFC
+Cards (`models/nfctag.lua`) are put in the RF field of the reader, the PN532
+NFC controller (`models/pn532.lua`, I2C address 0x24), as the 1-Wire devices
+on the bus of the DS2482. The reader implements the host protocol of UM0701
+(status byte and frame in every read transaction, ACK, syntax error frame,
+P70_IRQ, waiting InListPassiveTarget, PowerDown and its wake-up sources), the
+card implements its memory and commands: MIFARE Classic 1K/4K (access
+conditions of the sector trailers, value blocks, the UID in the
+authentication) and MIFARE Ultralight (lock bits, OTP). After a NACK or a
+failed authentication the card answers nothing until it is selected again,
+as the real card.
+```lua
+local pn532 = require("models.pn532")
+local nfctag = require("models.nfctag")
+
+local nfc = pn532.new{card = false, irq = "PD2"}:attach("I2C:0", 0x24)
+local card = nfctag.new{type = "mifare1k", uid = {0x04, 0x1D, 0x84, 0x4A},
+                        file = "card.bin"}:attach(nfc)
+card:set_present(false)           -- card out of the field
+card:set_fault("crc", true)       -- answers of the card with a bad CRC
+nfctag.new{type = "ultralight"}:attach(nfc)   -- replaces the card
+```
+In dnx RTOS the PN532 is used by the I2C device without sub-address
+(`tests/pn532.lua` is a host controller written in Lua):
+```
+modprobe -i I2C 0 40 /dev/i2c-nfc -c address=0x24,sub_addr_mode=0
+```
+
 ## Board panel
 The board can be visualized in a web browser: LEDs, buttons, switches, values
 of device models, etc. The board script defines *signals* of the panel (what
 is shown and controlled), the look of the panel is defined by HTML pages in
-`panel/<page>/` (fully defined by the user: images, CSS, JavaScript).
+`panel/<page>/` (fully defined by the user: images, CSS, JavaScript). Pages of a
+project are in `projects/<name>/sim-env/panel/<page>/`: they are searched before
+the pages of the workspace (option `--dir` of `simpanel.py`, passed by
+`make run-sim` of the project, `SIM_PANEL_DIR`), a page of the project with the
+name of a page of the workspace is used instead of it.
 ```
 make run-sim PANEL=1 SIM_OPTS="--board sim-env/boards/example.lua"
 ```
@@ -948,5 +982,48 @@ methods, `print()`), by the generic panel page (`/p/default/?all`) and by test
 programs executed in dnx RTOS. Automatic tests (`make test-sim`,
 `tools/simtest.py`) use the board `boards/test.lua`: a new model is attached
 there, a test program in `tests/` uses the device by the driver of dnx RTOS
-(e.g. `tests/spilcd.lua` for the ST7789 model) and `tools/simtest.py` checks
-its output (and data received by the panel socket, e.g. pixels of the LCD).
+(e.g. `tests/spilcd.lua` for the ST7789 model) and prints the SUMMARY line
+(`testlib.lua`), the test is added to the list `simtest.toml` (fields are
+described in the file). Tests which need more than a program (e.g. data
+received by the panel socket: pixels of the LCD) are in `tools/simtest.py`.
+
+### Models and tests of a project
+This directory contains models, boards and tests of the workspace (dnx RTOS).
+Models, boards and tests of a project (e.g. of a company which develops a
+product on the workspace) are kept in the project, so they are not mixed with
+the tests of dnx RTOS:
+```
+projects/<name>/sim-env/
+  boards/<board>.lua    board of the project
+  models/<model>.lua    models of the project
+  tests/<test>.lua      test programs (executed in dnx RTOS)
+  panel/<page>/         pages of the board panel (simpanel.py --dir)
+  simtest.toml          list of tests (tools/simtest.py --suite)
+```
+A board of the project uses its own models and models of the workspace by the
+same `require("models.<name>")`: modules are searched in the directory of the
+board script, in its parent (`projects/<name>/sim-env`) and in the directories
+of the environment variable `DNX_SIM_PATH` (`sim-env` of the workspace, set by
+make and `tools/simtest.py`). A model of the project with the name of a model
+of the workspace is used instead of it.
+
+`simtest.toml` lists the tests (see the header of `tools/simtest.py`):
+```toml
+name = "dryer"                                  # prefix of test names (default: name of the project)
+sim = "build/dryer/dnx-sim"                     # simulator and ROMFS image of the project
+rom = "build/dryer/dryer-hmi-sim-romfs.bin"     # (default: of the example project)
+board = "boards/dryer.lua"
+
+[[test]]
+name = "heater"                                 # test "dryer: heater"
+cmd = "lua heater.lua"                          # executed in /host/tests, prints SUMMARY line
+timeout = 60
+```
+Test programs can use `testlib.lua` of the workspace (`require("testlib")`, it
+is copied to `/host/tests` when the project has no own). Each project is
+tested in its own simulator, the tests of dnx RTOS are not executed with option
+`--no-dnx`:
+```
+python3 tools/simtest.py --no-dnx --suite projects/dryer/sim-env    # tests of the project
+python3 tools/simtest.py                                            # tests of dnx RTOS
+```

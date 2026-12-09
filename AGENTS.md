@@ -262,6 +262,13 @@ Notes:
   -c <config>` (new device) or `modprobe -c <path> <config>` (existing device).
   Keys of each driver are documented in the table of section "Configuration
   string" of `<drv>_ioctl.h` (checked by `kernel/tools/cfgstr_check.py`).
+- Simulator tests which only run a program with the SUMMARY line are listed in
+  `sim-env/simtest.toml` (new board model test: program in `sim-env/tests` +
+  entry of the list), other tests are in `tools/simtest.py`.
+- Models, boards and tests of a project are kept in `projects/<name>/sim-env`
+  (`simtest.toml`), not in `sim-env`: `tools/simtest.py --no-dnx --suite
+  projects/<name>/sim-env`; board scripts find models of the workspace by
+  `DNX_SIM_PATH` (set by make and simtest.py).
 - `make test-sim` (`tools/simtest.py`) runs driver configuration string tests
   (`devcfg`), board tests (`sim-env/tests/*.lua`: GPIO, I2C, I2CEE, DS2482, SPI,
   SPIEE, MCP23S17, UART (echo, NMEA GPS), Ethernet (netdev: ping, UDP, TCP), SDSPI, board panel protocol with LCD and touch, BT817 EVE), the block layer test
@@ -307,7 +314,8 @@ Notes:
   (signal definitions and changes, LCD frames) from the simulator, `set
   <id> <value>` and `touch <x> <y> <0|1>` lines to the simulator. Board
   scripts define signals (`panel.output/input/value/control`,
-  `panel.on_touch`), pages in `sim-env/panel/<page>/` define the look
+  `panel.on_touch`), pages in `sim-env/panel/<page>/` (and of projects in
+  `projects/<name>/sim-env/panel/<page>/`, `simpanel.py --dir`) define the look
   (`/panel.js`: `data-signal`, `data-input`, `<canvas data-lcd>`).
   `ltdc/posix` registers its framebuffer by `_host_lcd_attach()`; an LCD
   thread in `board.c` sends changed lines (base64) every 50 ms. Touch goes to

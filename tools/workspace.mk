@@ -70,6 +70,11 @@ APPSET_DEFS     ?=
 # project does not set it
 PRODUCT_DEFS    ?=
 
+# modules of board scripts of the POSIX simulator: models of the workspace (require("models.<name>")
+# in a board script of a project, e.g. projects/<name>/sim-env/boards/<board>.lua), directories
+# separated by ':'
+export DNX_SIM_PATH ?= $(CURDIR)/sim-env
+
 #---------------------------------------------------------------------------------------------------
 # BASIC PROGRAMS DEFINITIONS
 #---------------------------------------------------------------------------------------------------

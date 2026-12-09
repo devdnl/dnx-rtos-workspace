@@ -1,0 +1,177 @@
+# Tests of dnx RTOS executed by tools/simtest.py in the POSIX simulator: test programs of
+# sim-env/tests (copied to /host/sim-env), each prints the SUMMARY line (testlib.lua). Tests which
+# need more than a program (disk images checked on the host, panel socket, pseudo terminal, restart
+# of the simulator) are in tools/simtest.py. The same format is used by tests of projects
+# (projects/<name>/sim-env/simtest.toml, tools/simtest.py --suite), see the header of
+# tools/simtest.py.
+#
+# Fields of a test:
+#   name      name of the test (filter of simtest.py)
+#   cmd       command executed in cwd (default: cwd of this file)
+#   timeout   seconds or name: default (60 s), fstest (300 s), sdspi_fstest, powerfail, network,
+#             nettest, perf (constants of simtest.py)
+#   requires  list of: board (board model, --board), tap (network, --tap), drvset (--drvset);
+#             the test is skipped when something is missing
+#   setup     commands executed before the test (optional)
+#   group     place of the test in the tests of dnx RTOS: board (tests of the board model) or
+#             system (after tests of the block layer)
+
+cwd = "/host/sim-env"
+
+#---------------------------------------------------------------------------------------------------
+# board model (sim-env/boards/test.lua)
+#---------------------------------------------------------------------------------------------------
+[[test]]
+name = "board: gpio"
+cmd = "lua gpio.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: adc"
+cmd = "lua adc.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: i2c"
+cmd = "lua i2c.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: i2cee"
+cmd = "lua i2cee.lua"
+timeout = "fstest"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ds2482"
+cmd = "lua ds2482.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: pn532"
+cmd = "lua pn532.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: onewire"
+cmd = "lua onewire.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: mcp23s17"
+cmd = "lua mcp23s17.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: uart"
+cmd = "lua uart.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: max310x"
+cmd = "lua max310x.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: net"
+cmd = "lua net.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: w5500"
+cmd = "lua w5500.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: inet2"
+cmd = "lua inet2.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: auth"
+cmd = "lua auth.lua"
+timeout = "fstest"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: bt817"
+cmd = "lua bt817.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: spi"
+cmd = "lua spi.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: spiee"
+cmd = "lua spiee.lua"
+timeout = "fstest"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: norflash"
+cmd = "lua norflash.lua"
+timeout = "fstest"
+requires = ["board"]
+group = "board"
+
+# formats the SD card used by "fstest: ext2 on sdspi" (tools/simtest.py)
+[[test]]
+name = "board: sdcard"
+cmd = "lua sdcard.lua"
+timeout = "fstest"
+requires = ["board"]
+group = "board"
+
+#---------------------------------------------------------------------------------------------------
+# system (host directories, users, partitions, power loss, SDMMC driver)
+#---------------------------------------------------------------------------------------------------
+# host directories selected by name (--hostfs host=... aux=...)
+[[test]]
+name = "hostfs: directories"
+cmd = "lua hostfs.lua"
+group = "system"
+
+# users and file permissions (ramfs, flatfs on /dev/sdb1 before fstest, FAT mount options)
+[[test]]
+name = "perm: users and files"
+cmd = "lua perm.lua"
+timeout = "fstest"
+group = "system"
+
+[[test]]
+name = "part: GPT, MBR, fdisk"
+cmd = "lua part.lua"
+timeout = "fstest"
+group = "system"
+
+# file systems of disk 5 are checked on the host after the tests (e2fsck, tools/simtest.py)
+[[test]]
+name = "powerfail: power loss"
+cmd = "lua powerfail.lua"
+timeout = "powerfail"
+group = "system"
+
+[[test]]
+name = "sdmmc: card, configuration"
+cmd = "lua sdmmc.lua"
+timeout = "fstest"
+group = "system"

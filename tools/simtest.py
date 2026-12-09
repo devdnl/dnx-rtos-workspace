@@ -79,6 +79,35 @@
 #
 #         Option --iostat prints block device statistics (iostat) of file system tests.
 #
+#         Tests which only run a program printing the SUMMARY line (testlib.lua) are listed in
+#         sim-env/simtest.toml (e.g. tests of board models: a new model test is a program in
+#         sim-env/tests and an entry of the list), other tests are in this file.
+#
+#         Tests of a project (e.g. models and boards of a company which develops a product on the
+#         workspace) are kept in the project and are not part of the tests of dnx RTOS: option
+#         --suite <directory> (e.g. projects/dryer/sim-env, repeated for more projects) executes
+#         tests described by <directory>/simtest.toml, option --no-dnx skips the tests of dnx RTOS:
+#
+#             name = "dryer"                   # prefix of test names (default: name of the project)
+#             sim = "build/dryer/dnx-sim"      # simulator and ROMFS image, relative to the workspace
+#             rom = "build/dryer/dryer-hmi-sim-romfs.bin"     (default: options --sim and --rom)
+#             board = "boards/dryer.lua"       # board script, relative to the directory (optional)
+#             tests = "tests"                  # copied to /host/tests (default: tests), with
+#                                              # testlib.lua of the workspace (if not in the directory)
+#             hostfs = ["data=storage/data"]   # other host directories of the simulator (optional)
+#             options = ["--ram", "8192"]      # other options of the simulator (optional)
+#
+#             [[test]]
+#             name = "heater"                  # test "dryer: heater"
+#             cmd = "lua heater.lua"           # executed in /host/tests (cwd), prints SUMMARY line
+#             timeout = 60                     # seconds or name: default, fstest, ... (optional)
+#             setup = ["modprobe ..."]         # commands executed before (optional)
+#             requires = ["tap"]               # board, tap, drvset: skipped if missing (optional)
+#
+#         Board scripts of the project use models of the workspace (require("models.24cxx")): the
+#         simulator searches modules in DNX_SIM_PATH (sim-env of the workspace, set by simtest.py
+#         and by make). Each suite is executed in own simulator, log: <log>-<name>.log.
+#
 #         Filter selects tests whose name contains the text, alternatives are separated by '|'
 #         (e.g. "board: max310x|board: net"). Test which does not finish (timeout) restarts the
 #         simulator, next tests are executed in new instance (hanging program does not receive
@@ -88,7 +117,8 @@
 #           tools/simtest.py [--sim build/example/dnx-sim] [--rom build/example/sim-romfs.bin]
 #                            [--tap tap0] [--drvset build/example/sim-drvset.bin|none]
 #                            [--board sim-env/boards/test.lua|none] [--perf] [--iostat]
-#                            [--log build/example/simtest.log] [-v] [filter]
+#                            [--log build/example/simtest.log] [--suite <dir>]... [--no-dnx]
+#                            [-v] [filter]
 #           (default paths: build/<PROJECT>/..., PROJECT of environment, default example)
 #
 #         Exit status: 0 if all executed tests passed, otherwise 1.
@@ -149,6 +179,37 @@ SDSPI_FSTEST_TIMEOUT = 600  # seconds (SD card model over SPI, about 2.5 minutes
 POWERFAIL_TIMEOUT = 900     # seconds (many format/mount/recovery cycles of three file systems)
 NETTEST_TIMEOUT = 600       # seconds
 PERF_TIMEOUT = 300          # seconds
+
+# timeouts selected by name in lists of tests (simtest.toml)
+TIMEOUTS = {"default": DEFAULT_TIMEOUT, "fstest": FSTEST_TIMEOUT, "sdspi_fstest": SDSPI_FSTEST_TIMEOUT,
+            "powerfail": POWERFAIL_TIMEOUT, "network": NETWORK_TIMEOUT, "nettest": NETTEST_TIMEOUT,
+            "perf": PERF_TIMEOUT}
+
+# reasons of skipped tests (requires of simtest.toml)
+REQUIRES = {"board": "board model not selected (--board none)", "tap": "network not selected (--tap)",
+            "drvset": "drvset partition not selected (--drvset)"}
+
+
+# list of tests (simtest.toml), errors raise ValueError
+def load_tests(path):
+    import tomllib
+
+    try:
+        with open(path, "rb") as f:
+            spec = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise ValueError("%s: %s" % (path, e))
+
+    for t in spec.get("test", []):
+        if not t.get("name") or not t.get("cmd"):
+            raise ValueError("%s: test without name or cmd" % path)
+        timeout = t.get("timeout", "default")
+        if isinstance(timeout, str) and timeout not in TIMEOUTS:
+            raise ValueError("%s: %s: unknown timeout '%s'" % (path, t["name"], timeout))
+        for req in t.get("requires", []):
+            if req not in REQUIRES:
+                raise ValueError("%s: %s: unknown requirement '%s'" % (path, t["name"], req))
+    return spec
 PERF_SIM_TOLERANCE = 100    # ms, allowed delay of wake-up in perf stress tests (perf -j)
 WRAP_BEFORE = 20000         # ms, uptime wrap tests: simulator starts this time before 2^32 ms
 QUIET_TIME = 0.3            # seconds without output after prompt
@@ -465,6 +526,31 @@ class TestRunner:
         if not self.args.filter:
             return True
         return any(f and (f in name.lower()) for f in self.args.filter.lower().split("|"))
+
+    # tests of a list (simtest.toml) in its order: tests of the group (None: all tests), names with
+    # prefix, available: requirements met by this run (board, tap, drvset)
+    def list_tests(self, sim, spec, group=None, prefix="", available=()):
+        for t in spec.get("test", []):
+            if group is not None and t.get("group") != group:
+                continue
+
+            name = prefix + t["name"]
+            if not self.selected(name):
+                continue
+
+            missing = [req for req in t.get("requires", []) if req not in available]
+            if missing:
+                self.result(name, SKIP, ", ".join(REQUIRES[req] for req in missing))
+                continue
+
+            timeout = t.get("timeout", "default")
+            self.summary_test(sim, name, t.get("cwd", spec.get("cwd", "/host/tests")), t["cmd"],
+                              TIMEOUTS[timeout] if isinstance(timeout, str) else timeout, t.get("setup", ()))
+
+    # requirements of tests met by this run
+    def available(self, board):
+        return ([] if not board else ["board"]) + ([] if not self.args.tap else ["tap"]) + \
+               ([] if not self.args.drvset else ["drvset"])
 
     # run program which prints SUMMARY line, setup commands are executed before (e.g. format, mount)
     # licenses of the build (sim-licenses.txt.gz copied to /host) printed by program licenses, SBOM
@@ -1100,7 +1186,97 @@ class TestRunner:
         self.result("devcfg: uart termios", FAIL if errors else PASS, ", ".join(errors))
 
     def execute(self):
+        if not self.args.no_dnx:
+            self.execute_dnx()
+
+        for suite in self.args.suite:
+            self.execute_suite(suite)
+
+    # tests of a project: <directory>/simtest.toml (see the header of this file)
+    def execute_suite(self, suite_dir):
         args = self.args
+        suite_dir = os.path.abspath(suite_dir)
+        base = os.path.basename(suite_dir)
+        name = os.path.basename(os.path.dirname(suite_dir)) if base == "sim-env" else base
+
+        try:
+            spec = load_tests(os.path.join(suite_dir, "simtest.toml"))
+        except ValueError as e:
+            self.result("%s: suite" % name, FAIL, str(e))
+            return
+
+        name = spec.get("name", name)
+        tests = [t for t in spec.get("test", []) if self.selected("%s: %s" % (name, t.get("name", "")))]
+        if not tests:
+            return
+
+        def ws_path(p):
+            return p if os.path.isabs(p) else os.path.join(args.root, p)
+
+        def suite_path(p):
+            return p if os.path.isabs(p) else os.path.join(suite_dir, p)
+
+        sim_path = ws_path(spec["sim"]) if "sim" in spec else args.sim
+        rom = ws_path(spec["rom"]) if "rom" in spec else args.rom
+        board = suite_path(spec["board"]) if "board" in spec else None
+        for path in [sim_path, rom] + ([board] if board else []):
+            if not os.path.isfile(path):
+                self.result("%s: boot" % name, FAIL, "file not found: %s" % path)
+                return
+
+        tmpdir = tempfile.mkdtemp(prefix="dnx-simtest-%s-" % name)
+        hostfs_dir = os.path.join(tmpdir, "hostfs")
+        os.mkdir(hostfs_dir)
+        tests_dir = suite_path(spec.get("tests", "tests"))
+        if os.path.isdir(tests_dir):
+            shutil.copytree(tests_dir, os.path.join(hostfs_dir, "tests"))
+        else:
+            os.mkdir(os.path.join(hostfs_dir, "tests"))
+        # functions of tests of the workspace (require("testlib")), if the project has no own
+        testlib = os.path.join(hostfs_dir, "tests", "testlib.lua")
+        if not os.path.exists(testlib):
+            shutil.copy(os.path.join(args.root, "sim-env", "tests", "testlib.lua"), testlib)
+
+        argv = [sim_path, "--disk", "0=%s:ro" % rom, "--hostfs", "host=" + hostfs_dir]
+        for h in spec.get("hostfs", []):
+            hname, _, hdir = h.partition("=")
+            argv += ["--hostfs", "%s=%s" % (hname, suite_path(hdir))]
+        if board:
+            argv += ["--board", board, "--panel", os.path.join(tmpdir, "panel.sock")]
+        argv += [str(o) for o in spec.get("options", [])]
+
+        log_base, log_ext = os.path.splitext(args.log)
+        log_path = "%s-%s%s" % (log_base, name, log_ext or ".log")
+        os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+        with open(log_path, "w", buffering=1) as log:
+            log.write("$ %s\n" % " ".join(argv))
+            sim = Simulator(argv, log, args.verbose)
+            try:
+                booted = sim.read(BOOT_TIMEOUT, lambda: "\n$ " in sim.out)
+                if booted:
+                    sim.read(1)
+                    booted = sim.run("")[0]
+                if not booted:
+                    self.result("%s: boot" % name, FAIL, "shell prompt not found (see log: %s)" % log_path)
+                    return
+
+                self.list_tests(sim, spec, prefix=name + ": ", available=self.available(board))
+            finally:
+                sim.stop()
+                if args.keep:
+                    print("Temporary files: %s" % tmpdir)
+                else:
+                    shutil.rmtree(tmpdir, ignore_errors=True)
+
+    # tests of dnx RTOS
+    def execute_dnx(self):
+        args = self.args
+
+        try:
+            self.dnx_tests = load_tests(os.path.join(args.root, "sim-env", "simtest.toml"))
+        except ValueError as e:
+            self.result("simtest.toml", FAIL, str(e))
+            return
 
         mkfs_fat = find_tool("mkfs.fat", "mkfs.vfat")
         mkfs_ext4 = find_tool("mkfs.ext4")
@@ -1521,11 +1697,9 @@ class TestRunner:
             self.check_uart_config()
 
         # board model (before fstest on hostfs, test files are removed after test)
-        board_tests = ("board: gpio", "board: adc", "board: i2c", "board: i2cee", "board: ds2482",
-                       "board: pn532", "board: onewire", "board: spi", "board: spiee", "board: norflash",
-                       "board: mcp23s17", "board: uart", "board: max310x", "board: net", "board: w5500",
-                       "board: inet2", "board: auth", "board: bt817", "board: sdcard", "fstest: ext2 on sdspi",
-                       "board: panel")
+        # tests of the board model: list sim-env/simtest.toml (group board) and tests of this file
+        board_tests = [t["name"] for t in self.dnx_tests.get("test", []) if t.get("group") == "board"] + \
+                      ["fstest: ext2 on sdspi", "board: panel"]
         if args.board:
             # Ethernet models of the board: netmgr configures the network in background, its
             # messages are printed to the terminal (wait, so they do not interrupt tests)
@@ -1538,26 +1712,7 @@ class TestRunner:
                     sim.read(1)
                 sim.read(0.5)
 
-            self.summary_test(sim, "board: gpio", "/host/sim-env", "lua gpio.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: adc", "/host/sim-env", "lua adc.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: i2c", "/host/sim-env", "lua i2c.lua", DEFAULT_TIMEOUT)
-
-            self.summary_test(sim, "board: i2cee", "/host/sim-env", "lua i2cee.lua", FSTEST_TIMEOUT)
-            self.summary_test(sim, "board: ds2482", "/host/sim-env", "lua ds2482.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: pn532", "/host/sim-env", "lua pn532.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: onewire", "/host/sim-env", "lua onewire.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: mcp23s17", "/host/sim-env", "lua mcp23s17.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: uart", "/host/sim-env", "lua uart.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: max310x", "/host/sim-env", "lua max310x.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: net", "/host/sim-env", "lua net.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: w5500", "/host/sim-env", "lua w5500.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: inet2", "/host/sim-env", "lua inet2.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: auth", "/host/sim-env", "lua auth.lua", FSTEST_TIMEOUT)
-            self.summary_test(sim, "board: bt817", "/host/sim-env", "lua bt817.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: spi", "/host/sim-env", "lua spi.lua", DEFAULT_TIMEOUT)
-            self.summary_test(sim, "board: spiee", "/host/sim-env", "lua spiee.lua", FSTEST_TIMEOUT)
-            self.summary_test(sim, "board: norflash", "/host/sim-env", "lua norflash.lua", FSTEST_TIMEOUT)
-            self.summary_test(sim, "board: sdcard", "/host/sim-env", "lua sdcard.lua", FSTEST_TIMEOUT)
+            self.list_tests(sim, self.dnx_tests, "board", available=self.available(True))
 
             # SD card (SDSPI driver) formatted by sdcard.lua
             if self.selected("board: sdcard"):
@@ -1568,9 +1723,10 @@ class TestRunner:
 
             self.panel_test(sim)
         else:
-            for name in board_tests:
+            self.list_tests(sim, self.dnx_tests, "board", available=self.available(False))
+            for name in ("fstest: ext2 on sdspi", "board: panel"):
                 if self.selected(name):
-                    self.result(name, SKIP, "board model not selected (--board none)")
+                    self.result(name, SKIP, REQUIRES["board"])
 
         # shell pipeline
         self.pipeline_test(sim)
@@ -1592,14 +1748,8 @@ class TestRunner:
         elif self.selected("fstest: ext2 on blkdev"):
             self.result("fstest: ext2 on blkdev", SKIP, "requires 'blkdev: constraints' test")
 
-        # host directories selected by name (--hostfs host=... aux=...)
-        self.summary_test(sim, "hostfs: directories", "/host/sim-env", "lua hostfs.lua", DEFAULT_TIMEOUT)
-
-        # users and file permissions (ramfs, flatfs on /dev/sdb1 before fstest, FAT mount options)
-        self.summary_test(sim, "perm: users and files", "/host/sim-env", "lua perm.lua", FSTEST_TIMEOUT)
-        self.summary_test(sim, "part: GPT, MBR, fdisk", "/host/sim-env", "lua part.lua", FSTEST_TIMEOUT)
-        self.summary_test(sim, "powerfail: power loss", "/host/sim-env", "lua powerfail.lua", POWERFAIL_TIMEOUT)
-        self.summary_test(sim, "sdmmc: card, configuration", "/host/sim-env", "lua sdmmc.lua", FSTEST_TIMEOUT)
+        # host directories, users, partitions, power loss, SDMMC: list sim-env/simtest.toml (group system)
+        self.list_tests(sim, self.dnx_tests, "system", available=self.available(args.board))
 
         # mkext on areas of disk 6, fstest on the last one (ext4 with journal, 4 KiB blocks)
         self.summary_test(sim, "mkext: sizes and options", "/host/sim-env",
@@ -1707,6 +1857,9 @@ def main():
     parser.add_argument("--iostat", action="store_true", help="print block device statistics of file system tests")
     parser.add_argument("--log", default=os.path.join(build, "simtest.log"), help="log file")
     parser.add_argument("--keep", action="store_true", help="keep temporary files (disk image, hostfs)")
+    parser.add_argument("--suite", action="append", default=[], metavar="DIR",
+                        help="tests of a project: DIR/simtest.toml (e.g. projects/dryer/sim-env), can be repeated")
+    parser.add_argument("--no-dnx", action="store_true", help="skip tests of dnx RTOS (only tests of --suite)")
     parser.add_argument("-v", "--verbose", action="store_true", help="show simulator output")
     parser.add_argument("filter", nargs="?", default=None, help="run only tests which name contains text (alternatives separated by |)")
     args = parser.parse_args()
@@ -1716,7 +1869,14 @@ def main():
     if args.drvset == "none" or not os.path.isfile(args.drvset):
         args.drvset = None
 
-    for path in [args.sim, args.rom] + ([args.board] if args.board else []):
+    if args.no_dnx and not args.suite:
+        print("Option --no-dnx needs option --suite")
+        return 1
+
+    # modules of board scripts of projects: models of the workspace (sim-env)
+    os.environ.setdefault("DNX_SIM_PATH", os.path.join(root, "sim-env"))
+
+    for path in ([] if args.no_dnx else [args.sim, args.rom] + ([args.board] if args.board else [])):
         if not os.path.isfile(path):
             print("File not found: %s (run: make build-sim)" % path)
             return 1

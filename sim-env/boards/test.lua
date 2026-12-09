@@ -24,6 +24,9 @@
           "gps pos <lat> <lon> <alt>", "gps motion <knots> <course>",
           "gps power <0|1>", "gps time" (board time in ms), "net ..."
           (Ethernet, see below)
+    0x24  PN532 NFC controller, P70_IRQ -> PD2, MIFARE Classic 1K card
+          (models/nfctag.lua), tests/pn532.lua; control commands "nfc ..."
+          (see OW_COMMANDS.nfc)
     0x48  LM75 (21.5 C), OS -> PA14, PA3 = 1 heats sensor to 90 C
     0x50  24C256 (I2CEE driver and eefs)
     0x51  24C32 (raw access tests)
@@ -144,6 +147,7 @@ local max310x = require("models.max310x")
 local onewire_uart = require("models.onewire_uart")
 local w5500 = require("models.w5500")
 local pn532 = require("models.pn532")
+local nfctag = require("models.nfctag")
 
 gpio.connect("PA0", "PA8", true)
 gpio.connect("PA1", "PA9")
@@ -182,8 +186,8 @@ eeprom.new({ type = "24c256" }):attach("I2C:0", 0x50)
 eeprom.new({ type = "24c32" }):attach("I2C:0", 0x51)
 
 -- PN532 NFC controller with a simulated MIFARE Classic 1K card (tests/pn532.lua),
--- the card is controlled by the test control device: "nfc card <0|1>", "nfc reset"
-local nfc = pn532.new():attach("I2C:0", 0x24)
+-- the card is controlled by the test control device ("nfc ..." commands)
+local nfc = pn532.new({ irq = "PD2" }):attach("I2C:0", 0x24)
 
 -- I2C:0: DS2482-100 bridges with DS18B20 sensors, ROM codes are selected for
 -- SEARCH ROM: discrepancies in the family code, in the first and last bits of
@@ -474,14 +478,68 @@ OW_COMMANDS.net = function(what, a, b, ...)
     end
 end
 
--- PN532 card control of the test control device: "nfc card <0|1>" (card in
--- the field), "nfc reset" (card to transport configuration)
-OW_COMMANDS.nfc = function(what, a)
+-- PN532 control of the test control device: "nfc card <0|1>" (card in the
+-- field), "nfc reset" (card to its initial content), "nfc insert <type>
+-- [<UID hex>|-] [ro] [file]" (new card, read only, memory in a host file),
+-- "nfc detach", "nfc attach" (the last card), "nfc keys <A hex|-> <B hex|->",
+-- "nfc fault <mute|crc|parity|auth> <0|1>", "nfc stats", "nfc wake" (wake-up
+-- by other source than I2C), "nfc power" (1: not in Power Down), "nfc block
+-- <n>", "nfc page <n>" (memory of the card in hex)
+local NFC_FILE = os.tmpname()
+host.on_exit(function()
+    os.remove(NFC_FILE)
+end)
+
+local function hex(s)
+    return (s:gsub(".", function(c)
+        return string.format("%02X", c:byte())
+    end))
+end
+
+local function unhex(h)
+    if h == nil or h == "-" then
+        return nil
+    end
+    return (h:gsub("%x%x", function(x)
+        return string.char(tonumber(x, 16))
+    end))
+end
+
+local nfc_card = nfc.card
+
+OW_COMMANDS.nfc = function(what, a, b, ...)
     if what == "card" then
         nfc:card_present(a == "1")
     elseif what == "reset" then
-        assert(nfc.card, "no card")
         nfc.card:reset()
+    elseif what == "insert" then
+        local opts = { type = a, uid = unhex(b) }
+        for _, flag in ipairs({ ... }) do
+            if flag == "ro" then
+                opts.read_only = true
+            elseif flag == "file" then
+                opts.file = NFC_FILE
+            end
+        end
+        nfc_card = nfctag.new(opts):attach(nfc)
+    elseif what == "detach" then
+        nfc.card:detach()
+    elseif what == "attach" then
+        nfc_card:attach(nfc)
+    elseif what == "keys" then
+        nfc.card:set_keys(unhex(a), unhex(b))
+    elseif what == "fault" then
+        nfc.card:set_fault(a, b == "1")
+    elseif what == "stats" then
+        return nfc.card:stats()
+    elseif what == "wake" then
+        nfc:wake()
+    elseif what == "power" then
+        return nfc:power() and "1" or "0"
+    elseif what == "block" then
+        return hex(nfc.card:read_block(tonumber(a)))
+    elseif what == "page" then
+        return hex(nfc.card:read_page(tonumber(a)))
     else
         return "error: unknown nfc command " .. tostring(what)
     end

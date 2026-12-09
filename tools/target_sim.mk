@@ -51,6 +51,8 @@ SIM_ROMFS_CONFIG  ?= sim-romfs
 # POSIX simulator: board panel (run-sim PANEL=1, run-sim-example)
 SIM_PANEL_SOCKET ?= $(TARGET_DIR_NAME)/dnx-panel.sock
 SIM_PANEL_PORT   ?= 8080
+# directory of panel pages of the project (searched before sim-env/panel of the workspace)
+SIM_PANEL_DIR    ?= $(wildcard $(PROJECT_DIR)/sim-env/panel)
 
 # attach-sim: gdbserver attached to the running simulator for a debugger (tools/dnx-sim.launch of Eclipse)
 SIM_GDB_PORT ?= 2345
@@ -125,7 +127,7 @@ build-sim-romfs : _build_prepare
 .PHONY : run-sim-example
 run-sim-example : build-sim
 	@$(PYTHON3) tools/simpanel.py --exit-with-parent --socket $(SIM_PANEL_SOCKET) --port $(SIM_PANEL_PORT)\
-	 $(PANEL_OPTS) >$(TARGET_DIR_NAME)/simpanel.log 2>&1 & pid=$$!;\
+	 $(addprefix --dir ,$(SIM_PANEL_DIR)) $(PANEL_OPTS) >$(TARGET_DIR_NAME)/simpanel.log 2>&1 & pid=$$!;\
 	 sleep 0.5; if ! kill -0 $$pid 2>/dev/null; then $(CAT) $(TARGET_DIR_NAME)/simpanel.log; exit 1; fi;\
 	 $(ECHO) "Board panel: http://localhost:$(SIM_PANEL_PORT) (log: $(TARGET_DIR_NAME)/simpanel.log)";\
 	 $(TARGET_DIR_NAME)/dnx-sim --disk 0=$(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin:ro --panel $(SIM_PANEL_SOCKET) \
@@ -148,7 +150,7 @@ attach-sim :
 run-sim : build-sim
 ifeq ($(PANEL),1)
 	@$(PYTHON3) tools/simpanel.py --exit-with-parent --socket $(SIM_PANEL_SOCKET) --port $(SIM_PANEL_PORT)\
-	 $(PANEL_OPTS) >$(TARGET_DIR_NAME)/simpanel.log 2>&1 & pid=$$!;\
+	 $(addprefix --dir ,$(SIM_PANEL_DIR)) $(PANEL_OPTS) >$(TARGET_DIR_NAME)/simpanel.log 2>&1 & pid=$$!;\
 	 sleep 0.5; if ! kill -0 $$pid 2>/dev/null; then $(CAT) $(TARGET_DIR_NAME)/simpanel.log; exit 1; fi;\
 	 $(ECHO) "Board panel: http://localhost:$(SIM_PANEL_PORT) (log: $(TARGET_DIR_NAME)/simpanel.log)";\
 	 $(TARGET_DIR_NAME)/dnx-sim --disk 0=$(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin:ro --panel $(SIM_PANEL_SOCKET) $(SIM_OPTS);\
