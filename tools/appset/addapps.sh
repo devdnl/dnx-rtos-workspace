@@ -366,12 +366,11 @@ function main()
 
     check_program_identifiers
 
-    create_makefile_programs "$3" > "$2/$Makefile_name"
+    library_list=$(get_library_list "$1")
+
+    { create_makefile_programs "$3"; create_makefile_libs; } > "$2/$Makefile_name"
     create_program_registration_file "$3" > "$2/$program_registration_file_name"
     create_linker_scirpt_file "$3" > "$2/$linker_script_file_name"
-
-    library_list=$(get_library_list "$1")
-    create_makefile_libs >> "$2/$Makefile_name"
 }
 
 main "$1" "$2" "$3" "$4" "$5"

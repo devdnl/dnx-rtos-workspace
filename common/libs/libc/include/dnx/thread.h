@@ -193,10 +193,18 @@ typedef struct {
  * @brief Process statistics container.
  *
  * The type represent process statistics.
+ *
+ * @note Fields @b cmdline_buf and @b cmdline_len are input fields: they must be
+ *       set before process_stat() or process_stat_seek() is called. When both
+ *       are set the command line of the process (arguments separated by spaces)
+ *       is copied to the buffer and truncated to its size. When the command line
+ *       is not needed both fields must be 0 (e.g. <tt>process_stat_t stat = {0};</tt>).
+ *       A not initialized container (e.g. a local variable) causes writing to a
+ *       random address.
  */
 typedef struct {
-        char *cmdline_buf;        //!< process command line buffer (destination)
-        size_t cmdline_len;       //!< process command line buffer length
+        char *cmdline_buf;        //!< [in] process command line buffer (destination), NULL: not copied
+        size_t cmdline_len;       //!< [in] process command line buffer length, 0: not copied
         pid_t pid;                //!< process ID
         size_t memory_usage;      //!< memory usage (allocated by process)
         u16_t memory_block_count; //!< number of used memory blocks
@@ -652,7 +660,8 @@ static inline int wait(pid_t pid)
  * by <i>seek</i>.
  *
  * @param seek      process index
- * @param stat      statistics
+ * @param stat      statistics (fields cmdline_buf and cmdline_len must be
+ *                  set before call, see @ref process_stat_t)
  *
  * @exception | @ref EINVAL
  * @exception | @ref ENOENT
@@ -666,10 +675,11 @@ static inline int wait(pid_t pid)
 
         // ...
 
-        process_stat_t stat;
+        char           cmdline[64];
+        process_stat_t stat = {.cmdline_buf = cmdline, .cmdline_len = sizeof(cmdline)};
         size_t         seek = 0;
         while (process_stat_seek(seek++, &stat) == 0) {
-                printf("Memory usage: %d\n", stat.memory_usage);
+                printf("%s: memory usage: %zu\n", cmdline, stat.memory_usage);
         }
 
         // ...
@@ -693,7 +703,8 @@ static inline int process_stat_seek(size_t seek, process_stat_t *stat)
  * by <i>pid</i>.
  *
  * @param pid       PID
- * @param stat      statistics
+ * @param stat      statistics (fields cmdline_buf and cmdline_len must be
+ *                  set before call, see @ref process_stat_t)
  *
  * @exception | @ref EINVAL
  * @exception | @ref ENOENT
@@ -707,10 +718,11 @@ static inline int process_stat_seek(size_t seek, process_stat_t *stat)
 
         // ...
 
-        process_stat_t stat;
-        pid_t          pid = getpid(); // or process_getpid()
-        process_stat(pid, &stat);
-        printf("Memory usage of this process: %d\n", stat.memory_usage);
+        process_stat_t stat = {0}; // command line not needed: cmdline_buf = NULL
+        pid_t          pid  = getpid(); // or process_getpid()
+        if (process_stat(pid, &stat) == 0) {
+                printf("Memory usage of this process: %zu\n", stat.memory_usage);
+        }
 
         // ...
 

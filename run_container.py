@@ -18,6 +18,10 @@ pwd = os.path.abspath(os.getcwd())
 # host on systems without host network of the container (Windows, macOS)
 GDB_PORT = 2345
 
+# port of the board panel of the POSIX simulator (make run-dryer-hmi-sim, tools/simpanel.py),
+# published to the host on systems without host network of the container (Windows, macOS)
+PANEL_PORT = 8080
+
 # definition of the workspace synchronization of the project (tools/workspace_sync.py)
 WORKSPACE_SYNC_CONFIG = os.path.join("utils", "workspace_sync.toml")
 
@@ -99,6 +103,10 @@ if not exists:
 
     cmd = [cont_platform, "run", "-it", "--privileged"]
 
+    # directory of the project in the container (the daemon accepts only a Linux absolute path as
+    # the working directory and as the target of the mount, so the Windows path is mounted in /workspace)
+    container_dir = pwd
+
     if system == "Linux":
         run(["xhost", "+"])
         uid = get_output(["id", "-u"])
@@ -123,13 +131,15 @@ if not exists:
     elif system == "Windows":
         pwd = pwd.replace("\\", "/")
         display_env = os.environ.get("DISPLAY", "host.docker.internal:0")
+        container_dir = "/workspace"
         cmd += [
             "-p", f"{GDB_PORT}:{GDB_PORT}",
+            "-p", f"{PANEL_PORT}:{PANEL_PORT}",
         ]
 
     cmd += [
-        "-w", pwd,
-        "-v", f"{pwd}:{pwd}",
+        "-w", container_dir,
+        "-v", f"{pwd}:{container_dir}",
         "--name", container_name,
     ]
 

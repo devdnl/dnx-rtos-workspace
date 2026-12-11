@@ -238,7 +238,9 @@ APP_LIB_LOC     = $(APP_LOC)/libs
 #---------------------------------------------------------------------------------------------------
 SHELL      = /bin/bash
 ECHO       = /bin/echo -e
+PRINTF     = /bin/printf
 RM         = /bin/rm -f
+MV         = /bin/mv
 MKDIR      = /bin/mkdir -p
 DATE       = /bin/date
 CAT        = /bin/cat
@@ -442,13 +444,15 @@ generate :
 	@$(ECHO) "Obtaining git hash..."
 	@$(MKDIR) $(TARGET_DIR_NAME)/build
 	@$(MKDIR) $(TARGET_DIR_NAME)/build-tmp
-	@$(ECHO) "#define COMMIT_HASH \"$(shell git rev-parse --short HEAD 2>/dev/null)"\" > $(TARGET_DIR_NAME)/build-tmp/defs.h
-	@$(ECHO) "#define BRANCH_NAME \"$(shell git symbolic-ref --short HEAD 2>/dev/null)"\" >> $(TARGET_DIR_NAME)/build-tmp/defs.h
-	@$(ECHO) "#define BOARD_NAME \"$(BOARD_NAME)\"" >> $(TARGET_DIR_NAME)/build-tmp/defs.h
-	@$(ECHO) "#define BOARD_NAME_$(BOARD_NAME)" >> $(TARGET_DIR_NAME)/build-tmp/defs.h
-	@$(ECHO) "#define PROJECT_$(BOARD_NAME)" >> $(TARGET_DIR_NAME)/build-tmp/defs.h
-	@$(ECHO) "#define PROJECT_OPTS \"$(PROJECT_OPTS)\"" >> $(TARGET_DIR_NAME)/build-tmp/defs.h
-	$(foreach d,$(APPSET_DEFS),@$(ECHO) "#define $(strip $(call defs_name,$(d)) $(call defs_value,$(d)))" >> $(TARGET_DIR_NAME)/build-tmp/defs.h$(NEWLINE))
+	@{ $(ECHO) "#define COMMIT_HASH \"$(shell git rev-parse --short HEAD 2>/dev/null)\""; \
+	   $(ECHO) "#define BRANCH_NAME \"$(shell git symbolic-ref --short HEAD 2>/dev/null)\""; \
+	   $(ECHO) "#define BOARD_NAME \"$(BOARD_NAME)\""; \
+	   $(ECHO) "#define BOARD_NAME_$(BOARD_NAME)"; \
+	   $(ECHO) "#define PROJECT_$(BOARD_NAME)"; \
+	   $(ECHO) "#define PROJECT_OPTS \"$(PROJECT_OPTS)\""; \
+	   $(foreach d,$(APPSET_DEFS),$(ECHO) "#define $(strip $(call defs_name,$(d)) $(call defs_value,$(d)))";) \
+	   } > $(TARGET_DIR_NAME)/build-tmp/defs.h.tmp && \
+	   $(MV) -f $(TARGET_DIR_NAME)/build-tmp/defs.h.tmp $(TARGET_DIR_NAME)/build-tmp/defs.h
 	@$(ECHO) "#define COMPILE_EPOCH_TIME $(shell $(DATE) "+%s")" > $(TARGET_DIR_NAME)/build-tmp/vars.h
 	@$(SYNCDIR) $(TARGET_DIR_NAME)/build-tmp/ $(TARGET_DIR_NAME)/build/
 
@@ -463,9 +467,10 @@ rungens :
 # linking rules
 ####################################################################################################
 $(TARGET_PATH)/objects.list : $(OBJECTS_ALL)
-	$(file >$@)
-	$(foreach f,$(OBJECTS_ALL),$(file >>$@,$(f)))
-
+	@$(PRINTF) '%s\n' $(OBJECTS_ALL) > $@.tmp && $(MV) -f $@.tmp $@
+#	$(file >$@)
+#	$(foreach f,$(OBJECTS_ALL),$(file >>$@,$(f)))
+	
 .PHONY : linkobjects
 linkobjects : $(TARGET_PATH)/objects.list
 ifeq ($(TARGET), posix)
