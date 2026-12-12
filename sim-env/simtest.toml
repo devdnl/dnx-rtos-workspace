@@ -108,6 +108,12 @@ requires = ["board"]
 group = "board"
 
 [[test]]
+name = "board: camera"
+cmd = "lua camera.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
 name = "board: bt817"
 cmd = "lua bt817.lua"
 requires = ["board"]

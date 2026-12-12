@@ -35,6 +35,19 @@
     0x2D  MAX3107 with wrong revision ID 0x00 (chip detection test)
     0x6C  MAX3109, chip 3 (UART 1 at 0x5C, external clock 3.6864 MHz)
     0x50  24C02
+    0x30  OV2640 camera (SCCB, 1 byte register address), PWDN <- PD3, frames of
+          the camera are read by the DCI driver from DCI:0, tests/camera.lua
+    0x3C  OV5640 camera (SCCB, 2 byte register address), RESETB <- PD4 (low
+          level: chip in reset), frames: DCI:1, test image "gray"
+
+  DCI (camera interfaces of the DCI driver, tests/camera.lua):
+    DCI:0  OV2640 (I2C:1 0x30)
+    DCI:1  OV5640 (I2C:1 0x3C)
+    DCI:2  no camera model (test image of the driver)
+    control commands "cam <0|1> size" ("<width> <height>"), "cam <n> format",
+    "cam <n> frames" (number of captured frames), "cam <n> pattern
+    <bars|gray|grid>", "cam <n> reg <addr> [<bank>]" (register of the chip),
+    "cam <n> capture" ("<bytes> <width> <height> <format>")
 
   UART (UART:1 /dev/ttyS1 is used by tools/simtest.py --uart 1=<pty>):
     UART:2 /dev/ttyS2  echo (transmission timing), "?cfg\n" is answered by
@@ -148,6 +161,8 @@ local onewire_uart = require("models.onewire_uart")
 local w5500 = require("models.w5500")
 local pn532 = require("models.pn532")
 local nfctag = require("models.nfctag")
+local ov2640 = require("models.ov2640")
+local ov5640 = require("models.ov5640")
 
 gpio.connect("PA0", "PA8", true)
 gpio.connect("PA1", "PA9")
@@ -582,6 +597,43 @@ i2c.attach("I2C:0", 0x30, ow_ctl)
 
 -- I2C:1
 eeprom.new({ type = "24c02" }):attach("I2C:1", 0x50)
+
+-- cameras: SCCB on I2C:1, frames are read by the DCI driver (DCI:0, DCI:1)
+local cams = {
+    [0] = ov2640.new({ pwdn = "PD3" }):attach("I2C:1", 0x30),
+    [1] = ov5640.new({ reset = "PD4", pattern = "gray" }):attach("I2C:1", 0x3C),
+}
+dci.attach("DCI:0", cams[0])
+dci.attach("DCI:1", cams[1])
+
+OW_COMMANDS.cam = function(n, what, a, b)
+    local cam = cams[tonumber(n or "")]
+    if not cam then
+        return "error: unknown camera " .. tostring(n)
+    end
+
+    if what == "size" then
+        local w, h = cam:resolution()
+        return w .. " " .. h
+    elseif what == "format" then
+        return cam:format()
+    elseif what == "frames" then
+        return tostring(cam:frames())
+    elseif what == "pattern" then
+        cam:set_pattern(a)
+    elseif what == "reg" then
+        return string.format("%u", cam:register(tonumber(a), b and tonumber(b) or nil))
+    elseif what == "capture" then
+        local data = cam:capture()
+        if not data then
+            return "none"
+        end
+        local w, h = cam:resolution()
+        return string.format("%u %u %u %s", #data, w, h, cam:format())
+    else
+        return "error: unknown cam command " .. tostring(what)
+    end
+end
 
 -- SPI:0: test memory, returns data of the last transaction that contains other
 -- bytes than 0x00 and 0xFF (read transaction does not overwrite data);

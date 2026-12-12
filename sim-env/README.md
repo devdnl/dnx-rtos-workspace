@@ -27,6 +27,9 @@ Directories:
   TCP) and `udp_sensor` (sensor sending UDP datagrams), see [eth](#eth),
   `pn532` (I2C NFC controller) and `nfctag` (MIFARE Classic/Ultralight card in
   its field), see [NFC](#nfc),
+  `ov2640` and `ov5640` (OmniVision cameras: SCCB registers of the chip and
+  frames sent to the `DCI` driver) with the helper module `camframe` (test
+  frames and their JPEG compression), see [Cameras](#cameras),
   the description of options and methods is in
   the model file, see [Writing device models](#writing-device-models),
 - Service manager: when the host directory (`--hostfs host=<dir>`) contains
@@ -40,6 +43,8 @@ Directories:
   on the LCD of the board panel, see [LCD and touch](#lcd-and-touch)),
   `tftdemo.lua` (drawing on the SPI TFT display, ST7789 model),
   `evedemo.lua` (animation on the EVE display, BT817 model),
+  `camdemo.lua` (frames of the OV2640 camera model shown on the LCD, see
+  [Cameras](#cameras)),
 - `panel/` – pages of the board panel shown in a web browser (`default/` –
   generic page, `example/` – page of `boards/example.lua`), see
   [Board panel](#board-panel).
@@ -274,6 +279,44 @@ luadnx `dnx.adc.read()`, `dnx.adc.temperature()`, `dnx.adc.info()`):
 modprobe -i ADC 0 0 /dev/adc0 -c resolution=12,oversampling=4
 ```
 `tests/adc.lua` tests the driver with `boards/test.lua`.
+
+### dci
+Frames of camera models read by the system (`DCI` driver of the simulator,
+digital camera interface: `DCI:0`..`DCI:3`, major of the driver). A frame is
+read from the model at each `read()` of the device file, so the model builds the
+frame of its current configuration (resolution, pixel format, compression).
+Models of cameras are configured by the system through their own bus (SCCB on
+I2C, see [Cameras](#cameras)).
+
+| Function | Description |
+|----------|-------------|
+| `dci.attach(bus, dev)` | connect camera model to camera interface, returns `dev` |
+| `dci.detach(bus)` | disconnect camera model |
+| `dci.device(bus)` | model connected to camera interface |
+
+The model needs one method only:
+
+| Method | Description |
+|--------|-------------|
+| `dev:capture(max_size)` | frame of the camera: string of bytes (`nil`: no frame, the system reports a timeout), `max_size`: size of the buffer of the system (longer frame is truncated) |
+
+```lua
+local ov2640 = require("models.ov2640")
+local cam = ov2640.new({ pwdn = "PB6" }):attach("I2C:0", 0x30)
+dci.attach("DCI:0", cam)
+```
+In dnx RTOS frames are read from the device file of the `DCI` driver (the size
+of the frame is set by the configuration of the kernel:
+`__DCI_CAM_RES_X__`, `__DCI_CAM_RES_Y__`, `__DCI_BYTES_PER_PIXEL__` of
+`config/<kernel>/arch/posix/dci_flags.h`):
+```
+modprobe -i DCI 0 0 /dev/video0
+cat /dev/video0 > /tmp/frame.raw
+```
+A camera interface without a model returns the test image of the driver (color
+bars, gray scale ramp or grid: configuration flag `__DCI_PATTERN__` or the
+configuration string `pattern=bars|gray|grid`), so an application which reads
+frames can be tested without a camera model.
 
 ### eth
 Ethernet models of the board script are connected to the Ethernet interface
@@ -567,6 +610,52 @@ In dnx RTOS the PN532 is used by the I2C device without sub-address
 ```
 modprobe -i I2C 0 40 /dev/i2c-nfc -c address=0x24,sub_addr_mode=0
 ```
+
+### Cameras
+`models/ov2640.lua` (OmniVision 2 Mpx) and `models/ov5640.lua` (5 Mpx) are
+models of cameras with a parallel interface (DVP) read by the `DCI` driver (see
+[dci](#dci)). The model describes the SCCB (I2C) interface of the chip: register
+banks of the OV2640 and 16-bit register addresses of the OV5640, chip
+identification, software reset and power down, `RESETB` and `PWDN` pins, output
+size of the DVP interface, pixel format and JPEG compression. Registers which
+the model does not interpret are stored, so the driver of the chip can read them
+back; the image processing of the chip (windowing, zoom, scaling, effects,
+light modes) is not modeled.
+
+The frame of the camera is a test image of `models/camframe.lua` (color bars
+with a gradient, gray scale ramp or grid) built in the pixel format of the
+chip: RGB565 (little endian as the framebuffer of the LTDC driver, option
+`byte_order = "be"` for the order of the sensor), RGB888, YUV422 (YUYV) and Y8.
+In JPEG mode the frame is a baseline JPEG image of the pattern: every 8x8 block
+has one color (only the DC coefficient is coded), so the stream is decoded by
+every decoder and its length depends on the content and on the quantization
+register of the chip, as the stream of the camera (thin lines of the pattern
+`grid` are not visible in the compressed image). Frames are built once for the
+configuration of the chip and cached, so a capture costs nothing.
+
+```lua
+local ov5640 = require("models.ov5640")
+local cam = ov5640.new({ pattern = "bars", reset = "PB5", pwdn = "PB6" })
+cam:attach("I2C:0", 0x3C)                     -- SCCB (address of the datasheet)
+dci.attach("DCI:0", cam)                      -- frames read by the DCI driver
+
+print(cam:resolution())                       -- output size of the DVP interface
+print(cam:format())                           -- rgb565, rgb888, yuv422, y8, jpeg
+print(cam:register(0x300A))                   -- register of the chip
+cam:set_pattern("grid")
+cam:on_capture(function(size, w, h, format) end)
+```
+In dnx RTOS the chip is configured by the I2C driver (sub-address of 1 byte for
+the OV2640, 2 bytes for the OV5640: the register address is the file position)
+and frames are read from the `DCI` driver:
+```
+modprobe -i I2C 0 10 /dev/i2c-cam -c address=0x3C,sub_addr_mode=2
+modprobe -i DCI 0 0 /dev/video0
+```
+`tests/camera.lua` (board `boards/test.lua`) tests the models and the driver:
+identification of the chips, output size and pixel format set by registers,
+frames of the cameras, power down, software reset and the test image of the
+driver.
 
 ## Board panel
 The board can be visualized in a web browser: LEDs, buttons, switches, values

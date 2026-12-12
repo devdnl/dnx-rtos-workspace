@@ -631,7 +631,8 @@
 #         this:AddItem("Priority 0", "0")
 #     end
 #
-#     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC", "SDMMC"}
+#     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC", "SDMMC",
+#                         "DCI", "WDG"}
 # end
 #++*/
 
@@ -740,6 +741,8 @@ include $(CONFIG_DIR)/arch/$(__CPU_ARCH__)/cpu_flags.h
 #include "posix/i2c_flags.h"
 #include "posix/spi_flags.h"
 #include "posix/ltdc_flags.h"
+#include "posix/dci_flags.h"
+#include "posix/wdg_flags.h"
 #endif
 
 #/*--
@@ -827,9 +830,9 @@ __ENABLE_CRC__=_NO_
 #     this:SetFlagValue("__ENABLE_DCI__", "_NO_")
 # end
 #--*/
-#define __ENABLE_DCI__ _NO_
+#define __ENABLE_DCI__ _YES_
 #/*
-__ENABLE_DCI__=_NO_
+__ENABLE_DCI__=_YES_
 #*/
 
 #/*--
@@ -1235,9 +1238,9 @@ __ENABLE_USBH__=_NO_
 #     this:SetFlagValue("__ENABLE_WDG__", "_NO_")
 # end
 #--*/
-#define __ENABLE_WDG__ _NO_
+#define __ENABLE_WDG__ _YES_
 #/*
-__ENABLE_WDG__=_NO_
+__ENABLE_WDG__=_YES_
 #*/
 
 #/*--

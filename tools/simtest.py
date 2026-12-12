@@ -72,6 +72,8 @@
 #             measurements of perf program, system calls with invalid arguments and random misuse
 #             (heavy test of perf, started by name),
 #           - inettest (TCP/IP, only with --tap option, TAP interface must be prepared),
+#           - watchdog of the system (WDG driver, separate simulator): reset time out of range is
+#             not accepted, the watchdog which is not reset restarts the simulator,
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
 #             counters wrap, e.g. lwIP time): network of board, udstest and perf stress tests
 #             executed after the wrap,
@@ -212,6 +214,7 @@ def load_tests(path):
     return spec
 PERF_SIM_TOLERANCE = 100    # ms, allowed delay of wake-up in perf stress tests (perf -j)
 WRAP_BEFORE = 20000         # ms, uptime wrap tests: simulator starts this time before 2^32 ms
+WDG_RESET_TIME = 2          # s, reset time of the watchdog in the watchdog test (WDG driver)
 QUIET_TIME = 0.3            # seconds without output after prompt
 
 SECTOR_SIZE = 512
@@ -819,6 +822,52 @@ class TestRunner:
 
     # simulator started by option --uptime before 2^32 ms (49.7 days): 32-bit millisecond counters
     # (lwIP time, timeouts of programs) wrap, tests are executed after the wrap
+    # watchdog of the simulator (WDG driver): the simulator is restarted when the system does not
+    # reset the watchdog on time, so the test uses its own simulator
+    def wdg_test(self, log, tmpdir):
+        name = "wdg: system reset"
+        if not self.selected(name):
+            return
+
+        argv = [self.args.sim, "--disk", "0=%s:ro" % self.args.rom]
+        log.write("\n$ %s\n" % " ".join(argv))
+        sim = Simulator(argv, log, self.args.verbose)
+        try:
+            if not sim.read(BOOT_TIMEOUT, lambda: "\n$ " in sim.out):
+                self.result(name, FAIL, "system does not start (see log: %s)" % self.args.log)
+                return
+            sim.read(1)
+            sim.run("")
+
+            # reset time out of range (1..60 s) is not accepted
+            _, out61 = sim.run("modprobe -i WDG 0 0 /dev/wdg -c reset_time=61")
+            _, out0 = sim.run("modprobe -i WDG 0 0 /dev/wdg -c reset_time=0")
+
+            # watchdog is started and is not reset by the system: the simulator is restarted
+            start = len(sim.out)
+            _, armed = sim.run("modprobe -i WDG 0 0 /dev/wdg -c reset_time=%u" % WDG_RESET_TIME)
+            sim.read(WDG_RESET_TIME - 1)
+            early = "WDG: watchdog not reset" in sim.out[start:]
+            reset = sim.read(WDG_RESET_TIME + 2, lambda: "WDG: watchdog not reset" in sim.out[start:])
+            booted = sim.read(BOOT_TIMEOUT, lambda: "\n$ " in sim.out[sim.out.index("WDG: watchdog not reset"):]) \
+                if reset else False
+
+            problems = []
+            if "error" not in out61 or "error" not in out0:
+                problems.append("invalid reset time accepted")
+            if "error" in armed:
+                problems.append("watchdog not started")
+            if early:
+                problems.append("reset before the reset time")
+            if not reset:
+                problems.append("no reset of the system")
+            elif not booted:
+                problems.append("system does not start after the reset")
+
+            self.result(name, PASS if not problems else FAIL, ", ".join(problems))
+        finally:
+            sim.stop()
+
     def uptime_wrap_test(self, log, tmpdir):
         names = ["uptime wrap: time", "uptime wrap: udstest", "uptime wrap: perf: stress"]
         if self.args.board:
@@ -1377,6 +1426,9 @@ class TestRunner:
 
             # partition with incorrect header: system starts without partition
             self.drvset_bad_image_test(log, tmpdir)
+
+            # watchdog reset of the system (separate simulator)
+            self.wdg_test(log, tmpdir)
 
             # 32-bit millisecond counters wrap (separate simulator)
             self.uptime_wrap_test(log, tmpdir)

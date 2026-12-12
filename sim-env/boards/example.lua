@@ -29,6 +29,8 @@
           panel), OS -> PA6
     0x50  24C256 EEPROM, content is kept in the host file
           build/example-24c256.bin (build directory of the workspace)
+    0x30  OV2640 camera (SCCB), frames of the camera are read by the DCI
+          driver from DCI:0 (test image: color bars)
 
   SPI:0 (CS active low):
     PA7   25LC256 EEPROM, content is kept in the host file build/example-25lc256.bin
@@ -104,6 +106,12 @@
     modprobe -i SPI 3 0 /dev/spi-eve -c cs_port=3,cs_pin=0,mode=0
     lua /host/demos/evedemo.lua
 
+  dnx RTOS (shell), camera (demo sim-env/demos/camdemo.lua, simulator option
+  --hostfs host=sim-env, frame of the camera is shown on the LCD):
+    modprobe -i I2C 0 10 /dev/i2c-cam -c address=0x30,sub_addr_mode=1
+    modprobe -i DCI 0 0 /dev/video0
+    lua /host/demos/camdemo.lua
+
   dnx RTOS (shell), SPI EEPROM and LEDs:
     modprobe -i SPIEE 0 0 /dev/ee1 -c spi_path=/dev/spi-ee,memory_size=32768,page_size=64,address_size=2
     modprobe -i SPI 1 0 /dev/leds2 -c cs_port=0,cs_pin=16
@@ -123,6 +131,7 @@ local sdcard = require("models.sdcard")
 local hc595 = require("models.74hc595")
 local st7789 = require("models.st7789")
 local bt817 = require("models.bt817")
+local ov2640 = require("models.ov2640")
 
 -- LED: print state when system changes the output
 gpio.on_change("PA0", function(level)
@@ -145,6 +154,9 @@ host.timer(500, function()
     gpio.set("PA4", hb)
 end, true)
 panel.output("HEARTBEAT", "PA4", { label = "Heartbeat (PA4)", color = "#3b82f6" })
+
+-- I2C:0: OV2640 camera, frames are read by the DCI driver (DCI:0)
+dci.attach("DCI:0", ov2640.new({}):attach("I2C:0", 0x30))
 
 -- I2C:0: LEDs on I/O expander (active low)
 local leds = pcf8574.new({ int = "PA5" }):attach("I2C:0", 0x20)

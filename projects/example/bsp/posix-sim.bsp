@@ -44,7 +44,7 @@
 		["__ENABLE_CAN__"]="_NO_";
 		["__ENABLE_CLK__"]="_NO_";
 		["__ENABLE_CRC__"]="_NO_";
-		["__ENABLE_DCI__"]="_NO_";
+		["__ENABLE_DCI__"]="_YES_";
 		["__ENABLE_DHT11__"]="_NO_";
 		["__ENABLE_DMA__"]="_NO_";
 		["__ENABLE_EMI__"]="_NO_";
@@ -79,7 +79,7 @@
 		["__ENABLE_USBD__"]="_NO_";
 		["__ENABLE_USBH__"]="_NO_";
 		["__ENABLE_W5500__"]="_YES_";
-		["__ENABLE_WDG__"]="_NO_";
+		["__ENABLE_WDG__"]="_YES_";
 		["__ENABLE_ZERO__"]="_YES_";
 	};
 	["config/sim-kernel/arch/noarch/tty_flags.h"]={
@@ -101,6 +101,15 @@
 		["__CPU_PREFFERED_FS_RAM__"]="\"SRAM\"";
 		["__CPU_RAM_SIZE_KIB__"]="1024";
 		["__CPU_SRAM_NAME__"]="\"SRAM\"";
+	};
+	["config/sim-kernel/arch/posix/dci_flags.h"]={
+		["__DCI_BYTES_PER_PIXEL__"]="2";
+		["__DCI_CAM_RES_X__"]="160";
+		["__DCI_CAM_RES_Y__"]="120";
+		["__DCI_FRAME_TIME_MS__"]="0";
+		["__DCI_JPEG_TRANSFER_SIZE__"]="65536";
+		["__DCI_JPEG__"]="_NO_";
+		["__DCI_PATTERN__"]="0";
 	};
 	["config/sim-kernel/arch/posix/eth_flags.h"]={
 	};
@@ -408,6 +417,10 @@
 		["__UART_MAJOR8_TX_BUFFER_LEN__"]="1024";
 		["__UART_MAJOR9_RX_BUFFER_LEN__"]="1024";
 		["__UART_MAJOR9_TX_BUFFER_LEN__"]="1024";
+	};
+	["config/sim-kernel/arch/posix/wdg_flags.h"]={
+		["__WDG_DEVICE_LOCK_AT_OPEN__"]="_YES_";
+		["__WDG_RESET_TIME_SEC__"]="10";
 	};
 	["config/sim-kernel/config.h"]={
 	};
