@@ -51,6 +51,13 @@
 #           - block layer (sim-env/tests/blkdev.lua): unaligned requests and bounce buffers on host disk
 #             with emulated constraints (block size, buffer alignment), fstest on ext2 on that disk,
 #             image is checked by e2fsck,
+#           - encrypted volumes LUKS1 (CRYPT driver, cryptsetup program, sim-env/tests/crypt.lua): format,
+#             key slots, key file of configuration string, unaligned I/O on host disk 8 with emulated
+#             constraints of SD card, fstest on ext2 in the volume; volumes formatted by libcryptsetup of
+#             Linux cryptsetup (aes-xts-plain64 with ext2, aes-cbc-essiv:sha256 with sha1) opened by
+#             dnx, fstest; volumes are checked on the host by libcryptsetup, data decrypted by libcrypto
+#             (tools/luks1.py) and checked by e2fsck (tests of host volumes require cryptsetup and
+#             OpenSSL libraries, otherwise they are skipped),
 #           - power loss during write (sim-env/tests/powerfail.lua: HOSTDISK keys fail_after and torn,
 #             disk 5): flatfs and ext3/ext4 with the journal are interrupted at many points, then
 #             mounted again and checked (untouched files, readable tree, new data), the last image is
@@ -178,6 +185,9 @@ import time
 import uuid
 import zlib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import luks1  # noqa: E402
+
 # --------------------------------------------------------------------------------------------------
 # constants
 # --------------------------------------------------------------------------------------------------
@@ -286,6 +296,20 @@ ROMFS_TEXT_COPY = "zcopy/text.txt"  # the same content, after ROMFS_TEXT_FILE in
 ROMFS_TEXT_COPY_PERMS = ("0640", 12, 34)  # mode, UID, GID of the copy (link has own permissions)
 ROMFS_BAD = ("romfs: damaged link", "/mnt/romfsbad")  # image with damaged link (next partition)
 ROMFS_LINKS = {}  # number of links in images, by index of ROMFS_IMAGES
+# encrypted volume (CRYPT driver, sim-env/tests/crypt.lua): host disk with emulated constraints, key files
+# of key slots in /tmp of the simulator (key slot 0 destroyed by the test)
+CRYPT_DISK = 8
+CRYPT_DISK_SIZE = 16 * 1024 * 1024
+CRYPT_KEY1 = b"dnx-first-key"
+CRYPT_KEY2 = b"dnx second key\n"
+
+# volumes formatted by libcryptsetup (host directory /host/crypt): XTS with ext2 (key from standard input,
+# one line), CBC-ESSIV with SHA-1 and random data (key file)
+CRYPT_XTS_SIZE = 16 * 1024 * 1024
+CRYPT_XTS_KEY = b"dnx-linux"
+CRYPT_XTS_TEXT = "LUKS1 volume of Linux cryptsetup\n"
+CRYPT_CBC_SIZE = 3 * 1024 * 1024
+CRYPT_CBC_KEY = b"\x00binary key\xff\n"
 
 # asynchronous messages: board engine (models) and netmgr daemon (network configuration)
 ASYNC_MESSAGE = re.compile(r"(\[board\] |NM: )[^\n]*\n+")
@@ -1547,6 +1571,19 @@ class TestRunner:
         with open(sdmmc_disk, "wb") as f:
             f.truncate(SDMMC_DISK_SIZE)
 
+        crypt_disk = os.path.join(tmpdir, "crypt.img")
+        with open(crypt_disk, "wb") as f:
+            f.truncate(CRYPT_DISK_SIZE)
+
+        # volumes of Linux cryptsetup in /host/crypt (moved to temporary directory after tests)
+        self.tmpdir = tmpdir
+        self.crypt_skip = luks1.available() or (None if mkfs_ext4 else "mkfs.ext4 not found (e2fsprogs)")
+        if not self.crypt_skip:
+            try:
+                self.create_crypt_volumes(os.path.join(hostfs_dir, "crypt"), mkfs_ext4)
+            except (OSError, subprocess.CalledProcessError) as e:
+                self.crypt_skip = "volume of libcryptsetup not created: %s" % e
+
         romfs = os.path.join(tmpdir, "romfs.img")
         try:
             create_romfs_image(romfs, args.root, tmpdir)
@@ -1573,6 +1610,7 @@ class TestRunner:
         argv += ["--disk", "%u=%s" % (PART_DISK, part_disk)]
         argv += ["--disk", "%u=%s" % (MKEXT_DISK, mkext_disk)]
         argv += ["--disk", "%u=%s" % (SDMMC_DISK, sdmmc_disk)]
+        argv += ["--disk", "%u=%s" % (CRYPT_DISK, crypt_disk)]
         if romfs:
             argv += ["--disk", "3=%s:ro" % romfs]
         if args.tap:
@@ -1601,8 +1639,8 @@ class TestRunner:
                         sim.run("umount /mnt/sda1", 10)
                         sim.run("umount /mnt/sda2", 10)
                     for mnt in (("/mnt/i2cee", "/mnt/spiee", "/mnt/sdcard", "/mnt/flatfs", "/mnt/eefs", "/mnt/ext2",
-                                 "/mnt/ext3", "/mnt/blk", "/mnt/dsfs") + tuple(r[1] for r in ROMFS_IMAGES) +
-                                (ROMFS_BAD[1],)):
+                                 "/mnt/ext3", "/mnt/blk", "/mnt/dsfs", "/mnt/crypt", "/mnt/lx") +
+                                tuple(r[1] for r in ROMFS_IMAGES) + (ROMFS_BAD[1],)):
                         sim.run("umount " + mnt, 10)
                     sim.run("sync", 10)
                 sim.stop()
@@ -1665,6 +1703,8 @@ class TestRunner:
             else:
                 self.result("powerfail: e2fsck", SKIP, "e2fsck not found (e2fsprogs)")
 
+        self.crypt_host_checks(crypt_disk, e2fsck)
+
         if self.selected("fstest: ext2 on blkdev"):
             if e2fsck:
                 ok, out = check_partition(blk_disk, 0, BLK_DISK_SIZE // SECTOR_SIZE, tmpdir, [e2fsck, "-f", "-n"])
@@ -1679,6 +1719,140 @@ class TestRunner:
             print("Temporary files: %s" % tmpdir)
         else:
             shutil.rmtree(tmpdir, ignore_errors=True)
+
+    # volumes formatted by libcryptsetup of Linux cryptsetup (tools/luks1.py): XTS volume with ext2 (file of
+    # known content) and CBC-ESSIV volume (SHA-1) with random data (MD5 of data area kept)
+    def create_crypt_volumes(self, directory, mkfs_ext4):
+        os.makedirs(directory)
+        xts = os.path.join(directory, "xts.img")
+        with open(xts, "wb") as f:
+            f.truncate(CRYPT_XTS_SIZE)
+        luks1.fmt(xts, CRYPT_XTS_KEY, "aes", "xts-plain64", 64, "sha256", 1000)
+
+        data_size = CRYPT_XTS_SIZE - luks1.info(xts)["offset"] * SECTOR_SIZE
+        content = os.path.join(self.tmpdir, "crypt-fs")
+        os.makedirs(content)
+        with open(os.path.join(content, "hello.txt"), "w") as f:
+            f.write(CRYPT_XTS_TEXT)
+        fs = os.path.join(self.tmpdir, "crypt-fs.img")
+        with open(fs, "wb") as f:
+            f.truncate(data_size)
+        subprocess.run([mkfs_ext4, "-q", "-F", "-t", "ext2", "-L", "luks", "-d", content, fs], check=True,
+                       capture_output=True)
+        with open(fs, "rb") as f:
+            luks1.write_data(xts, CRYPT_XTS_KEY, f.read())
+
+        cbc = os.path.join(directory, "cbc.img")
+        with open(cbc, "wb") as f:
+            f.truncate(CRYPT_CBC_SIZE)
+        luks1.fmt(cbc, CRYPT_CBC_KEY, "aes", "cbc-essiv:sha256", 32, "sha1", 1000)
+        data = os.urandom(CRYPT_CBC_SIZE - luks1.info(cbc)["offset"] * SECTOR_SIZE)
+        luks1.write_data(cbc, CRYPT_CBC_KEY, data)
+        self.crypt_cbc_md5 = hashlib.md5(data).hexdigest()
+        with open(os.path.join(directory, "cbc.key"), "wb") as f:
+            f.write(CRYPT_CBC_KEY)
+
+    # fstest on the volume of crypt.lua (host disk 8), volumes of Linux cryptsetup opened by dnx
+    def crypt_tests(self, sim):
+        if self.selected("crypt: luks1"):
+            self.summary_test(sim, "fstest: ext2 on crypt", "/mnt/crypt", "fstest", FSTEST_TIMEOUT,
+                              ("cryptsetup -d /tmp/crypt-key2 open /dev/cdisk cdisk",
+                               "mount /dev/mapper/cdisk ext4fs /mnt/crypt"), "/dev/mapper/cdisk")
+            sim.run("umount /mnt/crypt")
+            sim.run("cryptsetup close cdisk")
+        elif self.selected("fstest: ext2 on crypt"):
+            self.result("fstest: ext2 on crypt", SKIP, "requires 'crypt: luks1' test")
+
+        names = ("crypt: volume of cryptsetup", "fstest: ext2 on crypt (cryptsetup)",
+                 "crypt: cbc-essiv volume of cryptsetup")
+        if self.crypt_skip:
+            for name in names:
+                if self.selected(name):
+                    self.result(name, SKIP, self.crypt_skip)
+            return
+
+        # XTS volume: passphrase of standard input (one line), file system of Linux
+        name = "crypt: volume of cryptsetup"
+        if self.selected(name) or self.selected(names[1]):
+            ok1, out1 = sim.run("echo %s | cryptsetup open /host/crypt/xts.img lx; echo rc=$?" % CRYPT_XTS_KEY.decode())
+            sim.run("mkdir /mnt/lx")
+            ok2, out2 = sim.run("mount /dev/mapper/lx ext4fs /mnt/lx")
+            ok3, out3 = sim.run("cat /mnt/lx/hello.txt")
+            failed = [text for ok, text in (
+                (ok1 and "rc=0" in out1, "open: " + out1.strip().replace("\n", " ")),
+                (ok2 and "rror" not in out2, "mount failed"),
+                (ok3 and CRYPT_XTS_TEXT.strip() in out3, "file content: " + out3.strip().replace("\n", " ")))
+                if not ok]
+            if self.selected(name):
+                self.result(name, FAIL if failed else PASS, ", ".join(failed))
+
+            if failed:
+                if self.selected(names[1]):
+                    self.result(names[1], SKIP, "volume not mounted")
+            else:
+                self.summary_test(sim, names[1], "/mnt/lx", "fstest", FSTEST_TIMEOUT, device="/dev/mapper/lx")
+            sim.run("umount /mnt/lx")
+            sim.run("cryptsetup close lx")
+
+        # CBC-ESSIV volume (SHA-1): key file with binary data, data area read by md5sum
+        name = names[2]
+        if self.selected(name):
+            ok1, out1 = sim.run("cryptsetup -d /host/crypt/cbc.key open /host/crypt/cbc.img lc; echo rc=$?")
+            ok2, out2 = sim.run("md5sum /dev/mapper/lc", FSTEST_TIMEOUT)
+            ok3, out3 = sim.run("cryptsetup close lc")
+            failed = [text for ok, text in (
+                (ok1 and "rc=0" in out1, "open: " + out1.strip().replace("\n", " ")),
+                (ok2 and self.crypt_cbc_md5 in out2, "MD5 of data: " + out2.strip().replace("\n", " ")),
+                (ok3, "close failed"))
+                if not ok]
+            self.result(name, FAIL if failed else PASS, ", ".join(failed))
+
+        # volumes are checked on the host after the simulator (directory /host is used by fstest)
+        shutil.move(os.path.join(self.args.hostfs_dir, "crypt"), os.path.join(self.tmpdir, "crypt"))
+
+    # volumes checked by libcryptsetup and e2fsck (decrypted data area)
+    def crypt_host_checks(self, crypt_disk, e2fsck):
+        def check_fs(name, image, key):
+            plain = os.path.join(self.tmpdir, "crypt-plain.img")
+            with open(plain, "wb") as f:
+                f.write(luks1.read_data(image, key))
+            if not e2fsck:
+                return False, "e2fsck not found (e2fsprogs)"
+            ok, out = check_partition(plain, 0, os.path.getsize(plain) // SECTOR_SIZE, self.tmpdir,
+                                      [e2fsck, "-f", "-n"])
+            os.remove(plain)
+            return ok, "" if ok else "e2fsck: " + out.strip().splitlines()[-1]
+
+        name = "crypt: dnx volume in cryptsetup"
+        if self.selected("crypt: luks1"):
+            if luks1.available():
+                self.result(name, SKIP, luks1.available())
+            else:
+                try:
+                    i = luks1.info(crypt_disk)
+                    failed = [text for ok, text in (
+                        (luks1.check_key(crypt_disk, CRYPT_KEY2) == 1, "key slot 1 not opened"),
+                        (luks1.check_key(crypt_disk, CRYPT_KEY1) is None, "destroyed key slot 0 opened"),
+                        (i["mode"] == "xts-plain64" and i["key_bytes"] == 64, "cipher: %s" % i))
+                        if not ok]
+                    if not failed:
+                        ok, text = check_fs(name, crypt_disk, CRYPT_KEY2)
+                        if not ok:
+                            failed.append(text)
+                    self.result(name, FAIL if failed else PASS, ", ".join(failed))
+                except OSError as e:
+                    self.result(name, FAIL, str(e))
+
+        name = "crypt: e2fsck (cryptsetup)"
+        xts = os.path.join(self.tmpdir, "crypt", "xts.img")
+        if (self.selected("fstest: ext2 on crypt (cryptsetup)") or self.selected("crypt: volume of cryptsetup")) \
+                and not self.crypt_skip and os.path.exists(xts):
+            try:
+                ok, text = check_fs(name, xts, CRYPT_XTS_KEY)
+                self.result(name, PASS if ok else FAIL, text)
+            except OSError as e:
+                self.result(name, FAIL, str(e))
+
 
     # service manager: siminit starts initsys instead of shells when /host/initsys contains unit files
     def initsys_test(self, sim):
@@ -1983,8 +2157,12 @@ class TestRunner:
         elif self.selected("fstest: ext2 on blkdev"):
             self.result("fstest: ext2 on blkdev", SKIP, "requires 'blkdev: constraints' test")
 
-        # host directories, users, partitions, power loss, SDMMC: list sim-env/simtest.toml (group system)
+        # host directories, users, partitions, power loss, SDMMC, encrypted volume: list
+        # sim-env/simtest.toml (group system)
         self.list_tests(sim, self.dnx_tests, "system", available=self.available(args.board))
+
+        # encrypted volumes: volume of crypt.lua, volumes of Linux cryptsetup
+        self.crypt_tests(sim)
 
         # mkext on areas of disk 6, fstest on the last one (ext4 with journal, 4 KiB blocks)
         self.summary_test(sim, "mkext: sizes and options", "/host/sim-env",

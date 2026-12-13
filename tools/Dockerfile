@@ -35,6 +35,7 @@ RUN zypper --non-interactive refresh &&\
     StyLua\
     lua55 lua55-devel lua55-luarocks lua55-luafilesystem\
     dosfstools e2fsprogs\
+    cryptsetup\
     gdb gdbserver
 RUN zypper clean -a
 

@@ -279,7 +279,12 @@ Notes:
   `mkfpkg.py -c -l`),
   partitions (`part.lua`: GPT nodes, `fdisk`), `mkext` (`mkext.lua`: areas of
   disk 6, ext2/3/4, e2fsck), SDMMC (`sdmmc.lua`: card on disk 7, configuration
-  strings, reinitialization by `modprobe -c`, ext4 on the card),
+  strings, reinitialization by `modprobe -c`, ext4 on the card), encrypted
+  volumes (`crypt.lua`: CRYPT driver and `cryptsetup` on disk 8 with emulated
+  constraints, fstest; LUKS1 volumes of Linux formatted and checked on the host
+  by libcryptsetup and libcrypto through `tools/luks1.py`, skipped without
+  them; the Docker image has the `cryptsetup` package), `/dev/crypto`
+  (`cryptotest`: cryptodev API of CRYPTO driver, known answers),
   `udstest`, shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
   (`stdiotest` of the test appset), descriptors (`desctest` of the test
   appset: object type, descriptor of other process, closed shared
@@ -345,7 +350,8 @@ Notes:
   disk in `/mnt/sdX`). Test disk `sdb` is GPT (`write_gpt()` of `simtest.py`),
   `sda` is MBR, disk 5 is empty (`part.lua`: `fdisk`), disk 6 is divided
   into areas for `mkext` (`MKEXT_AREAS` of `simtest.py`), disk 7 is the card
-  of SDMMC 0 (`host_disk=7`). A host disk can be opened by one driver instance
+  of SDMMC 0 (`host_disk=7`), disk 8 is the encrypted volume of `crypt.lua`
+  (host disks 0..9). A host disk can be opened by one driver instance
   (HOSTDISK or SDMMC).
 - `mkext` writes ext2/3/4 layout itself (no lwext4): every group starts with
   its metadata, root, lost+found and journal in group 0; ext4 has extents and

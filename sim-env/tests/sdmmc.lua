@@ -62,7 +62,7 @@ local model -- expected content of tested area
 
 test("Controller without card is not initialized", function()
     expect(fails("modprobe -i SDMMC 1 0 /dev/sdmmc1"), "initialized without host_disk")
-    expect(fails("modprobe -i SDMMC 1 0 /dev/sdmmc1 -c host_disk=8"), "accepted host_disk=8")
+    expect(fails("modprobe -i SDMMC 1 0 /dev/sdmmc1 -c host_disk=10"), "accepted host_disk=10")
     expect(not lfs.attributes("/dev/sdmmc1"), "node created")
 end)
 

@@ -181,3 +181,16 @@ name = "sdmmc: card, configuration"
 cmd = "lua sdmmc.lua"
 timeout = "fstest"
 group = "system"
+
+# encrypted volume on disk 8: fstest on it and checks by libcryptsetup on the host (tools/simtest.py)
+[[test]]
+name = "crypt: luks1"
+cmd = "lua crypt.lua"
+timeout = "fstest"
+group = "system"
+
+# cryptographic functions of /dev/crypto (CRYPTO driver: software in the simulator)
+[[test]]
+name = "crypto: /dev/crypto"
+cmd = "cryptotest"
+group = "system"

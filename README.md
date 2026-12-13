@@ -85,7 +85,10 @@ reference set of programs, e.g.:
 - storage: `mkext` (ext2/ext3/ext4 formatter without library, e.g. `mkext -e 4
   -j -i /dev/sd0p2`), `mkeefs`, `mkflatfs` (file system formatters), `fdisk`
   (GPT and MBR partition table editor, e.g. `fdisk -g -n 0::+64M -c 1:boot
-  -n 0:: -c 2:data /dev/sd0`), `storinit`
+  -n 0:: -c 2:data /dev/sd0`), `cryptsetup` (encrypted volumes LUKS1 of CRYPT
+  driver, actions and options of Linux cryptsetup, e.g. `cryptsetup open
+  /dev/sd0p2 data` and `mount /dev/mapper/data ...`; `cryptsetup benchmark`
+  shows functions done by hardware), `storinit`
   (storage initialization), `iostat` (block device statistics), `fsbench`
   (file system performance of directory, e.g. `fsbench -D /dev/sda1 /mnt`),
 - system tools: `initd`, `siminit`, `top`, `free`, `memmon`, `dmesg`, `lsmod`,
@@ -100,7 +103,8 @@ reference set of programs, e.g.:
   file permissions: kernel `__OS_ENABLE_PERMISSIONS__`, libc
   `__LIBC_PERMISSIONS_ENABLE__`),
 - interpreters: `lua`, `luac`, `tcl`,
-- tests: `fstest` (file systems), `udstest` (Unix domain sockets), `inettest`
+- tests: `fstest` (file systems), `cryptotest` (`/dev/crypto`: known answers,
+  `-b` speed), `udstest` (Unix domain sockets), `inettest`
   (TCP/IP), `keytest` and `ttyread` (terminal), `perf` (performance
   measurements and stress tests, e.g. `perf -b stdio` compares buffered and
   unbuffered file streams),
@@ -748,6 +752,11 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `blkdev: constraints` | block layer on host disk with emulated constraints (block size 512 B, buffer alignment 32 B): unaligned requests, bounce buffers (`sim-env/tests/blkdev.lua`) |
 | `fstest: ext2 on blkdev` | `fstest` on ext2 file system of that disk, checked by `e2fsck` after test |
 | `part: GPT, MBR, fdisk` | partition nodes of GPT disk (`/dev/sdb1`, `/dev/sdb-<name>`), `fdisk` on empty disk 5: GPT, names, delete, mounted partition, damaged primary GPT (backup GPT), damaged protective MBR, MBR, release of disk (`sim-env/tests/part.lua`) |
+| `crypt: luks1` | CRYPT driver and `cryptsetup` on host disk 8 with emulated constraints: format, wrong keys, key slots (added with measured iterations, destroyed), key file of configuration string, unaligned I/O, mounted volume not closed, benchmark (`sim-env/tests/crypt.lua`) |
+| `fstest: ext2 on crypt` | `fstest` on ext2 in that volume; after the tests the volume is checked by libcryptsetup (`crypt: dnx volume in cryptsetup`: key slots, decrypted data checked by `e2fsck`) |
+| `crypt: volume of cryptsetup` | LUKS1 volume formatted by libcryptsetup (aes-xts-plain64, ext2 created on the host) opened by passphrase of standard input, file read; `fstest` on it, checked by `e2fsck` after test (`tools/luks1.py`; skipped without libcryptsetup or libcrypto) |
+| `crypt: cbc-essiv volume of cryptsetup` | volume of libcryptsetup (aes-cbc-essiv:sha256, hash sha1, binary key file), data compared by MD5 |
+| `crypto: /dev/crypto` | `cryptotest`: CRYPTO driver by cryptodev API, known answers (FIPS-197, SP 800-38A, GCM test cases, RFC 2202/4231), errors of sessions, limit of sessions, multi-part hash, GCM tag check |
 | `fstest: romfs`  | `fstest -r` (read tests and read-only checks) on romfs image with reference data (`fstest_ref.py`, `mkfpkg.py`) |
 | `fstest: romfs compressed` | the same on image with compressed files and identical files stored once (`mkfpkg.py -c -l`), mounted with full check (`validate`) |
 | `fstest: romfs compr. encr.` | the same on compressed and encrypted image with 32 KiB blocks (`mkfpkg.py -c -l -e -b 32768`) |

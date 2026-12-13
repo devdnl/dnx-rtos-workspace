@@ -205,9 +205,11 @@ static void initialize_additional_drivers(void)
         driver_init("ZERO", 0, 0, "/dev/zero", NULL);
         driver_init("ZERO", 1, 0, "/dev/null", NULL);
         driver_init("URANDOM", 0, 0, "/dev/urandom", NULL);
+        driver_init("CRYPTO", 0, 0, "/dev/crypto", NULL);
         chmod("/dev/zero", 0666); // device files of all users (others: only root)
         chmod("/dev/null", 0666);
         chmod("/dev/urandom", 0444);
+        chmod("/dev/crypto", 0666);
 }
 
 //==============================================================================
