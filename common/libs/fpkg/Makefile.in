@@ -1,5 +1,6 @@
 # Makefile for GNU make
 
 CSRC_LIB   += $(LIB_ROOT_FPKG)fpkg/fpkg.c
+CSRC_LIB   += $(LIB_ROOT_FPKG)fpkg/fastlz2.c
 CXXSRC_LIB +=
 HDRLOC_LIB += $(LIB_ROOT_FPKG)fpkg

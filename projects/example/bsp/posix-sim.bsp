@@ -479,6 +479,7 @@
 		["__RAMFS_FILE_CHAIN_SIZE__"]="64";
 	};
 	["config/sim-kernel/filesystems/romfs_flags.h"]={
+		["__ROMFS_CFG_COMPRESSION__"]="_YES_";
 		["__ROMFS_CFG_EXEC_FILES__"]="_YES_";
 	};
 	["config/sim-kernel/network/cannet_flags.h"]={
@@ -719,6 +720,8 @@
 	};
 	["config/sim-romfs/config.h"]={
 		["__ROMFS_ADDRESS__"]="0x08080000";
+		["__ROMFS_BLOCK_SIZE__"]="2048";
+		["__ROMFS_COMPRESSION__"]="_NO_";
 		["__ROMFS_DIR_MODE__"]="0555";
 		["__ROMFS_FILE_MODE__"]="0444";
 		["__ROMFS_GID__"]="0";

@@ -44,12 +44,23 @@ Brief   File package container.
   sorted by name (byte order, as strcmp()), which allows binary search and
   early termination of directory listing. Images without the flag (created by
   older mkfpkg.py) are handled by linear search.
+
+  Compressed files (mkfpkg.py -c): descriptor flag FLAG_FILE_COMPRESSED,
+  file_size is the size of uncompressed data, content (CRC32, encryption) is the
+  stored data: u32 offsets[n + 1] of n blocks relative to the content
+  (offsets[n]: size of stored data) and blocks. A block of the same size as
+  uncompressed data is raw, a smaller one is compressed by FastLZ level 2. Block
+  size (2^(bits 8..11) of the header flags) is the same for the whole image,
+  marked by FLAG_COMPRESSED in the container header. One block buffer per
+  container (block size + margin): compressed data is read to its end and
+  decoded in place (mkfpkg.py checks each block).
 ==============================================================================*/
 
 /*==============================================================================
   Include files
 ==============================================================================*/
 #include "fpkg.h"
+#include "fastlz2.h"
 #include <dnx/misc.h>
 #include <iso646.h>
 #include <stddef.h>
@@ -71,6 +82,15 @@ Brief   File package container.
 #define IMAGE_SIZE_OFFSET 64 /* u32 size of image after 64 B signature block */
 #define FLAG_ENCRYPTED    (1 << 0)
 #define FLAG_SORTED       (1 << 1)
+#define FLAG_FILE_COMPRESSED (1 << 2) /* file descriptor: content compressed in blocks */
+#define FLAG_COMPRESSED      (1 << 3) /* container header: compressed files, block size 2^(bits 8..11) */
+
+#define BLOCK_SHIFT_POS     8
+#define BLOCK_SHIFT_MASK    0xF
+#define BLOCK_SHIFT_MIN     9                    /* 512 B */
+#define BLOCK_SHIFT_MAX     15                   /* 32 KiB */
+#define BLOCK_MARGIN(size)  (((size) >> 5) + 16) /* in-place decoding, the same as in mkfpkg.py */
+#define NO_BLOCK            UINT32_MAX
 
 #define is_encrypted(self)     ((self)->flags & FLAG_ENCRYPTED)
 #define is_sorted(self)        ((self)->flags & FLAG_SORTED)
@@ -124,6 +144,11 @@ struct fpkg {
         uint32_t number_of_files;
         uint32_t flags;
         char tmp[NAME_BUF_LEN];
+        uint8_t *block_buf;   /* decoded block (block size + margin), NULL: no compressed files */
+        uint32_t block_shift; /* block size = 1 << block_shift */
+        uint32_t block_file;  /* content offset of file of decoded block */
+        uint32_t block_num;   /* decoded block, NO_BLOCK: none */
+        uint32_t block_len;   /* size of decoded block */
 };
 
 struct fpkg_file {
@@ -133,6 +158,7 @@ struct fpkg_file {
         uint32_t content_prng_seed;
         uint32_t current_seed;
         uint32_t content_offset;
+        bool compressed;
 };
 
 struct fpkg_dir {
@@ -167,6 +193,9 @@ static bool is_container_header_valid(const container_header_t *hdr);
 static bool is_file_entry_valid(const fpkg_t *self, const file_entry_t *file_entry);
 static bool is_file_descriptor_valid(const fpkg_t *self, const file_entry_t *file_entry,
         const file_descriptor_t *file_desc);
+static int read_content(fpkg_t *self, const fpkg_file_t *file, uint32_t pos, void *buf, uint32_t len);
+static int compressed_file_size(fpkg_t *self, const fpkg_file_t *file, uint32_t *stored);
+static int load_block(fpkg_t *self, const fpkg_file_t *file, uint32_t blk);
 
 /*==============================================================================
   Function definitions
@@ -227,6 +256,7 @@ fpkg_t *fpkg__close(fpkg_t *self)
                 fclose(self->file);
         }
 
+        free(self->block_buf);
         free(self);
 
         return NULL;
@@ -404,6 +434,12 @@ fpkg_file_t *fpkg__fopen(fpkg_t *self, const char *filename)
                 file->size = item.desc.file_size;
                 file->seek = 0;
                 file->self = self;
+                file->compressed = item.desc.flags & FLAG_FILE_COMPRESSED;
+
+                uint32_t stored;
+                if (file->compressed and (compressed_file_size(self, file, &stored) != 0)) {
+                        file = fpkg__fclose(file);
+                }
         }
 
         return file;
@@ -519,6 +555,31 @@ size_t fpkg__fread(fpkg_file_t *file, void *dst, uint32_t count)
         uint32_t len = min(file->size - file->seek, count);
         if (len == 0) {
                 return 0;
+        }
+
+        if (file->compressed) {
+                fpkg_t *self = file->self;
+                uint8_t *out = dst;
+                uint32_t n = 0;
+
+                while (n < len) {
+                        uint32_t pos = file->seek + n;
+                        uint32_t blk = pos >> self->block_shift;
+
+                        if (load_block(self, file, blk) != 0) {
+                                break;
+                        }
+
+                        uint32_t offset = pos - (blk << self->block_shift);
+                        uint32_t part = min(len - n, self->block_len - offset);
+
+                        memcpy(out + n, self->block_buf + offset, part);
+                        n += part;
+                }
+
+                file->seek += n;
+
+                return n;
         }
 
         FILE *f = file->self->file;
@@ -742,6 +803,24 @@ static int read_image_info(fpkg_t *self)
         self->prng_seed = header.prng_seed;
         self->number_of_files = header.number_of_files;
         self->flags = header.flags;
+
+        if (self->flags & FLAG_COMPRESSED) {
+                uint32_t shift = (self->flags >> BLOCK_SHIFT_POS) & BLOCK_SHIFT_MASK;
+
+                if ((shift < BLOCK_SHIFT_MIN) or (shift > BLOCK_SHIFT_MAX)) {
+                        return -1;
+                }
+
+                uint32_t block_size = 1UL << shift;
+
+                self->block_shift = shift;
+                self->block_num = NO_BLOCK;
+                self->block_buf = malloc(block_size + BLOCK_MARGIN(block_size));
+
+                if (not self->block_buf) {
+                        return -1;
+                }
+        }
 
         return 0;
 }
@@ -1233,12 +1312,34 @@ static bool is_file_valid(fpkg_t *self)
 
                 uint32_t name_offset = entry.file_descriptor_address + sizeof(file_descriptor_t);
 
-                valid = (region_crc32(self, name_offset, desc.file_name_len, desc.content_prng_seed,
-                                is_encrypted(self), buf, ALLOC_BUF_SIZE, &crc) == 0)
-                    and (crc == desc.file_name_crc32)
-                    and (region_crc32(self, name_offset + desc.file_name_len, desc.file_size,
-                                desc.content_prng_seed, is_encrypted(self), buf, ALLOC_BUF_SIZE, &crc) == 0)
-                    and (crc == desc.file_crc32);
+                fpkg_file_t file = {
+                        .self = self,
+                        .size = desc.file_size,
+                        .content_prng_seed = desc.content_prng_seed,
+                        .content_offset = name_offset + desc.file_name_len,
+                        .compressed = desc.flags & FLAG_FILE_COMPRESSED,
+                };
+
+                uint32_t content_size = desc.file_size;
+
+                if (file.compressed) {
+                        valid = (compressed_file_size(self, &file, &content_size) == 0);
+                }
+
+                valid = valid and
+                        (region_crc32(self, name_offset, desc.file_name_len, desc.content_prng_seed,
+                                 is_encrypted(self), buf, ALLOC_BUF_SIZE, &crc) == 0) and
+                        (crc == desc.file_name_crc32) and
+                        (region_crc32(self, name_offset + desc.file_name_len, content_size,
+                                 desc.content_prng_seed, is_encrypted(self), buf, ALLOC_BUF_SIZE,
+                                 &crc) == 0) and
+                        (crc == desc.file_crc32);
+
+                /* all blocks can be decoded */
+                for (uint32_t blk = 0; valid and file.compressed and ((blk << self->block_shift) < file.size);
+                        blk++) {
+                        valid = (load_block(self, &file, blk) == 0);
+                }
 
                 if (valid and is_sorted(self)) {
                         bool trunc;
@@ -1317,13 +1418,141 @@ static bool is_file_descriptor_valid(const fpkg_t *self, const file_entry_t *fil
         uint32_t crc = calc_CRC32(&file_desc->file_name_len,
                 sizeof(*file_desc) - offsetof(file_descriptor_t, file_name_len), FPKG_CRC32_INIT);
 
-        uint64_t end = cast(uint64_t, file_entry->file_descriptor_address)
-                     + sizeof(file_descriptor_t)
-                     + file_desc->file_name_len
-                     + file_desc->file_size;
+        /* compressed file: size of stored content is checked by compressed_file_size() */
+        uint32_t content_size = (file_desc->flags & FLAG_FILE_COMPRESSED) ? sizeof(uint32_t)
+                                                                          : file_desc->file_size;
+
+        uint64_t end = cast(uint64_t, file_entry->file_descriptor_address) + sizeof(file_descriptor_t) +
+                file_desc->file_name_len + content_size;
 
         return ((file_desc->magic == FILE_DESCRIPTOR_MAGIC) and (file_desc->crc32 == crc) and
                 (file_desc->file_name_len > 0) and (end <= self->entries_offset));
+}
+
+//==============================================================================
+/**
+ * @brief  Read (and decode) part of stored content of file.
+ *
+ * Keystream byte depends only on 8 LSB of LCG state, so seed of position is
+ * the content seed advanced by (position mod 256) steps (see fpkg__fseek()).
+ *
+ * @param  self         container instance
+ * @param  file         file
+ * @param  pos          position in stored content
+ * @param  buf          destination buffer
+ * @param  len          number of bytes
+ *
+ * @return On success 0 is returned, otherwise -1.
+ */
+//==============================================================================
+static int read_content(fpkg_t *self, const fpkg_file_t *file, uint32_t pos, void *buf, uint32_t len)
+{
+        uint64_t offset = cast(uint64_t, file->content_offset) + pos;
+
+        if (((offset + len) > self->entries_offset) or
+                (read_at(self, cast(uint32_t, offset), buf, len) != 0)) {
+                return -1;
+        }
+
+        if (is_encrypted(self)) {
+                uint32_t seed = file->content_prng_seed;
+
+                for (uint32_t n = pos & 0xFF; n > 0; n--) {
+                        prng(&seed);
+                }
+
+                xcrypt(buf, len, &seed);
+        }
+
+        return 0;
+}
+
+//==============================================================================
+/**
+ * @brief  Check block table of compressed file and get size of stored content.
+ *
+ * @param  self         container instance
+ * @param  file         file
+ * @param  stored       size of stored content
+ *
+ * @return On success 0 is returned, otherwise -1.
+ */
+//==============================================================================
+static int compressed_file_size(fpkg_t *self, const fpkg_file_t *file, uint32_t *stored)
+{
+        if (not self->block_buf) {
+                return -1; // compressed file in image without block size
+        }
+
+        uint32_t blocks = (file->size >> self->block_shift) +
+                ((file->size & ((1UL << self->block_shift) - 1)) ? 1 : 0);
+
+        uint32_t first;
+
+        if ((read_content(self, file, 0, &first, sizeof(first)) != 0) or
+                (read_content(self, file, blocks * sizeof(uint32_t), stored, sizeof(*stored)) != 0) or
+                (first != ((blocks + 1) * sizeof(uint32_t))) or (*stored < first) or
+                ((cast(uint64_t, file->content_offset) + *stored) > self->entries_offset)) {
+                return -1;
+        }
+
+        return 0;
+}
+
+//==============================================================================
+/**
+ * @brief  Load (decode) block of compressed file to the block buffer.
+ *
+ * Compressed data is read to the end of the buffer and decoded in place to its
+ * beginning (mkfpkg.py stores raw blocks which cannot be decoded so).
+ *
+ * @param  self         container instance
+ * @param  file         file
+ * @param  blk          block number
+ *
+ * @return On success 0 is returned, otherwise -1.
+ */
+//==============================================================================
+static int load_block(fpkg_t *self, const fpkg_file_t *file, uint32_t blk)
+{
+        if ((self->block_num == blk) and (self->block_file == file->content_offset)) {
+                return 0;
+        }
+
+        self->block_num = NO_BLOCK;
+
+        uint32_t block_size = 1UL << self->block_shift;
+        uint32_t size = min(block_size, file->size - (blk << self->block_shift));
+
+        uint32_t range[2];
+        if (read_content(self, file, blk * sizeof(uint32_t), range, sizeof(range)) != 0) {
+                return -1;
+        }
+
+        uint32_t len = range[1] - range[0];
+
+        if ((range[1] <= range[0]) or (len > size)) {
+                return -1;
+        }
+
+        if (len == size) {
+                if (read_content(self, file, range[0], self->block_buf, size) != 0) {
+                        return -1;
+                }
+        } else {
+                uint8_t *src = self->block_buf + block_size + BLOCK_MARGIN(block_size) - len;
+
+                if ((read_content(self, file, range[0], src, len) != 0) or
+                        (fastlz2_decompress(src, len, self->block_buf, size) != size)) {
+                        return -1;
+                }
+        }
+
+        self->block_file = file->content_offset;
+        self->block_num = blk;
+        self->block_len = size;
+
+        return 0;
 }
 
 /*==============================================================================

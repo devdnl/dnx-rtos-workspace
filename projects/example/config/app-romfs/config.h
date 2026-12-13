@@ -134,6 +134,39 @@ __ROMFS_DIR_MODE__=0555
 __ROMFS_PERMISSIONS__="/shadow:0600"
 #*/
 
+#/*--
+# this:AddWidget("Combobox", "Compression")
+# this:AddItem("No", "_NO_")
+# this:AddItem("Yes", "_YES_")
+# this:SetToolTip("Files are compressed in blocks (FastLZ, mkfpkg.py -c). A file that does not get smaller "..
+#                 "is stored as without compression. The kernel needs __ROMFS_CFG_COMPRESSION__ (romfs "..
+#                 "configuration of the kernel), otherwise an image with compressed files is not mounted.\n"..
+#                 "Do not compress images read by programs of other systems that do not support compressed "..
+#                 "files (e.g. update package of a bootloader already used in devices).")
+#--*/
+#define __ROMFS_COMPRESSION__ _NO_
+#/*
+__ROMFS_COMPRESSION__=_NO_
+#*/
+
+#/*--
+# this:AddWidget("Combobox", "Compression block size")
+# this:AddItem("512 B", "512")
+# this:AddItem("1 KiB", "1024")
+# this:AddItem("2 KiB", "2048")
+# this:AddItem("4 KiB", "4096")
+# this:AddItem("8 KiB", "8192")
+# this:AddItem("16 KiB", "16384")
+# this:AddItem("32 KiB", "32768")
+# this:SetToolTip("Files are compressed in independent blocks of this size, so a part of a file can be read "..
+#                 "without reading the file from its beginning. Bigger blocks compress better, romfs needs "..
+#                 "a buffer of block size (+ 1/32) for each mounted image with compressed files.")
+#--*/
+#define __ROMFS_BLOCK_SIZE__ 2048
+#/*
+__ROMFS_BLOCK_SIZE__=2048
+#*/
+
 #// configuration of the project included by this configuration (optional file project_config.h in
 #// this directory, not changed by the configuration tools, BSP import and tools/config_sync.sh),
 #// e.g. a configuration shared by configurations of the project: #include "../common/config.h";

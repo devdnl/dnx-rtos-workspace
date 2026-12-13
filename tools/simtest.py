@@ -55,8 +55,11 @@
 #             disk 5): flatfs and ext3/ext4 with the journal are interrupted at many points, then
 #             mounted again and checked (untouched files, readable tree, new data), the last image is
 #             checked by e2fsck,
-#           - fstest -r (read tests and read-only checks) on romfs image with reference data
-#             created by fstest_ref.py and mkfpkg.py (image in bigger partition filled by 0xFF),
+#           - fstest -r (read tests and read-only checks) on romfs images with reference data
+#             created by fstest_ref.py and mkfpkg.py (GPT disk 3, images in bigger partitions filled by
+#             0xFF): image without compression, compressed (mkfpkg.py -c), compressed and encrypted with
+#             32 KiB blocks (-c -e -b 32768), compressed images mounted with full check (validate);
+#             MD5 of compressible text file of each image,
 #           - udstest (UNIX domain sockets),
 #           - service manager initsys (started by siminit when /host/initsys contains units): dependencies,
 #             additional units of mounted file system, start conditions,
@@ -152,6 +155,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import pty
@@ -265,6 +269,15 @@ BLK_DISK_SIZE = 16 * 1024 * 1024
 # card of SDMMC driver 0 (host disk selected by key host_disk, sim-env/tests/sdmmc.lua)
 SDMMC_DISK = 7
 SDMMC_DISK_SIZE = 16 * 1024 * 1024
+
+# romfs images (disk 3, GPT, /dev/sdc1..): (test name, mount point, mkfpkg.py options, mount options)
+ROMFS_PART_START = 2048
+ROMFS_PART_SIZE = 1024  # sectors
+ROMFS_IMAGES = (("fstest: romfs", "/mnt/romfs", [], ""),
+                ("fstest: romfs compressed", "/mnt/romfsc", ["-c"], "validate"),
+                ("fstest: romfs compr. encr.", "/mnt/romfsce", ["-c", "-e", "-b", "32768"], "validate"))
+ROMFS_DISK_SIZE = (ROMFS_PART_START + len(ROMFS_IMAGES) * ROMFS_PART_SIZE + 64) * SECTOR_SIZE
+ROMFS_TEXT_FILE = "text.txt"
 
 # asynchronous messages: board engine (models) and netmgr daemon (network configuration)
 ASYNC_MESSAGE = re.compile(r"(\[board\] |NM: )[^\n]*\n+")
@@ -477,16 +490,40 @@ def create_raw_disk_image(path):
                                      (GPT_TYPE_LINUX, EXT3_START, EXT3_SIZE, "ext3")))
 
 
+def romfs_text():
+    """Compressible text file of romfs images: repeated lines, also more than 8 KiB apart (FastLZ
+    matches of 16-bit distance in 32 KiB blocks)."""
+    words = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda")
+    lines = ["%05u %s %s %s\n" % (i, words[i % 11], words[(i * 7) % 11], words[(i * 13 // 5) % 11])
+             for i in range(2500)]
+    return "".join(lines[i % 700] if (i // 700) % 2 else lines[i] for i in range(2500)).encode()
+
+
 def create_romfs_image(path, root, tmpdir):
     content = os.path.join(tmpdir, "romfs")
     os.mkdir(content)
     run = lambda args: subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
     run([sys.executable, os.path.join(root, "common", "apps", "fstest", "fstest_ref.py"), content])
-    run([sys.executable, os.path.join(root, "kernel", "tools", "mkfpkg.py"), "-s", "0x10000", content, path])
+    with open(os.path.join(content, ROMFS_TEXT_FILE), "wb") as f:
+        f.write(romfs_text())
 
-    # partition bigger than image (erased flash): romfs finds the image by size of header
-    with open(path, "ab") as f:
-        f.write(b"\xff" * (0x10000 - os.path.getsize(path)))
+    # images in GPT partitions bigger than images (erased flash): romfs finds the image by size of header
+    part_size = ROMFS_PART_SIZE * SECTOR_SIZE
+    image = os.path.join(tmpdir, "romfs.part")
+    with open(path, "wb") as f:
+        f.truncate(ROMFS_DISK_SIZE)
+        parts = []
+        for i, (_, _, opts, _) in enumerate(ROMFS_IMAGES):
+            start = ROMFS_PART_START + i * ROMFS_PART_SIZE
+            run([sys.executable, os.path.join(root, "kernel", "tools", "mkfpkg.py"), "-s", str(part_size)] + opts +
+                [content, image])
+            with open(image, "rb") as img:
+                data = img.read()
+            f.seek(start * SECTOR_SIZE)
+            f.write(data + b"\xff" * (part_size - len(data)))
+            parts.append((GPT_TYPE_DNX, start, ROMFS_PART_SIZE, "romfs%u" % i))
+        write_gpt(f, ROMFS_DISK_SIZE, parts)
+    os.remove(image)
 
 
 def extract_partition(image, start, size, path):
@@ -926,6 +963,20 @@ class TestRunner:
                 self.result("uptime wrap (crash)", FAIL, "see log: %s" % self.args.log)
         finally:
             sim.stop()
+
+    def romfs_text_test(self, sim, name, mnt):
+        """MD5 of compressible text file of romfs image (reading of compressed blocks)."""
+        name = name.replace("fstest: ", "") + ": text"
+        md5 = hashlib.md5(romfs_text()).hexdigest()
+        ok, out = sim.run("md5sum %s/%s" % (mnt, ROMFS_TEXT_FILE), FSTEST_TIMEOUT)
+        if not ok:
+            self.recover(sim, name)
+            self.result(name, FAIL, "timeout or simulator terminated")
+        elif md5 not in out:
+            lines = out.strip().splitlines()
+            self.result(name, FAIL, "MD5 %s expected, got: %s" % (md5, lines[-2] if len(lines) > 1 else ""))
+        else:
+            self.result(name, PASS)
 
     def summary_test(self, sim, name, cwd, cmd, timeout, setup=(), device=None):
         if not self.selected(name):
@@ -1419,7 +1470,7 @@ class TestRunner:
                         sim.run("umount /mnt/sda1", 10)
                         sim.run("umount /mnt/sda2", 10)
                     for mnt in ("/mnt/i2cee", "/mnt/spiee", "/mnt/sdcard", "/mnt/flatfs", "/mnt/eefs", "/mnt/ext2",
-                                "/mnt/ext3", "/mnt/romfs", "/mnt/blk", "/mnt/dsfs"):
+                                "/mnt/ext3", "/mnt/blk", "/mnt/dsfs") + tuple(r[1] for r in ROMFS_IMAGES):
                         sim.run("umount " + mnt, 10)
                     sim.run("sync", 10)
                 sim.stop()
@@ -1843,11 +1894,16 @@ class TestRunner:
                           ("mkext -e 3 -j -l dnxext3 -i /dev/sdb4", "mkdir /mnt/ext3",
                            "mount /dev/sdb4 ext4fs /mnt/ext3"), "/dev/sdb4")
 
-        if romfs:
-            self.summary_test(sim, "fstest: romfs", "/mnt/romfs", "fstest -r", FSTEST_TIMEOUT,
-                              ("mkdir /mnt/romfs", "mount /dev/sdc romfs /mnt/romfs"), "/dev/sdc")
-        elif self.selected("fstest: romfs"):
-            self.result("fstest: romfs", SKIP, "ROMFS image not created")
+        for i, (name, mnt, _, opts) in enumerate(ROMFS_IMAGES):
+            dev = "/dev/sdc%u" % (i + 1)
+            if not romfs:
+                if self.selected(name):
+                    self.result(name, SKIP, "ROMFS image not created")
+                continue
+            self.summary_test(sim, name, mnt, "fstest -r", FSTEST_TIMEOUT,
+                              ("mkdir " + mnt, ("mount %s romfs %s %s" % (dev, mnt, opts)).strip()), dev)
+            if self.selected(name):
+                self.romfs_text_test(sim, name, mnt)
 
         # network
         opt = "" if args.perf else "-t"
