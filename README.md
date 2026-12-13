@@ -749,9 +749,11 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `fstest: ext2 on blkdev` | `fstest` on ext2 file system of that disk, checked by `e2fsck` after test |
 | `part: GPT, MBR, fdisk` | partition nodes of GPT disk (`/dev/sdb1`, `/dev/sdb-<name>`), `fdisk` on empty disk 5: GPT, names, delete, mounted partition, damaged primary GPT (backup GPT), damaged protective MBR, MBR, release of disk (`sim-env/tests/part.lua`) |
 | `fstest: romfs`  | `fstest -r` (read tests and read-only checks) on romfs image with reference data (`fstest_ref.py`, `mkfpkg.py`) |
-| `fstest: romfs compressed` | the same on image with compressed files (`mkfpkg.py -c`), mounted with full check (`validate`) |
-| `fstest: romfs compr. encr.` | the same on compressed and encrypted image with 32 KiB blocks (`mkfpkg.py -c -e -b 32768`) |
-| `romfs...: text` | MD5 of compressible text file of each romfs image (`md5sum`) |
+| `fstest: romfs compressed` | the same on image with compressed files and identical files stored once (`mkfpkg.py -c -l`), mounted with full check (`validate`) |
+| `fstest: romfs compr. encr.` | the same on compressed and encrypted image with 32 KiB blocks (`mkfpkg.py -c -l -e -b 32768`) |
+| `romfs...: text` | MD5 of compressible text file and its copy (link with `-l`) of each romfs image (`md5sum`) |
+| `romfs...: links` | image created with `-l` contains links (checked in image by `simtest.py`), link has own mode, UID and GID (`ls`) |
+| `romfs: damaged link` | image with link to itself (CRCs correct): link not readable without check, other files readable, `mount ... validate` fails |
 | `udstest`        | Unix domain sockets |
 | `dsh: pipeline`  | shell pipeline finishes when the writer ends (EOF of pipe) |
 | `libc: stdio`    | `stdiotest` (test appset): buffering of regular files, `setvbuf()` modes and user buffer, `fseek()`/`ftell()`, update mode, `ungetc()`, `fgets()`, big blocks, `fflush(NULL)`, flush at return from `main()` and `exit()`, EOF of closed pipe, `flockfile()` with threads |

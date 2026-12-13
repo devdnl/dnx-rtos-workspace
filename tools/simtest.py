@@ -57,9 +57,13 @@
 #             checked by e2fsck,
 #           - fstest -r (read tests and read-only checks) on romfs images with reference data
 #             created by fstest_ref.py and mkfpkg.py (GPT disk 3, images in bigger partitions filled by
-#             0xFF): image without compression, compressed (mkfpkg.py -c), compressed and encrypted with
-#             32 KiB blocks (-c -e -b 32768), compressed images mounted with full check (validate);
-#             MD5 of compressible text file of each image,
+#             0xFF): image without compression, compressed with identical files stored once (mkfpkg.py
+#             -c -l), the same encrypted with 32 KiB blocks (-c -l -e -b 32768), compressed images mounted
+#             with full check (validate); MD5 of compressible text file and its copy (link) of each image;
+#             links: links present in images created with -l (checked in image), own mode, UID and GID
+#             of link (ls); damaged link (partition 4, address of link changed to the link itself,
+#             CRCs corrected): link not readable without validate, other files readable, mount with
+#             validate fails,
 #           - udstest (UNIX domain sockets),
 #           - service manager initsys (started by siminit when /host/initsys contains units): dependencies,
 #             additional units of mounted file system, start conditions,
@@ -274,10 +278,14 @@ SDMMC_DISK_SIZE = 16 * 1024 * 1024
 ROMFS_PART_START = 2048
 ROMFS_PART_SIZE = 1024  # sectors
 ROMFS_IMAGES = (("fstest: romfs", "/mnt/romfs", [], ""),
-                ("fstest: romfs compressed", "/mnt/romfsc", ["-c"], "validate"),
-                ("fstest: romfs compr. encr.", "/mnt/romfsce", ["-c", "-e", "-b", "32768"], "validate"))
-ROMFS_DISK_SIZE = (ROMFS_PART_START + len(ROMFS_IMAGES) * ROMFS_PART_SIZE + 64) * SECTOR_SIZE
+                ("fstest: romfs compressed", "/mnt/romfsc", ["-c", "-l"], "validate"),
+                ("fstest: romfs compr. encr.", "/mnt/romfsce", ["-c", "-l", "-e", "-b", "32768"], "validate"))
+ROMFS_DISK_SIZE = (ROMFS_PART_START + (len(ROMFS_IMAGES) + 1) * ROMFS_PART_SIZE + 64) * SECTOR_SIZE
 ROMFS_TEXT_FILE = "text.txt"
+ROMFS_TEXT_COPY = "zcopy/text.txt"  # the same content, after ROMFS_TEXT_FILE in name order: link with -l
+ROMFS_TEXT_COPY_PERMS = ("0640", 12, 34)  # mode, UID, GID of the copy (link has own permissions)
+ROMFS_BAD = ("romfs: damaged link", "/mnt/romfsbad")  # image with damaged link (next partition)
+ROMFS_LINKS = {}  # number of links in images, by index of ROMFS_IMAGES
 
 # asynchronous messages: board engine (models) and netmgr daemon (network configuration)
 ASYNC_MESSAGE = re.compile(r"(\[board\] |NM: )[^\n]*\n+")
@@ -285,6 +293,7 @@ ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b[78]")
 ANSI_INCOMPLETE = re.compile(rb"\x1b(\[[0-9;?]*)?$")
 SUMMARY = re.compile(r"SUMMARY:\s*executed:\s*(\d+),\s*passed:\s*(\d+),\s*failed:\s*(\d+),\s*skipped:\s*(\d+)")
 CRASH = re.compile(r"APP CRASH|KERNEL PANIC")
+PROMPT_LINE = re.compile(r"^\S+@\S+:\S*$")  # first line of shell prompt (user@host:path)
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -499,13 +508,85 @@ def romfs_text():
     return "".join(lines[i % 700] if (i // 700) % 2 else lines[i] for i in range(2500)).encode()
 
 
+def output_line(out):
+    """Last line of command output (without prompt and terminal sequences)."""
+    lines = [l.strip() for l in re.sub(r"\x1b\[[0-9;]*[A-Za-z]", " ", out).splitlines()]
+    lines = [l for l in lines if l and not l.startswith("$") and not PROMPT_LINE.match(l)]
+    return lines[-1] if lines else ""
+
+
+def load_mkfpkg(root):
+    """mkfpkg.py of the kernel as module (format constants, CRC, decryption)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mkfpkg", os.path.join(root, "kernel", "tools", "mkfpkg.py"))
+    mk = importlib.util.module_from_spec(spec)
+    dont_write = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True  # no __pycache__ in the kernel tree
+    try:
+        spec.loader.exec_module(mk)
+    finally:
+        sys.dont_write_bytecode = dont_write
+    return mk
+
+
+def romfs_descriptors(mk, img):
+    """Descriptors of FPKG image: list of (name, descriptor address, descriptor fields), decrypted."""
+    total = struct.unpack_from("<I", img, 64)[0]
+    _, _, seed, count, _ = struct.unpack_from("<IIIII", img, total - 24)
+    if seed:
+        count ^= mk.prng((seed + 1) & mk.U32_MASK)
+    entries = total - 24 - 16 * count
+    result = []
+    for i in range(count):
+        entry = img[entries + 16 * i:entries + 16 * i + 16]
+        if seed:
+            entry = mk.xcrypt(entry, (seed + i) & mk.U32_MASK)
+        addr = struct.unpack_from("<I", entry, 8)[0]
+        desc = img[addr:addr + 32]
+        if seed:
+            desc = mk.xcrypt(desc, seed)
+        fields = struct.unpack("<8I", desc)  # magic, crc, name len, name CRC, size, CRC, seed, flags
+        name = img[addr + 32:addr + 32 + fields[2]]
+        if seed:
+            name = mk.xcrypt(name, fields[6])
+        result.append((bytes(name), addr, fields))
+    return result
+
+
+def damage_romfs_link(mk, img, name):
+    """Link of unencrypted image points to itself; CRCs are corrected, so only the link check finds it."""
+    img = bytearray(img)
+    for n, addr, fields in romfs_descriptors(mk, img):
+        if n == name:
+            if not fields[7] & mk.FLAG_FILE_LINK:
+                raise OSError("file %s is not a link" % name.decode())
+            content = addr + 32 + fields[2]
+            struct.pack_into("<I", img, content, addr)
+            struct.pack_into("<I", img, addr + 20, mk.crc32(img[content:content + 4]))
+            struct.pack_into("<I", img, addr + 4, mk.crc32(img[addr + 8:addr + 32]))
+            total = struct.unpack_from("<I", img, 64)[0]
+            struct.pack_into("<I", img, total - 4, mk.crc32(img[:total - 4]))
+            return bytes(img)
+    raise OSError("file %s not found in image" % name.decode())
+
+
 def create_romfs_image(path, root, tmpdir):
     content = os.path.join(tmpdir, "romfs")
     os.mkdir(content)
-    run = lambda args: subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+
+    def run(args):
+        r = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if r.returncode:
+            raise OSError("%s: %s" % (os.path.basename(args[1]), r.stderr.strip() or "exit status %d" % r.returncode))
+
     run([sys.executable, os.path.join(root, "common", "apps", "fstest", "fstest_ref.py"), content])
-    with open(os.path.join(content, ROMFS_TEXT_FILE), "wb") as f:
-        f.write(romfs_text())
+    for name in (ROMFS_TEXT_FILE, ROMFS_TEXT_COPY):
+        os.makedirs(os.path.dirname(os.path.join(content, name)), exist_ok=True)
+        with open(os.path.join(content, name), "wb") as f:
+            f.write(romfs_text())
+
+    mk = load_mkfpkg(root)
+    perms = ["-p", "/%s:%s:%u:%u" % ((ROMFS_TEXT_COPY,) + ROMFS_TEXT_COPY_PERMS)]
 
     # images in GPT partitions bigger than images (erased flash): romfs finds the image by size of header
     part_size = ROMFS_PART_SIZE * SECTOR_SIZE
@@ -513,12 +594,16 @@ def create_romfs_image(path, root, tmpdir):
     with open(path, "wb") as f:
         f.truncate(ROMFS_DISK_SIZE)
         parts = []
-        for i, (_, _, opts, _) in enumerate(ROMFS_IMAGES):
+        for i, opts in enumerate([img[2] for img in ROMFS_IMAGES] + [["-l"]]):
             start = ROMFS_PART_START + i * ROMFS_PART_SIZE
             run([sys.executable, os.path.join(root, "kernel", "tools", "mkfpkg.py"), "-s", str(part_size)] + opts +
-                [content, image])
+                perms + [content, image])
             with open(image, "rb") as img:
                 data = img.read()
+            if i < len(ROMFS_IMAGES):
+                ROMFS_LINKS[i] = sum(1 for d in romfs_descriptors(mk, data) if d[2][7] & mk.FLAG_FILE_LINK)
+            else:
+                data = damage_romfs_link(mk, data, b"/" + ROMFS_TEXT_COPY.encode())
             f.seek(start * SECTOR_SIZE)
             f.write(data + b"\xff" * (part_size - len(data)))
             parts.append((GPT_TYPE_DNX, start, ROMFS_PART_SIZE, "romfs%u" % i))
@@ -965,18 +1050,64 @@ class TestRunner:
             sim.stop()
 
     def romfs_text_test(self, sim, name, mnt):
-        """MD5 of compressible text file of romfs image (reading of compressed blocks)."""
+        """MD5 of compressible text file and its copy (link) of romfs image (reading of compressed blocks)."""
         name = name.replace("fstest: ", "") + ": text"
         md5 = hashlib.md5(romfs_text()).hexdigest()
-        ok, out = sim.run("md5sum %s/%s" % (mnt, ROMFS_TEXT_FILE), FSTEST_TIMEOUT)
+        for path in (ROMFS_TEXT_FILE, ROMFS_TEXT_COPY):
+            ok, out = sim.run("md5sum %s/%s" % (mnt, path), FSTEST_TIMEOUT)
+            if not ok:
+                self.recover(sim, name)
+                self.result(name, FAIL, "timeout or simulator terminated")
+                return
+            if md5 not in out:
+                self.result(name, FAIL, "%s: MD5 %s expected, got: %s" % (path, md5, output_line(out)))
+                return
+        self.result(name, PASS)
+
+    def romfs_links_test(self, sim, name, mnt, index):
+        """Image created with -l contains links; link has own mode, UID and GID (ls)."""
+        name = name.replace("fstest: ", "") + ": links"
+        links = ROMFS_LINKS.get(index, 0)
+        if not links:
+            self.result(name, FAIL, "no link in image created with -l")
+            return
+
+        mode = int(ROMFS_TEXT_COPY_PERMS[0], 8)
+        expected = "-" + "".join(c if mode & (1 << (8 - i)) else "-" for i, c in enumerate("rwxrwxrwx"))
+        line = re.compile(r"%s\s+%u\s+%u\s+%u\s.*%s" % (re.escape(expected), ROMFS_TEXT_COPY_PERMS[1],
+                                                       ROMFS_TEXT_COPY_PERMS[2], len(romfs_text()),
+                                                       re.escape(os.path.basename(ROMFS_TEXT_COPY))))
+        ok, out = sim.run("ls %s/%s" % (mnt, os.path.dirname(ROMFS_TEXT_COPY)), FSTEST_TIMEOUT)  # long format
         if not ok:
             self.recover(sim, name)
             self.result(name, FAIL, "timeout or simulator terminated")
-        elif md5 not in out:
-            lines = out.strip().splitlines()
-            self.result(name, FAIL, "MD5 %s expected, got: %s" % (md5, lines[-2] if len(lines) > 1 else ""))
+        elif not line.search(re.sub(r"\x1b\[[0-9;]*[A-Za-z]", " ", out)):
+            self.result(name, FAIL, "mode %s, UID %u, GID %u, size %u of %s expected" % (
+                expected, ROMFS_TEXT_COPY_PERMS[1], ROMFS_TEXT_COPY_PERMS[2], len(romfs_text()), ROMFS_TEXT_COPY))
         else:
-            self.result(name, PASS)
+            self.result(name, PASS, "%u links" % links)
+
+    def romfs_damaged_link_test(self, sim, dev):
+        """Link to itself (CRCs correct): mounted without check the link cannot be read and other files
+        can, mount with full check (validate) fails."""
+        name, mnt = ROMFS_BAD
+        md5 = hashlib.md5(romfs_text()).hexdigest()
+        steps = (("mkdir " + mnt, lambda out: "rror" not in out),
+                 ("mount %s romfs %s" % (dev, mnt), lambda out: "rror" not in out),
+                 ("md5sum %s/%s" % (mnt, ROMFS_TEXT_FILE), lambda out: md5 in out),
+                 ("md5sum %s/%s" % (mnt, ROMFS_TEXT_COPY), lambda out: md5 not in out),
+                 ("umount " + mnt, lambda out: "rror" not in out),
+                 ("mount %s romfs %s validate" % (dev, mnt), lambda out: "Mount error" in out))
+        for cmd, check in steps:
+            ok, out = sim.run(cmd, FSTEST_TIMEOUT)
+            if not ok:
+                self.recover(sim, name)
+                self.result(name, FAIL, "'%s': timeout or simulator terminated" % cmd)
+                return
+            if CRASH.search(out) or not check(out):
+                self.result(name, FAIL, "'%s': unexpected result: %s" % (cmd, output_line(out) or "no error"))
+                return
+        self.result(name, PASS)
 
     def summary_test(self, sim, name, cwd, cmd, timeout, setup=(), device=None):
         if not self.selected(name):
@@ -1469,8 +1600,9 @@ class TestRunner:
                     if disk:
                         sim.run("umount /mnt/sda1", 10)
                         sim.run("umount /mnt/sda2", 10)
-                    for mnt in ("/mnt/i2cee", "/mnt/spiee", "/mnt/sdcard", "/mnt/flatfs", "/mnt/eefs", "/mnt/ext2",
-                                "/mnt/ext3", "/mnt/blk", "/mnt/dsfs") + tuple(r[1] for r in ROMFS_IMAGES):
+                    for mnt in (("/mnt/i2cee", "/mnt/spiee", "/mnt/sdcard", "/mnt/flatfs", "/mnt/eefs", "/mnt/ext2",
+                                 "/mnt/ext3", "/mnt/blk", "/mnt/dsfs") + tuple(r[1] for r in ROMFS_IMAGES) +
+                                (ROMFS_BAD[1],)):
                         sim.run("umount " + mnt, 10)
                     sim.run("sync", 10)
                 sim.stop()
@@ -1904,6 +2036,14 @@ class TestRunner:
                               ("mkdir " + mnt, ("mount %s romfs %s %s" % (dev, mnt, opts)).strip()), dev)
             if self.selected(name):
                 self.romfs_text_test(sim, name, mnt)
+                if "-l" in ROMFS_IMAGES[i][2]:
+                    self.romfs_links_test(sim, name, mnt, i)
+
+        if self.selected(ROMFS_BAD[0]):
+            if romfs:
+                self.romfs_damaged_link_test(sim, "/dev/sdc%u" % (len(ROMFS_IMAGES) + 1))
+            else:
+                self.result(ROMFS_BAD[0], SKIP, "ROMFS image not created")
 
         # network
         opt = "" if args.perf else "-t"

@@ -275,7 +275,8 @@ Notes:
   (`blkdev`: host disk with emulated constraints), `fstest` (ramfs, hostfs,
   FAT/ext4 image, flatfs/eefs/ext2/ext3 partitions formatted in dnx, ext2 on
   the SD card model and on the constrained disk, read-only romfs images: plain,
-  compressed, compressed and encrypted, `mkfpkg.py -c`),
+  compressed, compressed and encrypted, identical files stored once,
+  `mkfpkg.py -c -l`),
   partitions (`part.lua`: GPT nodes, `fdisk`), `mkext` (`mkext.lua`: areas of
   disk 6, ext2/3/4, e2fsck), SDMMC (`sdmmc.lua`: card on disk 7, configuration
   strings, reinitialization by `modprobe -c`, ext4 on the card),

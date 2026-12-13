@@ -1589,6 +1589,7 @@
 		["__ROMFS_ADDRESS__"]="0x080E0000";
 		["__ROMFS_BLOCK_SIZE__"]="2048";
 		["__ROMFS_COMPRESSION__"]="_NO_";
+		["__ROMFS_DEDUPLICATION__"]="_NO_";
 		["__ROMFS_DIR_MODE__"]="0555";
 		["__ROMFS_FILE_MODE__"]="0444";
 		["__ROMFS_GID__"]="0";

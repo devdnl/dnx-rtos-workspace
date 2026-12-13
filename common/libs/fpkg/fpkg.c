@@ -54,6 +54,11 @@ Brief   File package container.
   marked by FLAG_COMPRESSED in the container header. One block buffer per
   container (block size + margin): compressed data is read to its end and
   decoded in place (mkfpkg.py checks each block).
+
+  Identical files (mkfpkg.py -l): a file with descriptor flag FLAG_FILE_LINK
+  has as content u32 address of the descriptor of the file holding the data
+  (not a link, the same file_size); name and permissions are its own,
+  file_crc32 covers the address.
 ==============================================================================*/
 
 /*==============================================================================
@@ -83,6 +88,7 @@ Brief   File package container.
 #define FLAG_ENCRYPTED    (1 << 0)
 #define FLAG_SORTED       (1 << 1)
 #define FLAG_FILE_COMPRESSED (1 << 2) /* file descriptor: content compressed in blocks */
+#define FLAG_FILE_LINK       (1 << 3) /* file descriptor: content is address of descriptor of identical file */
 #define FLAG_COMPRESSED      (1 << 3) /* container header: compressed files, block size 2^(bits 8..11) */
 
 #define BLOCK_SHIFT_POS     8
@@ -196,6 +202,7 @@ static bool is_file_descriptor_valid(const fpkg_t *self, const file_entry_t *fil
 static int read_content(fpkg_t *self, const fpkg_file_t *file, uint32_t pos, void *buf, uint32_t len);
 static int compressed_file_size(fpkg_t *self, const fpkg_file_t *file, uint32_t *stored);
 static int load_block(fpkg_t *self, const fpkg_file_t *file, uint32_t blk);
+static int resolve_link(fpkg_t *self, file_entry_t *entry, file_descriptor_t *desc);
 
 /*==============================================================================
   Function definitions
@@ -422,6 +429,11 @@ fpkg_file_t *fpkg__fopen(fpkg_t *self, const char *filename)
 
         item_t item;
         if ((lookup(self, filename, key_len, &item) != 0) or item.is_dir) {
+                return NULL;
+        }
+
+        /* data of file (descriptor of identical file for link) */
+        if (resolve_link(self, &item.entry, &item.desc) != 0) {
                 return NULL;
         }
 
@@ -1320,7 +1332,13 @@ static bool is_file_valid(fpkg_t *self)
                         .compressed = desc.flags & FLAG_FILE_COMPRESSED,
                 };
 
-                uint32_t content_size = desc.file_size;
+                uint32_t content_size = (desc.flags & FLAG_FILE_LINK) ? sizeof(uint32_t) : desc.file_size;
+
+                if (desc.flags & FLAG_FILE_LINK) {
+                        file_entry_t data_entry = entry;
+                        file_descriptor_t data_desc = desc;
+                        valid = (resolve_link(self, &data_entry, &data_desc) == 0);
+                }
 
                 if (file.compressed) {
                         valid = (compressed_file_size(self, &file, &content_size) == 0);
@@ -1419,14 +1437,66 @@ static bool is_file_descriptor_valid(const fpkg_t *self, const file_entry_t *fil
                 sizeof(*file_desc) - offsetof(file_descriptor_t, file_name_len), FPKG_CRC32_INIT);
 
         /* compressed file: size of stored content is checked by compressed_file_size() */
-        uint32_t content_size = (file_desc->flags & FLAG_FILE_COMPRESSED) ? sizeof(uint32_t)
-                                                                          : file_desc->file_size;
+        uint32_t content_size = (file_desc->flags & (FLAG_FILE_COMPRESSED | FLAG_FILE_LINK))
+                ? sizeof(uint32_t)
+                : file_desc->file_size;
 
         uint64_t end = cast(uint64_t, file_entry->file_descriptor_address) + sizeof(file_descriptor_t) +
                 file_desc->file_name_len + content_size;
 
         return ((file_desc->magic == FILE_DESCRIPTOR_MAGIC) and (file_desc->crc32 == crc) and
                 (file_desc->file_name_len > 0) and (end <= self->entries_offset));
+}
+
+//==============================================================================
+/**
+ * @brief  Get descriptor of file holding data of link (identical file).
+ *
+ * @param  self         container instance
+ * @param  entry        file entry, replaced by entry of data file
+ * @param  desc         file descriptor, replaced by descriptor of data file
+ *
+ * @return On success (also when the file is not a link) 0 is returned, otherwise -1.
+ */
+//==============================================================================
+static int resolve_link(fpkg_t *self, file_entry_t *entry, file_descriptor_t *desc)
+{
+        if (not(desc->flags & FLAG_FILE_LINK)) {
+                return 0;
+        }
+
+        uint32_t content_offset = entry->file_descriptor_address + sizeof(file_descriptor_t) +
+                desc->file_name_len;
+
+        uint32_t address;
+        if ((desc->flags & FLAG_FILE_COMPRESSED) or
+                ((cast(uint64_t, content_offset) + sizeof(uint32_t)) > self->entries_offset) or
+                (read_at(self, content_offset, &address, sizeof(address)) != 0)) {
+                return -1;
+        }
+
+        if (is_encrypted(self)) {
+                uint32_t seed = desc->content_prng_seed;
+                xcrypt(&address, sizeof(address), &seed);
+        }
+
+        file_entry_t data_entry = *entry;
+        data_entry.file_descriptor_address = address;
+
+        file_descriptor_t data_desc;
+
+        /* data file: valid descriptor before the link, not a link, the same size */
+        if ((address >= entry->file_descriptor_address) or
+                (read_file_descriptor(self, &data_entry, &data_desc) != 0) or
+                (data_desc.flags & FLAG_FILE_LINK) or (data_desc.file_size != desc->file_size) or
+                not is_file_descriptor_valid(self, &data_entry, &data_desc)) {
+                return -1;
+        }
+
+        *entry = data_entry;
+        *desc = data_desc;
+
+        return 0;
 }
 
 //==============================================================================

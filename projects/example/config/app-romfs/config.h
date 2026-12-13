@@ -167,6 +167,19 @@ __ROMFS_COMPRESSION__=_NO_
 __ROMFS_BLOCK_SIZE__=2048
 #*/
 
+#/*--
+# this:AddWidget("Combobox", "Identical files stored once")
+# this:AddItem("No", "_NO_")
+# this:AddItem("Yes", "_YES_")
+# this:SetToolTip("Files with the same content are stored once (mkfpkg.py -l): the next ones are links to "..
+#                 "the first one, with their own name and permissions. Kernels and fpkg libraries older than "..
+#                 "Dec 2026 do not read such links.")
+#--*/
+#define __ROMFS_DEDUPLICATION__ _NO_
+#/*
+__ROMFS_DEDUPLICATION__=_NO_
+#*/
+
 #// configuration of the project included by this configuration (optional file project_config.h in
 #// this directory, not changed by the configuration tools, BSP import and tools/config_sync.sh),
 #// e.g. a configuration shared by configurations of the project: #include "../common/config.h";
