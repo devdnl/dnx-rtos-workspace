@@ -1,0 +1,6 @@
+# Makefile for GNU make
+
+CSRC_LIB   += $(LIB_ROOT_TUYA)tuya/tuya.c
+CSRC_LIB   += $(LIB_ROOT_TUYA)tuya/tuya_dnx.c
+CXXSRC_LIB +=
+HDRLOC_LIB += $(LIB_ROOT_TUYA)tuya
