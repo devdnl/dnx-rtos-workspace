@@ -77,6 +77,13 @@
 #             restart policy, initctl, unit check, reboot and shutdown with unmount, emergency shell,
 #           - window size of TTY (answer of terminal sent by the test) used by program top, scroll of top
 #             (Arrow and Page keys in line mode), full command lines (top, procfs),
+#           - tar archiver (sim-env tree in /host/tar): archives created by dnx (gzip and plain, long
+#             names in ustar prefix and pax headers, archive not stored in itself) checked by Python
+#             tarfile, archives of Python tarfile (GNU and pax formats, two gzip members) extracted by
+#             dnx, list, selected members, pipe between two tar programs, unsafe paths ('..', '/'),
+#           - file tools (directory /host/tools, results compared with Python): find (tests, operators,
+#             -exec, -delete), sha256sum (and -c), head, tail (stdin, +N, -f with data appended by the
+#             host and CTRL+C), wc, mv (rename, overwrite, -n, other file system), ps and kill (TERM, KILL),
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
@@ -167,6 +174,7 @@
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import pty
@@ -176,6 +184,7 @@ import shutil
 import signal
 import socket
 import struct
+import tarfile
 import subprocess
 import sys
 import tempfile
@@ -454,6 +463,148 @@ class Simulator:
 # --------------------------------------------------------------------------------------------------
 # disk image with MBR: partition 1 FAT (32 MiB), partition 2 ext4 (rest of disk)
 # --------------------------------------------------------------------------------------------------
+# files of tools tests (find, sha256sum, head, tail, wc, mv)
+def tools_tree(base):
+    import random
+    rnd = random.Random(4321)
+    f = os.path.join(base, "f")
+    for d in ("a/b", "empty"):
+        os.makedirs(os.path.join(f, d))
+    text = "".join("line %d\n" % i for i in range(1, 101))
+    files = {"f/x.log": text, "f/zero": "", "f/a/y.TXT": "hello world\nfoo bar baz\n",
+             "f/a/b/big.log": "z" * 3000, "f/old.log": "o" * 5000, "f/a/1.tmp": "t", "f/a/b/2.tmp": "t",
+             "noeol.txt": "alpha beta\ngamma\n\n  delta  epsilon \nlast line without eol",
+             "m/a.txt": "a", "m/c.txt": "c", "m/d.txt": "d", "m/e.txt": "e", "m/dir/.keep": ""}
+    for path, data in files.items():
+        path = os.path.join(base, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fp:
+            fp.write(data)
+    os.remove(os.path.join(base, "m/dir/.keep"))
+    old = time.time() - 3 * 86400
+    os.utime(os.path.join(f, "old.log"), (old, old))
+    os.makedirs(os.path.join(base, "sha"))
+    for size in (0, 1, 55, 56, 64, 1000, 100000):
+        with open(os.path.join(base, "sha", "s%06u.bin" % size), "wb") as fp:
+            fp.write(rnd.randbytes(size))
+    with open(os.path.join(base, "sha", "big.bin"), "wb") as fp:
+        fp.write(rnd.randbytes(20000))
+    # moved directory contains a subdirectory with binary file (copy between file systems)
+    os.makedirs(os.path.join(base, "m", "dir", "sub"))
+    shutil.copy(os.path.join(base, "sha", "big.bin"), os.path.join(base, "m", "dir", "sub", "big.bin"))
+    shutil.copy(os.path.join(base, "sha", "big.bin"), os.path.join(base, "big.ref"))
+
+
+# relative paths of files and directories in directory
+def tools_paths(top):
+    paths = []
+    for d, dirs, files in os.walk(top):
+        rel = os.path.relpath(d, top)
+        for n in dirs + files:
+            paths.append(os.path.normpath(os.path.join(rel, n)))
+    return paths
+
+
+# tree of files for tar tests: sizes around block size, compressible and random data, empty file
+# and directory, path longer than ustar name field (prefix) and name longer than name field (pax);
+# path length is limited by dnx (paths in /host/tar/x<n>/src)
+def tar_tree(src):
+    import random
+    rnd = random.Random(1234)
+    long_dir = os.path.join(src, "d" * 60, "e" * 60)
+    for d in ("sub/deeper", "empty_dir", long_dir):
+        os.makedirs(os.path.join(src, d), exist_ok=True)
+    files = {"a.txt": b"hello tar\n" * 3000, "zero": b"", "one": b"1", "sub/b511": rnd.randbytes(511),
+             "sub/b512": rnd.randbytes(512), "sub/b513": rnd.randbytes(513),
+             "sub/deeper/random.bin": rnd.randbytes(70000), os.path.join(long_dir, "f.txt"): b"deep",
+             "n" * 120: b"long name"}
+    for path, data in files.items():
+        path = os.path.join(src, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+    os.chmod(os.path.join(src, "one"), 0o600)
+
+
+# entries of the tree under directory name prefix: {name: data or None (directory)}
+def tar_tree_entries(src, prefix):
+    entries = {prefix: None}
+    for d, dirs, files in os.walk(src):
+        rel = os.path.relpath(d, src)
+        for n in dirs:
+            entries[os.path.normpath(os.path.join(prefix, rel, n))] = None
+        for n in files:
+            with open(os.path.join(d, n), "rb") as f:
+                entries[os.path.normpath(os.path.join(prefix, rel, n))] = f.read()
+    return entries
+
+
+# archive of dnx compared with the tree, returns error text or None
+def tar_compare_archive(path, src, prefix):
+    try:
+        with tarfile.open(path, "r:*") as t:
+            got = {}
+            for m in t.getmembers():
+                got[os.path.normpath(m.name)] = t.extractfile(m).read() if m.isfile() else None
+                if not (m.isfile() or m.isdir()):
+                    return "%s: unexpected type" % m.name
+    except (tarfile.TarError, OSError, EOFError, zlib.error) as e:
+        return "not readable: %s" % e
+    expected = tar_tree_entries(src, prefix)
+    if set(got) != set(expected):
+        return "entries differ: %s" % sorted(set(got) ^ set(expected))[:3]
+    bad = [n for n in got if got[n] != expected[n]]
+    return ("content differs: %s" % bad[:3]) if bad else None
+
+
+# trees compared, returns error text or None
+def tar_compare_dirs(a, b):
+    if not os.path.isdir(b):
+        return "%s not created" % b
+    ea = tar_tree_entries(a, ".")
+    eb = tar_tree_entries(b, ".")
+    if set(ea) != set(eb):
+        return "entries differ: %s" % sorted(set(ea) ^ set(eb))[:3]
+    bad = [n for n in ea if ea[n] != eb[n]]
+    return ("content differs: %s" % bad[:3]) if bad else None
+
+
+# names of archive entries as listed by tar -t
+def tar_names(path):
+    with tarfile.open(path, "r:*") as t:
+        return [m.name + ("/" if m.isdir() else "") for m in t.getmembers()]
+
+
+# archives of Python tarfile (directories of extraction are created), returns names
+def tar_host_archives(base, src):
+    names = []
+    for arch, fmt, mode in (("gnu.tar.gz", tarfile.GNU_FORMAT, "w:gz"), ("pax.tgz", tarfile.PAX_FORMAT, "w:gz"),
+                            ("pax.tar", tarfile.PAX_FORMAT, "w")):
+        with tarfile.open(os.path.join(base, arch), mode, format=fmt) as t:
+            t.add(src, "src")
+        names.append(arch)
+
+    # two gzip members (archive split in two parts)
+    raw = open(os.path.join(base, "pax.tar"), "rb").read()
+    import gzip
+    with open(os.path.join(base, "multi.tar.gz"), "wb") as f:
+        f.write(gzip.compress(raw[:len(raw) // 2]) + gzip.compress(raw[len(raw) // 2:]))
+    names.append("multi.tar.gz")
+
+    for i in range(len(names)):
+        os.makedirs(os.path.join(base, "x%u" % i))
+    for d in ("members", "pipe", "unsafe/dst"):
+        os.makedirs(os.path.join(base, d))
+
+    # unsafe names: '..' is skipped, leading '/' is removed
+    with tarfile.open(os.path.join(base, "unsafe.tar"), "w", format=tarfile.USTAR_FORMAT) as t:
+        for n, data in (("../evil.txt", b"evil"), ("/abs.txt", b"abs")):
+            info = tarfile.TarInfo(n)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return names
+
+
 def find_tool(*names):
     for name in names:
         path = shutil.which(name) or shutil.which(name, path="/usr/sbin:/sbin")
@@ -771,6 +922,345 @@ class TestRunner:
             self.result(name, FAIL, "no output")
         else:
             self.result(name, PASS)
+
+    # tar archiver: tree of files in /host/tar/src, archives of dnx checked by Python tarfile and
+    # archives of Python tarfile extracted by dnx (contents compared on the host)
+    def tar_tests(self, sim):
+        names = ("tar: create", "tar: extract", "tar: list and members", "tar: pipe", "tar: unsafe paths")
+        if not any(self.selected(n) for n in names):
+            return
+
+        base = os.path.join(self.args.hostfs_dir, "tar")
+        shutil.rmtree(base, ignore_errors=True)
+        src = os.path.join(base, "src")
+        tar_tree(src)
+
+        def run(cmd, timeout=FSTEST_TIMEOUT):
+            ok, out = sim.run(cmd, timeout)
+            if not ok:
+                self.recover(sim, "tar")
+                return None, out
+            ok, status = sim.run("echo status=$?")
+            m = re.search(r"status=(\d+)", status)
+            return (int(m.group(1)) if m else -1), out
+
+        def fail(name, info):
+            self.result(name, FAIL, info)
+
+        # lines of output without command and prompt
+        def lines(out):
+            return [ln.strip() for ln in out.replace("\r", "").splitlines()[1:]
+                    if ln.strip() and not ln.startswith("root@") and ln.strip() != "$"]
+
+        # archives created by dnx
+        name = "tar: create"
+        if self.selected(name):
+            err = None
+            for arch, opts in (("out.tar.gz", "-czf"), ("out.tar", "-cf")):
+                status, out = run("tar %s /host/tar/%s -C /host/tar src" % (opts, arch))
+                if status != 0:
+                    err = "%s: status %s: %s" % (arch, status, output_line(out))
+                    break
+                err = tar_compare_archive(os.path.join(base, arch), src, "src")
+                if err:
+                    err = "%s: %s" % (arch, err)
+                    break
+            if not err:
+                # archive in the archived tree is not stored in itself
+                status, out = run("tar -czf /host/tar/src/self.tgz -C /host/tar src")
+                os.remove(os.path.join(src, "self.tgz")) if os.path.exists(os.path.join(src, "self.tgz")) else None
+                if status != 0 or "file is the archive" not in out:
+                    err = "archive in archived tree: status %s: %s" % (status, output_line(out))
+            if err:
+                fail(name, err)
+            else:
+                gz = os.path.getsize(os.path.join(base, "out.tar.gz"))
+                raw = os.path.getsize(os.path.join(base, "out.tar"))
+                self.result(name, PASS, "gzip %u%% of %u B" % (100 * gz // raw, raw))
+
+        # archives of Python tarfile extracted by dnx
+        archives = tar_host_archives(base, src)
+        name = "tar: extract"
+        if self.selected(name):
+            err = None
+            for i, arch in enumerate(archives):
+                dst = "x%u" % i
+                status, out = run("tar -xf /host/tar/%s -C /host/tar/%s" % (arch, dst))
+                if status != 0:
+                    err = "%s: status %s: %s" % (arch, status, output_line(out))
+                    break
+                err = tar_compare_dirs(src, os.path.join(base, dst, "src"))
+                if err:
+                    err = "%s: %s" % (arch, err)
+                    break
+            if err:
+                fail(name, err)
+            else:
+                self.result(name, PASS, ", ".join(archives))
+
+        name = "tar: list and members"
+        if self.selected(name):
+            status, out = run("tar -tf /host/tar/%s" % archives[0])
+            listed = lines(out)
+            expected = tar_names(os.path.join(base, archives[0]))
+            missing = [n for n in expected if n not in listed] + ([] if len(listed) == len(expected) else ["count"])
+            status2, out2 = run("tar -xzf /host/tar/%s -C /host/tar/members src/sub ./src/a.txt" % archives[1])
+            got = sorted(os.path.relpath(os.path.join(d, f), os.path.join(base, "members"))
+                         for d, _, files in os.walk(os.path.join(base, "members")) for f in files)
+            want = sorted(os.path.relpath(os.path.join(d, f), base)
+                          for d, _, files in os.walk(os.path.join(src, "sub")) for f in files) + ["src/a.txt"]
+            if status != 0 or missing:
+                fail(name, "list: status %s, missing %s" % (status, missing[:3]))
+            elif status2 != 0 or sorted(got) != sorted(want):
+                fail(name, "members: status %s, extracted %s" % (status2, got[:5]))
+            else:
+                self.result(name, PASS, "%u entries" % len(expected))
+
+        name = "tar: pipe"
+        if self.selected(name):
+            status, out = run("tar -czf - -C /host/tar src | tar -xf - -C /host/tar/pipe")
+            err = tar_compare_dirs(src, os.path.join(base, "pipe", "src"))
+            status2, out2 = run("tar -cf - -C /host/tar src | tar -tf -")
+            n = len(tar_names(os.path.join(base, archives[0])))
+            listed = len(lines(out2))
+            if status != 0 or err:
+                fail(name, "gzip: status %s: %s" % (status, err or output_line(out)))
+            elif status2 != 0 or listed != n:
+                fail(name, "list: status %s, %u of %u entries" % (status2, listed, n))
+            else:
+                self.result(name, PASS)
+
+        name = "tar: unsafe paths"
+        if self.selected(name):
+            status, out = run("tar -xf /host/tar/unsafe.tar -C /host/tar/unsafe/dst")
+            outside = os.path.exists(os.path.join(base, "unsafe", "evil.txt"))
+            inside = os.path.join(base, "unsafe", "dst", "abs.txt")
+            if outside:
+                fail(name, "file with '..' created outside of directory")
+            elif status == 0 or "'..'" not in out:
+                fail(name, "status %s: %s" % (status, output_line(out)))
+            elif not os.path.isfile(inside) or open(inside, "rb").read() != b"abs":
+                fail(name, "absolute path not extracted in directory")
+            else:
+                self.result(name, PASS)
+
+    # file tools (find, sha256sum, head, tail, wc, mv, ps, kill): results compared with Python
+    def tools_tests(self, sim):
+        names = ("tools: find", "tools: sha256sum", "tools: head/tail/wc", "tools: tail -f", "tools: mv",
+                 "tools: ps/kill")
+        if not any(self.selected(n) for n in names):
+            return
+
+        base = os.path.join(self.args.hostfs_dir, "tools")
+        shutil.rmtree(base, ignore_errors=True)
+        tools_tree(base)
+
+        # command executed in /host/tools: exit status and lines of output (without command and prompt)
+        def run(cmd, timeout=DEFAULT_TIMEOUT):
+            ok, out = sim.run(cmd, timeout)
+            if not ok:
+                self.recover(sim, "tools")
+                sim.run("cd /host/tools")
+                return None, []
+            _, status = sim.run("echo status=$?")
+            m = re.search(r"status=(\d+)", status)
+            lines = [ln.rstrip() for ln in out.replace("\r", "").splitlines()[1:]
+                     if not ln.startswith("root@") and ln.strip() != "$"]
+            return (int(m.group(1)) if m else -1), lines
+
+        sim.run("cd /host/tools")
+
+        name = "tools: find"
+        if self.selected(name):
+            files = tools_paths(os.path.join(base, "f"))
+            checks = [
+                ("find f", ["f"] + ["f/" + p for p in files]),
+                ("find f -name '*.log'", ["f/" + p for p in files if p.endswith(".log")]),
+                ("find f -iname '*.txt' -o -type d -empty",
+                 ["f/" + p for p in files if p.lower().endswith(".txt") or p == "empty"]),
+                ("find f -type f -size +2k", ["f/a/b/big.log", "f/old.log"]),
+                ("find f -type f -size -1", ["f/zero"]),
+                ("find f -maxdepth 1 -type f ! -name zero", ["f/old.log", "f/x.log"]),
+                ("find f -mindepth 2 -type d", ["f/a/b"]),
+                ("find f -path 'f/a/*' -name '*.TXT'", ["f/a/y.TXT"]),
+                ("find f ( -name '*.log' -o -name '*.TXT' ) -a ! -path '*/b/*'",
+                 ["f/a/y.TXT", "f/old.log", "f/x.log"]),
+                ("find f -type f -mtime +1", ["f/old.log"]),
+                ("find f -name 'x.log' -exec wc -l {} ';'", ["    100 f/x.log"]),
+                ("find f -name '*.tmp' -delete", []),
+            ]
+            err = None
+            for cmd, expected in checks:
+                status, lines = run(cmd)
+                if status != 0 or sorted(lines) != sorted(expected):
+                    err = "%s: status %s, output %s" % (cmd, status, lines[:4])
+                    break
+            if not err and any(p.endswith(".tmp") for p in tools_paths(os.path.join(base, "f"))):
+                err = "-delete: files not removed"
+            if not err:
+                status, lines = run("find f -badopt")
+                if status == 0:
+                    err = "unknown predicate accepted"
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS, "%u expressions" % len(checks))
+
+        name = "tools: sha256sum"
+        if self.selected(name):
+            sums = os.path.join(base, "sha")
+            names_ = sorted(os.listdir(sums))
+            status, lines = run("sha256sum " + " ".join("sha/" + n for n in names_) + " > /host/tools/sums.txt")
+            expected = ["%s  sha/%s" % (hashlib.sha256(open(os.path.join(sums, n), "rb").read()).hexdigest(), n)
+                        for n in names_]
+            got = open(os.path.join(base, "sums.txt")).read().splitlines() if status == 0 else []
+            status2, lines2 = run("sha256sum -c sums.txt")
+            with open(os.path.join(sums, names_[0]), "ab") as f:
+                f.write(b"x")
+            status3, lines3 = run("sha256sum -c sums.txt")
+            if got != expected:
+                self.result(name, FAIL, "hashes differ: %s" % [g for g in got if g not in expected][:2])
+            elif status2 != 0 or lines2 != ["sha/%s: OK" % n for n in names_]:
+                self.result(name, FAIL, "-c: status %s, output %s" % (status2, lines2[:2]))
+            elif status3 == 0 or "sha/%s: FAILED" % names_[0] not in lines3:
+                self.result(name, FAIL, "-c of changed file: status %s, output %s" % (status3, lines3[:2]))
+            else:
+                self.result(name, PASS, "%u files" % len(names_))
+
+        name = "tools: head/tail/wc"
+        if self.selected(name):
+            text = open(os.path.join(base, "f", "x.log")).read()
+            noeol = open(os.path.join(base, "noeol.txt")).read()
+
+            def lines(data, n):
+                return "".join(data.splitlines(True)[:n] if n >= 0 else data.splitlines(True)[n:])
+
+            def wc(data, name, fields="lwc"):
+                vals = {"l": data.count("\n"), "w": len(data.split()), "c": len(data)}
+                return " ".join("%7u" % vals[f] for f in fields) + " %s\n" % name
+
+            # output is redirected to file and compared exactly
+            checks = [
+                ("head f/x.log", lines(text, 10)),
+                ("head -n 3 f/x.log", lines(text, 3)),
+                ("head -5 noeol.txt", noeol),
+                ("head -c 13 f/x.log", text[:13]),
+                ("cat f/x.log | head -n 2", lines(text, 2)),
+                ("tail f/x.log", lines(text, -10)),
+                ("tail -n 2 noeol.txt", lines(noeol, -2)),
+                ("tail -n +98 f/x.log", text[text.index("line 98"):]),
+                ("tail -c 9 f/x.log", text[-9:]),
+                ("tail -c +785 f/x.log", text[784:]),
+                ("cat f/x.log | tail -n 4", lines(text, -4)),
+                ("cat noeol.txt | tail -n 2", lines(noeol, -2)),
+                ("cat f/x.log | tail -c 9", text[-9:]),
+                ("tail -n 0 f/x.log", ""),
+                ("head -n 1 f/x.log noeol.txt", "==> f/x.log <==\n" + lines(text, 1) + "\n==> noeol.txt <==\n" +
+                 lines(noeol, 1)),
+                ("wc f/x.log noeol.txt", wc(text, "f/x.log") + wc(noeol, "noeol.txt") + wc(text + noeol, "total")),
+                ("cat noeol.txt | wc -w", "%u\n" % len(noeol.split())),
+                ("wc -l -c noeol.txt", wc(noeol, "noeol.txt", "lc")),
+            ]
+            out = os.path.join(base, "out.txt")
+            err = None
+            for cmd, expected in checks:
+                status, _ = run(cmd + " > /host/tools/out.txt")
+                got = open(out).read() if os.path.exists(out) else None
+                if status != 0 or got != expected:
+                    err = "%s: status %s, output %r, expected %r" % (cmd, status, (got or "")[:40], expected[:40])
+                    break
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS, "%u commands" % len(checks))
+
+        # data appended by the host are printed, CTRL+C finishes the program
+        name = "tools: tail -f"
+        if self.selected(name):
+            path = os.path.join(base, "follow.log")
+            with open(path, "w") as f:
+                f.write("first\nsecond\n")
+            start = len(sim.out)
+            os.write(sim.fd, b"tail -n 1 -f follow.log\r")
+            sim.read(2, lambda: "second" in sim.out[start:])
+            with open(path, "a") as f:
+                f.write("appended 1\nappended 2\n")
+            sim.read(5, lambda: "appended 2" in sim.out[start:])
+            os.write(sim.fd, b"\x03")
+            ok = sim.wait_prompt(5, start)
+            out = sim.out[start:].replace("\r", "")
+            if not ok:
+                self.recover(sim, name)
+                sim.run("cd /host/tools")
+                self.result(name, FAIL, "CTRL+C does not finish the program")
+            elif "first" in out or "second\nappended 1\nappended 2\n" not in out:
+                self.result(name, FAIL, "output: %r" % out[:120])
+            else:
+                self.result(name, PASS)
+
+        name = "tools: mv"
+        if self.selected(name):
+            m = os.path.join(base, "m")
+            steps = [
+                ("mv m/a.txt m/b.txt", lambda: not os.path.exists(m + "/a.txt") and
+                 open(m + "/b.txt").read() == "a"),
+                ("mv m/b.txt m/dir", lambda: open(m + "/dir/b.txt").read() == "a"),
+                ("mv m/c.txt m/dir/b.txt", lambda: open(m + "/dir/b.txt").read() == "c" and
+                 not os.path.exists(m + "/c.txt")),
+                ("mv -n m/d.txt m/dir/b.txt", lambda: open(m + "/dir/b.txt").read() == "c" and
+                 os.path.exists(m + "/d.txt")),
+                ("mv m/dir m/dir2", lambda: open(m + "/dir2/b.txt").read() == "c" and not os.path.exists(m + "/dir")),
+                ("mv m/dir2 /tmp/mvtest", lambda: not os.path.exists(m + "/dir2")),
+                ("mv /tmp/mvtest m/back", lambda: open(m + "/back/b.txt").read() == "c" and
+                 open(m + "/back/sub/big.bin", "rb").read() == open(base + "/big.ref", "rb").read()),
+                ("mv m/d.txt m/e.txt m/back", lambda: os.path.exists(m + "/back/d.txt") and
+                 os.path.exists(m + "/back/e.txt")),
+            ]
+            err = None
+            for cmd, check in steps:
+                status, lines = run(cmd)
+                if status != 0 or not check():
+                    err = "%s: status %s, output %s" % (cmd, status, lines[:2])
+                    break
+            if not err:
+                status, lines = run("mv m/back m/back/sub")
+                if status == 0 or not os.path.isdir(m + "/back"):
+                    err = "directory moved into itself"
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS)
+
+        # tail -f in background is finished by TERM (request) and KILL
+        name = "tools: ps/kill"
+        if self.selected(name):
+            err = None
+            for sig in ("", "-9 "):
+                run("tail -f f/x.log > /tmp/tail.out &")
+                sim.read(1)
+                status, lines = run("ps")
+                pids = [ln.split()[0] for ln in lines if ln.endswith("tail -f f/x.log")]
+                if status != 0 or len(pids) != 1 or not lines or not lines[0].split()[:2] == ["PID", "USER"]:
+                    err = "ps: status %s, output %s" % (status, lines[:3])
+                    break
+                status, lines = run("kill %s%s" % (sig, pids[0]))
+                sim.read(1.5)
+                _, after = run("ps")
+                if status != 0 or any(ln.endswith("tail -f f/x.log") for ln in after):
+                    err = "kill %s%s: status %s, process %s" % (sig, pids[0], status,
+                                                                 "running" if status == 0 else lines[:1])
+                    run("kill -9 %s" % pids[0])
+                    break
+            if not err:
+                status, lines = run("kill 30000")
+                if status == 0 or "No such process" not in " ".join(lines):
+                    err = "kill of not existing process: status %s" % status
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS)
+
+        sim.run("cd /")
 
     # window size of TTY (IOCTL_TTY__GET_WINDOW_SIZE): answer of terminal to cursor position request is
     # sent by the test, program top fits its output to the reported size (command truncated, number of
@@ -2139,6 +2629,8 @@ class TestRunner:
 
         # shell pipeline
         self.pipeline_test(sim)
+        self.tar_tests(sim)
+        self.tools_tests(sim)
         self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)

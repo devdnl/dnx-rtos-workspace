@@ -253,6 +253,22 @@ Notes:
   IPv4 stack in Lua for device models (ARP, ICMP echo, UDP, TCP),
   `udp_sensor.lua` an example (UDP broadcast sensor). Program `nc`
   (`common/apps/nc`) is a simple netcat (TCP/UDP client and server).
+- Program `tar` (`common/apps/tar`): ustar archives with pax headers for long
+  names, gzip by zlib (`-z`; reading detects gzip). Compression uses a 4 KiB
+  deflate window and memory level 4 (~30 KiB RAM, `COMPRESS_*` in `tar.c`),
+  decompression needs ~45 KiB (32 KiB window). Regular files and directories
+  only (no links, devices; mtime not restored: no `utime()` in libc).
+  `-f -` is stdin/stdout (`tar -czf - /etc | nc ...`).
+- File tools in `common/apps`: `find` (tests `-name/-iname/-path/-type/-size/
+  -mtime/-mmin/-newer/-empty`, actions `-print/-delete/-exec CMD {} ';'`,
+  operators `! -a -o ( )`, `-maxdepth/-mindepth/-depth`; `-exec` starts the
+  command by `process_create()` with arguments in single quotes),
+  `sha256sum` (`-c`), `head`, `tail` (`-f` polls the file, finishes on CTRL+C
+  or `process_terminate()`), `wc`, `mv` (`rename()`, between file systems
+  copy and remove on `EXDEV`), `ps` (`process_stat_seek()`,
+  user names by `auth`) and `kill` (TERM = `process_terminate()`, the program
+  must check `process_is_terminate_requested()`; KILL = `process_kill()`).
+  Simulator tests `tools: *` (`tools/simtest.py`).
 - Drivers are configured by structures (`IOCTL_<DRV>__CONFIGURE`) or by
   configuration strings (`IOCTL_<DRV>__CONFIGURE_STR` = `IOCTL_DEVICE__CONFIGURE_STR`,
   "key=value,key=value", parsed by `sys_opt_*()`, enumerations by
@@ -285,7 +301,10 @@ Notes:
   by libcryptsetup and libcrypto through `tools/luks1.py`, skipped without
   them; the Docker image has the `cryptsetup` package), `/dev/crypto`
   (`cryptotest`: cryptodev API of CRYPTO driver, known answers),
-  `udstest`, shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
+  `udstest`, `tar` (`tar: *`: archives of dnx read by Python `tarfile`,
+  GNU/pax/two-member gzip archives of `tarfile` extracted by dnx, pipe, unsafe
+  paths), file tools (`tools: *`: find, sha256sum, head/tail/wc, tail -f,
+  mv, ps/kill), shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
   (`stdiotest` of the test appset), descriptors (`desctest` of the test
   appset: object type, descriptor of other process, closed shared
   descriptor), drvset partition (`--drvset`: example

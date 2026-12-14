@@ -1294,6 +1294,7 @@ static inline int remove(const char *path)
  * @exception | @ref ENOENT
  * @exception | @ref EPERM
  * @exception | @ref EINVAL
+ * @exception | @ref EXDEV (files on different file systems)
  *
  * @return On success, zero is returned. On error, -1 is returned, and @ref errno
  * is set appropriately.
