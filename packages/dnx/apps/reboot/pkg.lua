@@ -1,5 +1,5 @@
 -- Package description for the appset editor (tools/appset/appsetedit.lua)
 return {
     description = "Reboot system",
-    category = "system",
+    category = { "system" },
 }

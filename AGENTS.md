@@ -539,7 +539,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   CXXSRC_PROGRAMS +=
   HDRLOC_PROGRAMS +=
   ```
-  and `pkg.lua` (`description`, `category` = name or array of names,
+  and `pkg.lua` (`description`, `category` = array of names, also for one: `{ "shell" }`,
   `depends` = needed libraries,
   keep it up to date when includes of libraries change). An appset contains it
   by `programs/<name>.mk` (add it to each appset that should have the program,

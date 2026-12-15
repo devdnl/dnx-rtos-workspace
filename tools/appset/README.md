@@ -162,8 +162,9 @@ return {
 }
 ```
 - `description` - text in the checklist,
-- `category` - category of the package (default `other`), a name or an array
-  of names (the package is listed in each category, once in `All`; it is the
+- `category` - array of categories of the package (default `other`), always
+  written as an array, also for one category: `{ "shell" }` (the package is
+  listed in each category, once in `All`; it is the
   same entry of the appset in all of them), categories of
   `packages/dnx`: programs `shell`, `system`, `storage`, `network`,
   `security`, `archive`, `tui`, `script`, `test`, `example`; libraries

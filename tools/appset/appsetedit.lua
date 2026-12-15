@@ -18,9 +18,9 @@
 
             return {
                 description = "HTTP server with Lua script support",
-                category    = "network",        -- or { "network", "security" }
-                depends     = { "lua", "bs" },  -- libraries (optional)
-                essential   = true,             -- library needed by all (optional)
+                category    = { "network", "security" }, -- one or more
+                depends     = { "lua", "bs" },           -- libraries (optional)
+                essential   = true,                      -- library needed by all (optional)
             }
 
         MIT License
@@ -287,7 +287,7 @@ local function load_pkg(path)
         pkg.description = t.description
     end
 
-    -- category: name or array of names
+    -- category: array of names (a single name as a string is accepted too)
     local cats = {}
     if type(t.category) == "string" and t.category ~= "" then
         cats[1] = t.category

@@ -1,5 +1,5 @@
 -- Package description for the appset editor (tools/appset/appsetedit.lua)
 return {
     description = "USB device (mouse) example",
-    category = "example",
+    category = { "example" },
 }

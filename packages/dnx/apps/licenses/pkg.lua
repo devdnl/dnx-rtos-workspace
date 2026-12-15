@@ -1,6 +1,6 @@
 -- Package description for the appset editor (tools/appset/appsetedit.lua)
 return {
     description = "Print licenses of the build",
-    category = "system",
+    category = { "system" },
     depends = { "zlib" },
 }
