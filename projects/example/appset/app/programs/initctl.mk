@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_INITCTL = $(COMMON_APPS)/
-include $(COMMON_APPS)/initctl/Makefile.in
+PROG_ROOT_INITCTL = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/initctl/Makefile.in

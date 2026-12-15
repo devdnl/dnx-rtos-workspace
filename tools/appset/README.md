@@ -7,21 +7,26 @@ and the build scripts. An appset directory (e.g. `projects/example/appset/app`,
 ```
 <appset>/
   programs/
-    <name>.mk           program from common/apps/<name>
+    <name>.mk           program of packages/<source>/apps/<name>
     <name>/Makefile.in  local program of the appset
   libs/
-    <name>.mk           library from common/libs/<name>
+    <name>.mk           library of packages/<source>/libs/<name>
     <name>/Makefile.in  local library of the appset
 ```
 
-Program from `common/apps` (the same for libraries, `LIB_ROOT_<NAME>` and
-`$(COMMON_LIBS)`):
+Packages (programs and libraries shared by appsets and projects) are placed in
+`packages/<source>/apps/<name>` and `packages/<source>/libs/<name>`: the source
+`dnx` contains packages of dnx RTOS, other sources are own packages of projects of
+the workspace. Program of a package (the same for libraries, `LIB_ROOT_<NAME>` and
+`libs/`, `$(PACKAGES)` is the directory `packages` of the workspace):
 ```make
 # Makefile for GNU make
 
-PROG_ROOT_CAT = $(COMMON_APPS)/
-include $(COMMON_APPS)/cat/Makefile.in
+PROG_ROOT_CAT = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/cat/Makefile.in
 ```
+Directories `apps` and `libs` of all sources are include paths of the appset
+(`#include <zlib/zlib.h>`), sources sorted by name, `dnx` the last one.
 
 Local program (`PROG_ROOT_<NAME>` is set by the build to `<appset>/programs/`,
 the name is upper case, `-` and `.` are replaced by `_`):
@@ -101,6 +106,74 @@ Targets:
 | `rungens` | start generator scripts |
 | `help` | list of targets |
 
+## Appset editor
+`appsetedit.lua` adds and removes packages (`packages/<source>/apps`,
+`packages/<source>/libs`) in an appset: it creates and deletes the `<name>.mk`
+files. Local programs and libraries of the appset (directories) are not changed.
+The editor runs in the terminal (`dialog` program, Lua 5.3 or newer) by the
+targets of the workspace, e.g.:
+```
+make edit-example-app-appset     # $(APP_APPSET_DIR) of the project
+make edit-example-btl-appset     # $(BTL_APPSET_DIR)
+make edit-example-sim-appset     # $(SIM_APPSET_DIR)
+```
+or directly (project targets of own appsets: `$(call edit_appset,<appset directory>)`):
+```
+lua tools/appset/appsetedit.lua projects/example/appset/app
+```
+Programs and libraries are selected by categories (menu `All` and the
+categories of packages, number of selected packages in each one). The
+checklists show description and needed libraries of each package. When a
+selected program or library needs a library which is not in the appset, the
+editor offers to add it; removal of a library needed by the appset is
+confirmed. Changes are shown and written by `Save` (or on exit).
+
+A package is named by its name, a name used in more sources by
+`<source>/<name>` (e.g. `dnx/cat` and `machine/cat`); only one package of a
+name can be in the appset (one `<name>.mk` file).
+
+Command line (no TUI), e.g. in scripts:
+```
+appsetedit.lua -a [-C network]                       # packages of the workspace
+appsetedit.lua -l [-C network] <appset>              # list of the appset
+appsetedit.lua -c <appset>                           # check, exit code 1 on error
+appsetedit.lua --add-prog httpsrv,nano -d <appset>   # add programs and needed libraries
+appsetedit.lua --remove-prog nano --remove-lib libtui <appset>
+appsetedit.lua --remove-prog cat --add-prog machine/cat <appset>
+appsetedit.lua -n ...                                # dry run: show changes only
+```
+A library needed by other packages of the appset is removed only with
+`--force`.
+
+Appsets of the old format (`$(COMMON_APPS)`, `$(COMMON_LIBS)` of the directory
+`common/` before packages) are converted by `appsetedit.lua -m <appset>` (the
+TUI offers the conversion too), packages are taken from `packages/dnx`.
+
+Description, category and dependencies of a package are in `pkg.lua` of its
+directory (`packages/<source>/apps/<name>/pkg.lua`,
+`packages/<source>/libs/<name>/pkg.lua`), the file returns a table (data only,
+loaded in an empty environment):
+```lua
+return {
+    description = "HTTP server with Lua script support",
+    category = "network",
+    depends = { "bs", "conf_parser", "http-multipart-parser", "http-parser", "lua" },
+}
+```
+- `description` - text in the checklist,
+- `category` - category of the package (default `other`), categories of
+  `packages/dnx`: programs `shell`, `system`, `storage`, `network`,
+  `security`, `archive`, `tui`, `script`, `test`, `example`; libraries
+  `system`, `security`, `data`, `archive`, `network`, `script`, `tui`,
+- `depends` - libraries needed by the package, also by a library (`luadnx`
+  needs `lua`): names of libraries of packages or local libraries of the
+  appset, `<source>/<name>` for a library of the given source (a name used in
+  more sources is resolved to the library of the source of the package),
+- `essential = true` - library needed by every appset with programs (`libc`).
+
+A new package should have `pkg.lua` (without it the package is listed with no
+description, in category `other` and without dependencies).
+
 ## Files
 - `Makefile` – build of the appset,
 - `config/` – default appset configuration (template of `config/*-appset` of projects,
@@ -111,7 +184,8 @@ Targets:
 - `memory_layout.ld` – memory layout of the appset image,
 - `find_global_vars.sh` – checks that programs and libraries do not contain
   global variables (each program can run in many instances),
-- `rungens.sh` – starts generator scripts.
+- `rungens.sh` – starts generator scripts,
+- `appsetedit.lua` – appset editor (packages of `packages/`).
 
 Paths of sources are absolute, objects are placed in
 `<build>/<arch>/obj/<path in workspace>`, file names (`__FILE__`, debug

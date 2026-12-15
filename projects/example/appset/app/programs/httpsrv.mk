@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_HTTPSRV = $(COMMON_APPS)/
-include $(COMMON_APPS)/httpsrv/Makefile.in
+PROG_ROOT_HTTPSRV = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/httpsrv/Makefile.in

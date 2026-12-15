@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_MODPROBE = $(COMMON_APPS)/
-include $(COMMON_APPS)/modprobe/Makefile.in
+PROG_ROOT_MODPROBE = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/modprobe/Makefile.in

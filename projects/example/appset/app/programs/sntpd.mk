@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_SNTPD = $(COMMON_APPS)/
-include $(COMMON_APPS)/sntpd/Makefile.in
+PROG_ROOT_SNTPD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/sntpd/Makefile.in

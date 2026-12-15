@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_LSMOD = $(COMMON_APPS)/
-include $(COMMON_APPS)/lsmod/Makefile.in
+PROG_ROOT_LSMOD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/lsmod/Makefile.in

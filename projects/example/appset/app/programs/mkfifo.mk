@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_MKFIFO = $(COMMON_APPS)/
-include $(COMMON_APPS)/mkfifo/Makefile.in
+PROG_ROOT_MKFIFO = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/mkfifo/Makefile.in

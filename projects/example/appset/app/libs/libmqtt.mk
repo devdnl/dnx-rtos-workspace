@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_LIB_LIBMQTT = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/libmqtt/Makefile.in
+LIB_ROOT_LIBMQTT = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/libmqtt/Makefile.in

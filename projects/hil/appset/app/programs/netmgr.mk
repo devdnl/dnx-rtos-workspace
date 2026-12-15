@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_NETMGR = $(COMMON_APPS)/
-include $(COMMON_APPS)/netmgr/Makefile.in
+PROG_ROOT_NETMGR = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/netmgr/Makefile.in

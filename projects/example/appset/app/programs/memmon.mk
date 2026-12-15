@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_MEMMON = $(COMMON_APPS)/
-include $(COMMON_APPS)/memmon/Makefile.in
+PROG_ROOT_MEMMON = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/memmon/Makefile.in

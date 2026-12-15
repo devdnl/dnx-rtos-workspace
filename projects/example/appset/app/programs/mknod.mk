@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_MKNOD = $(COMMON_APPS)/
-include $(COMMON_APPS)/mknod/Makefile.in
+PROG_ROOT_MKNOD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/mknod/Makefile.in

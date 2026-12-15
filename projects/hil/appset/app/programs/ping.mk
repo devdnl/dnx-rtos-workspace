@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_PING = $(COMMON_APPS)/
-include $(COMMON_APPS)/ping/Makefile.in
+PROG_ROOT_PING = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/ping/Makefile.in

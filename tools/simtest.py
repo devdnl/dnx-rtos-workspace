@@ -754,7 +754,7 @@ def create_romfs_image(path, root, tmpdir):
         if r.returncode:
             raise OSError("%s: %s" % (os.path.basename(args[1]), r.stderr.strip() or "exit status %d" % r.returncode))
 
-    run([sys.executable, os.path.join(root, "common", "apps", "fstest", "fstest_ref.py"), content])
+    run([sys.executable, os.path.join(root, "packages", "dnx", "apps", "fstest", "fstest_ref.py"), content])
     for name in (ROMFS_TEXT_FILE, ROMFS_TEXT_COPY):
         os.makedirs(os.path.dirname(os.path.join(content, name)), exist_ok=True)
         with open(os.path.join(content, name), "wb") as f:

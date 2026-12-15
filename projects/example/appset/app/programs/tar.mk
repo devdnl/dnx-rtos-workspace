@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_TAR = $(COMMON_APPS)/
-include $(COMMON_APPS)/tar/Makefile.in
+PROG_ROOT_TAR = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/tar/Makefile.in

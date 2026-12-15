@@ -57,8 +57,8 @@ ref = "workspace"
 src = "tools"
 
 [[sync]]
-src = "common"
-# exclude = ["libs/mylib"]            # own library of the project
+src = "packages/dnx"                  # packages of dnx RTOS (own packages of the project:
+                                      # other sources in packages/)
 
 [[sync]]
 src = "sim-env"

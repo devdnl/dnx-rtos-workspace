@@ -1,9 +1,10 @@
 # dnx RTOS workspace: applications, libraries, configuration and tools of this
 # repository (directories below), except components with own LICENSE.spdx
 # (kernel/tools/licenses.py). Directories of projects added to the workspace
-# need own LICENSE.spdx (warning of build otherwise), e.g. projects/<name>/LICENSE.spdx.
+# need own LICENSE.spdx (warning of build otherwise), e.g. projects/<name>/LICENSE.spdx,
+# the same for own sources of packages: packages/<source>/LICENSE.spdx.
 PackageName: dnx RTOS workspace
 PackageDownloadLocation: git+https://github.com/devdnl/dnx-rtos-workspace.git
 PackageLicenseDeclared: MIT
 PackageCopyrightText: Copyright (C) Daniel Zorychta <daniel.zorychta@gmail.com>
-FilesMatch: build/* common/* projects/example/* projects/hil/* sim-env/* tools/* utils/*
+FilesMatch: build/* packages/dnx/* projects/example/* projects/hil/* sim-env/* tools/* utils/*

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_SHUTDOWN = $(COMMON_APPS)/
-include $(COMMON_APPS)/shutdown/Makefile.in
+PROG_ROOT_SHUTDOWN = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/shutdown/Makefile.in

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_AUTH = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/auth/Makefile.in
+LIB_ROOT_AUTH = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/auth/Makefile.in

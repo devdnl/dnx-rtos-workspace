@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_FREE = $(COMMON_APPS)/
-include $(COMMON_APPS)/free/Makefile.in
+PROG_ROOT_FREE = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/free/Makefile.in

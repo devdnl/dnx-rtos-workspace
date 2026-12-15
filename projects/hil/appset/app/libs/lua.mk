@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_LUA = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/lua/Makefile.in
+LIB_ROOT_LUA = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/lua/Makefile.in

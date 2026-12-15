@@ -34,7 +34,7 @@ Directories:
   the model file, see [Writing device models](#writing-device-models),
 - Service manager: when the host directory (`--hostfs host=<dir>`) contains
   `initsys` with unit files, `siminit` starts `initsys -d /host/initsys` instead of
-  shells and netmgr (see `common/apps/initsys/README.md`).
+  shells and netmgr (see `packages/dnx/apps/initsys/README.md`).
 - `tests/` – test programs executed in dnx RTOS (e.g. `lua /host/gpio.lua`),
 - `testappset/` – test appset linked with the simulator by `make test-sim`
   (`SIM_APPSETS`, mounted by `siminit` in `/opt/testappset`, program

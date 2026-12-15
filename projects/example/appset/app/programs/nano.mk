@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_NANO = $(COMMON_APPS)/
-include $(COMMON_APPS)/nano/Makefile.in
+PROG_ROOT_NANO = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/nano/Makefile.in

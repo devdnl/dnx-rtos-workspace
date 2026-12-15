@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_USBDEVMOUSE = $(COMMON_APPS)/
-include $(COMMON_APPS)/usbdevmouse/Makefile.in
+PROG_ROOT_USBDEVMOUSE = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/usbdevmouse/Makefile.in

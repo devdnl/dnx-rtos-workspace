@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_WC = $(COMMON_APPS)/
-include $(COMMON_APPS)/wc/Makefile.in
+PROG_ROOT_WC = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/wc/Makefile.in

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_UDSTEST = $(COMMON_APPS)/
-include $(COMMON_APPS)/udstest/Makefile.in
+PROG_ROOT_UDSTEST = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/udstest/Makefile.in

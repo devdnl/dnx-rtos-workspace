@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_IOSTAT = $(COMMON_APPS)/
-include $(COMMON_APPS)/iostat/Makefile.in
+PROG_ROOT_IOSTAT = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/iostat/Makefile.in

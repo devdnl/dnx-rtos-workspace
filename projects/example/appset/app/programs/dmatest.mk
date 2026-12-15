@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_DMATEST = $(COMMON_APPS)/
-include $(COMMON_APPS)/dmatest/Makefile.in
+PROG_ROOT_DMATEST = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/dmatest/Makefile.in

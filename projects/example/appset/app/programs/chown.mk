@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_CHOWN = $(COMMON_APPS)/
-include $(COMMON_APPS)/chown/Makefile.in
+PROG_ROOT_CHOWN = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/chown/Makefile.in

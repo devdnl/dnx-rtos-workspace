@@ -46,13 +46,15 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
 - `projects/example/appset/app/`, `projects/example/appset/btl/` — user-space
   application sets (only programs and libraries, built by `tools/appset`; the
   simulator appset is built from `appset/app` with `config/sim-appset`)
-  - `programs/<prog>.mk` pulls in a program from `common/apps/`;
+  - `programs/<prog>.mk` pulls in a program of `packages/<source>/apps/`;
     `programs/<prog>/` program specific to this appset (`initd`, `siminit`,
     `bootloader`)
-  - `libs/<lib>.mk` pulls in libraries from `common/libs/`; `libs/liblocal/` local lib
+  - `libs/<lib>.mk` pulls in libraries of `packages/<source>/libs/`; `libs/liblocal/` local lib
 - `tools/appset/` — appset build base: `Makefile` (`APPSET_DIR`, `CONFIG_DIR`,
   `BUILD_DIR`), default appset configuration `config/`, `addapps.sh` (generates
-  program registration), `find_global_vars.sh`, `memory_layout.ld`.
+  program registration), `find_global_vars.sh`, `memory_layout.ld`,
+  `appsetedit.lua` (appset editor: adds/removes `.mk` files of packages,
+  `make edit-<project>-app-appset`, see `tools/appset/README.md`).
 - `tools/romfs/` — ROMFS build base: `Makefile` (`ROMFS_DIR`, `CONFIG_DIR`,
   `BUILD_DIR`) and default ROMFS configuration `config/`.
 - `tools/drvset/` — drvset build base (drivers built separately from the
@@ -62,9 +64,13 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   `drvset_check.py` (offline check against kernel image), example driver
   `example/`, tests `test/`; ABI parts are in `kernel/src/drvset/`. Top-level
   targets `build-app-drvset`, `test-drvset`.
-- `common/apps/` — programs shared by appsets, one directory per program
-  (`Makefile.in` + sources).
-- `common/libs/` — libraries shared by appsets: `libc` (the dnx user-space
+- `packages/<source>/` — packages (programs and libraries) shared by appsets
+  and projects; source `dnx` = packages of dnx RTOS (synchronized with the
+  workspace), other sources are own packages of projects. Each package has
+  `pkg.lua` (description, category, dependencies: `depends` libraries).
+- `packages/dnx/apps/` — programs shared by appsets, one directory per program
+  (`Makefile.in`, `pkg.lua` + sources).
+- `packages/dnx/libs/` — libraries shared by appsets: `libc` (the dnx user-space
   libc: `stdio.h`, `dnx/misc.h`, `dnx/os.h`, `dnx/thread.h`, …), `bs`, `lua`,
   `zlib`, `llist`, `fpkg`, `crc`, `md5`, `sha*`, `http-parser`, `libmqtt`, `auth`
   (accounts like in Linux: public `passwd` file
@@ -252,14 +258,14 @@ Notes:
   models are visible from the host with it. `sim-env/models/netdev.lua` is an
   IPv4 stack in Lua for device models (ARP, ICMP echo, UDP, TCP),
   `udp_sensor.lua` an example (UDP broadcast sensor). Program `nc`
-  (`common/apps/nc`) is a simple netcat (TCP/UDP client and server).
-- Program `tar` (`common/apps/tar`): ustar archives with pax headers for long
+  (`packages/dnx/apps/nc`) is a simple netcat (TCP/UDP client and server).
+- Program `tar` (`packages/dnx/apps/tar`): ustar archives with pax headers for long
   names, gzip by zlib (`-z`; reading detects gzip). Compression uses a 4 KiB
   deflate window and memory level 4 (~30 KiB RAM, `COMPRESS_*` in `tar.c`),
   decompression needs ~45 KiB (32 KiB window). Regular files and directories
   only (no links, devices; mtime not restored: no `utime()` in libc).
   `-f -` is stdin/stdout (`tar -czf - /etc | nc ...`).
-- File tools in `common/apps`: `find` (tests `-name/-iname/-path/-type/-size/
+- File tools in `packages/dnx/apps`: `find` (tests `-name/-iname/-path/-type/-size/
   -mtime/-mmin/-newer/-empty`, actions `-print/-delete/-exec CMD {} ';'`,
   operators `! -a -o ( )`, `-maxdepth/-mindepth/-depth`; `-exec` starts the
   command by `process_create()` with arguments in single quotes),
@@ -442,8 +448,10 @@ both C preprocessor and make**. Rules:
   for a new file if unclear.
 - Code, comments and commit messages are in English. Commit messages are short
   sentences ending with a period, e.g. `Fix in the VFS.`, `Improvements in df.`\
-- Formatting for Lua scripts should be done by using command line:
-  `stylua --indent-type Spaces --column-width 120 <file>`.
+- Formatting of Lua scripts is defined by `.stylua.toml` (4-space indent,
+  120 columns). Run `stylua -s <file>` on Lua files you change (`-s` searches
+  the configuration in parent directories when StyLua is not started in the
+  workspace root); do not reformat files you did not otherwise touch.
 
 ## Kernel-side conventions (`kernel/src`)
 
@@ -524,18 +532,20 @@ Programs must not depend on the kernel flag; use the libc flag or the
 
 ## Appset-side conventions (programs and libraries)
 
-- A program shared by appsets is a directory `common/apps/<name>/` with a
-  `Makefile.in` listing sources:
+- A program shared by appsets is a directory `packages/<source>/apps/<name>/`
+  (dnx programs: `packages/dnx/apps`) with a `Makefile.in` listing sources:
   ```make
   CSRC_PROGRAMS   += $(PROG_ROOT_<NAME>)<name>/<name>.c
   CXXSRC_PROGRAMS +=
   HDRLOC_PROGRAMS +=
   ```
-  An appset contains it by `programs/<name>.mk` (add the file to each
-  appset that should have the program):
+  and `pkg.lua` (`description`, `category`, `depends` = needed libraries,
+  keep it up to date when includes of libraries change). An appset contains it
+  by `programs/<name>.mk` (add it to each appset that should have the program,
+  e.g. by `tools/appset/appsetedit.lua --add-prog <name> -d <appset>`):
   ```make
-  PROG_ROOT_<NAME> = $(COMMON_APPS)/
-  include $(COMMON_APPS)/<name>/Makefile.in
+  PROG_ROOT_<NAME> = $(PACKAGES)/dnx/apps/
+  include $(PACKAGES)/dnx/apps/<name>/Makefile.in
   ```
   A program specific to one appset is a directory `programs/<name>/` with
   the same `Makefile.in` (`PROG_ROOT_<NAME>` is set to `<appset>/programs/` by
@@ -560,14 +570,14 @@ Programs must not depend on the kernel flag; use the libc flag or the
   dynamically allocated memory. The build enforces this with
   `tools/appset/find_global_vars.sh` (any `.bss`/`.data` symbol fails the build).
   `const` data in flash is fine.
-- Programs use the dnx libc from `common/libs/libc` (POSIX-like API,
+- Programs use the dnx libc from `packages/dnx/libs/libc` (POSIX-like API,
   `<dnx/os.h>`, `<dnx/misc.h>`, `<dnx/thread.h>`). Mind the small stack and
   heap — avoid large local arrays; prefer `malloc` or `global->` buffers.
   Big I/O buffers of block device or file transfers should be allocated by
   `posix_memalign()` with alignment `sysconf(_SC_LEVEL1_DCACHE_LINESIZE)`
   (at least `sizeof(void *)`), so DMA transfers on CPUs with data cache
   (STM32F7/H7) do not need kernel bounce buffers (see `dd`, `cp`).
-- libc streams (`common/libs/libc/source/stream.c`): regular files are fully
+- libc streams (`packages/dnx/libs/libc/source/stream.c`): regular files are fully
   buffered (`BUFSIZ`, buffer allocated at the first read/write), other files
   (terminals, pipes, devices) and `stderr` are unbuffered, so programs that
   read keys from the terminal, share a descriptor with a child process or mix
@@ -604,13 +614,13 @@ Programs must not depend on the kernel flag; use the libc flag or the
   are never joined. A killed process (`process_kill()`) that is not detached
   must be waited for by `process_wait()`, like a process that finished itself;
   its exit status is `PROCESS_STATUS_KILLED` (137).
-- A shared library lives in `common/libs/<lib>/` with a `Makefile.in`
-  (`CSRC_LIB`, `CXXSRC_LIB`, `HDRLOC_LIB`) and is linked into an appset by
-  `libs/<lib>.mk` (`LIB_ROOT_<NAME> = $(COMMON_LIBS)/`,
-  `include $(COMMON_LIBS)/<lib>/Makefile.in`). Changes in `common/libs` affect
-  both appsets.
+- A shared library lives in `packages/<source>/libs/<lib>/` with a `Makefile.in`
+  (`CSRC_LIB`, `CXXSRC_LIB`, `HDRLOC_LIB`) and `pkg.lua`, and is linked into an
+  appset by `libs/<lib>.mk` (`LIB_ROOT_<NAME> = $(PACKAGES)/dnx/libs/`,
+  `include $(PACKAGES)/dnx/libs/<lib>/Makefile.in`). Changes of libraries affect
+  all appsets that contain them.
 - Full-screen terminal programs (`nano`, `mc`, `dialog`, `tuidemo`) use
-  `common/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
+  `packages/dnx/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
   screen buffers with differential refresh (slow serial links), key decoder
   (xterm/VT100/minicom sequences, Esc+digit as F key), modal boxes
   (`tui_msgbox`, `tui_question`, `tui_inputbox`, …) and `tui_suspend`/
@@ -625,11 +635,11 @@ Programs must not depend on the kernel flag; use the libc flag or the
   (single/double quotes, backslash; quoted parts are joined). `system()` passes
   the command to `__LIBC_SYSTEM_PROG__` (`dsh -e`) as one single-quoted
   argument.
-- Lua (third-party, keep changes minimal): `common/libs/lua/ldnxlib.c` adds
+- Lua (third-party, keep changes minimal): `packages/dnx/libs/lua/ldnxlib.c` adds
   `io.popen()` (program started without shell; output/input through a
   temporary file in `/run`, so it is not streamed). configtool runs on the
   target with `lua configtool-cli.lua <config.h>` and the `dialog` program.
-- `common/libs/luadnx` (MIT) contains Lua bindings to dnx services, preloaded
+- `packages/dnx/libs/luadnx` (MIT) contains Lua bindings to dnx services, preloaded
   by the `lua` program with `luadnx_openlibs()`: `lfs` (LuaFileSystem 1.8
   compatible), `dnx.sys` (system info, memory, CPU load, syslog, reboot,
   sleep), `dnx.proc` (spawn/run/wait/kill, process and thread statistics) and
@@ -638,7 +648,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   the kernel is built without the SPI driver). Functions return
   `nil, message, errno` on error. Do not duplicate Lua standard library
   functionality there. Test script:
-  `common/libs/luadnx/test/luadnx_test.lua` (run on target).
+  `packages/dnx/libs/luadnx/test/luadnx_test.lua` (run on target).
 
 ## Working rules for agents
 

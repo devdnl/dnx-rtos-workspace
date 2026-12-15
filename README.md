@@ -2,12 +2,12 @@
 
 ## Overview
 The dnx RTOS workspace is a set of operating system (dnx RTOS), application sets (appset),
-common libraries, configuration and tools. The purpose of this repository is an example of basic
+packages (programs and libraries), configuration and tools. The purpose of this repository is an example of basic
 system configuration and as a reference project. Repository constructed in that way
 allows user to create many different projects in single repository (directories
 `projects/<name>`, see [Projects](#projects)). It is much easier to keep system up-to-date
 and also is much easier to create multi-processor projects, because programs and libraries
-(`common/`) can be shared between particular projects.
+(`packages/`) can be shared between particular projects.
 
 ### What is dnx RTOS
 dnx RTOS is a general purpose operating system for small (mostly 32-bit)
@@ -97,7 +97,7 @@ reference set of programs, e.g.:
 - network: `ifconfig`, `netmgr`, `ping`, `ethstat`, `canstat`, `httpsrv` (HTTP
   server with Lua scripting), `ftpd`, `telnetd`, `sntpd`, `mqtt_broker`
   (`telnetd`, `ftpd`, `mqtt_broker` and `login` accept accounts of the
-  `passwd`/`shadow` files managed by `passwd`, see `common/libs/auth/auth.h`;
+  `passwd`/`shadow` files managed by `passwd`, see `packages/dnx/libs/auth/auth.h`;
   lines of the default files can be created on PC by `tools/mkpasswd.py`),
 - users: `su`, `sudo`, `id`, `whoami`, `chown`, `chmod`, `passwd` (optional users and
   file permissions: kernel `__OS_ENABLE_PERMISSIONS__`, libc
@@ -114,17 +114,27 @@ The `initd` program is started by the kernel as the first process and is
 responsible for initializing drivers, mounting file systems and starting the
 user programs (in the simulator the `siminit` program is used instead).
 
-Sources of programs shared by appsets are placed in `common/apps/<name>/`. An
-appset contains a program by the file `<appset>/programs/<name>.mk`:
+Programs and libraries shared by appsets and projects are packages placed in
+`packages/<source>/apps/<name>/` (programs) and `packages/<source>/libs/<name>/`
+(libraries). The source `dnx` contains packages of dnx RTOS (updated with the
+workspace), other sources are own packages of projects shared by projects of the
+workspace (e.g. `packages/machine/`, with own `LICENSE.spdx`). An appset contains
+a program by the file `<appset>/programs/<name>.mk`:
 ```make
-PROG_ROOT_CAT = $(COMMON_APPS)/
-include $(COMMON_APPS)/cat/Makefile.in
+PROG_ROOT_CAT = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/cat/Makefile.in
 ```
 Programs specific to a single appset are directories in `<appset>/programs/`
 with `Makefile.in` (`initd`, `siminit`, `bootloader`, `PROG_ROOT_<NAME>` is
 set by the build). All programs of the appset are built except programs listed
 in `__PROGRAMS_EXCLUDE_LIST__` of the appset configuration
 (`config/<appset>/programs/programs_flags.h` of the project).
+
+Packages are added to and removed from an appset by
+the appset editor `tools/appset/appsetedit.lua` (TUI by the `dialog` program),
+e.g. `make edit-example-app-appset` (also `edit-<project>-btl-appset`,
+`edit-<project>-sim-appset`), the editor shows packages by categories, see
+`tools/appset/README.md`.
 
 The program name (command) is the name of the `.mk` file or of the program
 directory and can contain `.` and `-` (e.g. `mkfs.eefs`). The program source
@@ -172,8 +182,8 @@ twice. `df` shows the partition size (memory region of the `MEMBLOCK` device,
 `__PROJ_APPSET_TABLE_SIZE__` of the kernel configuration for the main appset)
 and the space used by the appset image.
 
-### Common libraries
-The `common/libs` directory contains libraries shared by all appsets (and by
+### Libraries
+The `packages/dnx/libs` directory contains libraries shared by all appsets (and by
 possible other sub projects): `libc` (dnx RTOS C library: POSIX-like API,
 buffered streams — regular files are fully buffered, terminals, pipes, devices
 and `stderr` unbuffered, `setvbuf()` selects other mode), `lua`, `zlib`,
@@ -182,8 +192,8 @@ and `stderr` unbuffered, `setvbuf()` selects other mode), `lua`, `zlib`,
 `conf_parser`, `libtui` (text user interface), `llist`, `tinyexpr`, `utcl`,
 `crc`, `chsum`, `md5`, `sha1`, `sha256` and `auth` (user authentication:
 `passwd`/`shadow` files with PBKDF2-SHA256 hashes, limit of failed logins). Libraries are attached to particular appset by
-makefiles placed in `<appset>/libs` (`<name>.mk`: `LIB_ROOT_<NAME> = $(COMMON_LIBS)/` and
-`include $(COMMON_LIBS)/<name>/Makefile.in`), local libraries of the appset are
+makefiles placed in `<appset>/libs` (`<name>.mk`: `LIB_ROOT_<NAME> = $(PACKAGES)/<source>/libs/` and
+`include $(PACKAGES)/<source>/libs/<name>/Makefile.in`), local libraries of the appset are
 directories with `Makefile.in` (e.g. `projects/example/appset/app/libs/liblocal`).
 
 ### Board Support Packages
@@ -198,8 +208,9 @@ Configuration of a project for a selected board is stored in a single BSP file
 - `posix-sim.bsp` – POSIX simulator (`config/sim-*`).
 
 ### Workspace structure
-- `common/apps` – programs shared between appsets and projects,
-- `common/libs` – libraries shared between appsets and projects,
+- `packages/dnx/apps` – programs of dnx RTOS shared between appsets and projects,
+- `packages/dnx/libs` – libraries of dnx RTOS shared between appsets and projects,
+- `packages/<source>` – own packages of projects (`apps/`, `libs/`),
 - `kernel` – dnx RTOS kernel (git submodule),
 - `projects` – projects of the workspace, one directory per project (see
   [Projects](#projects)): `example` (reference project: application, boot
@@ -267,7 +278,7 @@ them together: its targets build the projects of the processors by the macro
 projects of the processors do not depend on the product (a processor can be
 used by another product); definitions given by the product are passed by
 `PRODUCT_DEFS` (added to `APPSET_DEFS` of the project), code shared by the
-processors (e.g. their protocol) is a library in `common/libs`:
+processors (e.g. their protocol) is a library of own packages, e.g. `packages/machine/libs`:
 ```make
 # projects/machine/project.mk
 include tools/workspace.mk

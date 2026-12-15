@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_GREP = $(COMMON_APPS)/
-include $(COMMON_APPS)/grep/Makefile.in
+PROG_ROOT_GREP = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/grep/Makefile.in

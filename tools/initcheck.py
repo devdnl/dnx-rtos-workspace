@@ -48,7 +48,7 @@ import tempfile
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKSPACE = os.path.dirname(TOOLS_DIR)
 
-GPIO_PORTS_MAX = 32  # the same as in common/apps/initsys/initsys.c
+GPIO_PORTS_MAX = 32  # the same as in packages/dnx/apps/initsys/initsys.c
 DRIVER_SPEC_LEN = 128
 DEFAULT_ROMFS = "memory_address=0x08080000,block_size=0x80000,access=rdonly"
 SIM_TIMEOUT = 30

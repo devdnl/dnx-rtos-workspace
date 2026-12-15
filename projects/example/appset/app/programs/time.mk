@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_TIME = $(COMMON_APPS)/
-include $(COMMON_APPS)/time/Makefile.in
+PROG_ROOT_TIME = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/time/Makefile.in

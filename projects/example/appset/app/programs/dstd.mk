@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_DSTD = $(COMMON_APPS)/
-include $(COMMON_APPS)/dstd/Makefile.in
+PROG_ROOT_DSTD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/dstd/Makefile.in

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_LUAC = $(COMMON_APPS)/
-include $(COMMON_APPS)/luac/Makefile.in
+PROG_ROOT_LUAC = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/luac/Makefile.in

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_HTTP_PARSER = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/http-parser/Makefile.in
+LIB_ROOT_HTTP_PARSER = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/http-parser/Makefile.in

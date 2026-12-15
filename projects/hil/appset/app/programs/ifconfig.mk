@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_IFCONFIG = $(COMMON_APPS)/
-include $(COMMON_APPS)/ifconfig/Makefile.in
+PROG_ROOT_IFCONFIG = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/ifconfig/Makefile.in

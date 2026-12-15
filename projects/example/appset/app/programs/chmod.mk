@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_CHMOD = $(COMMON_APPS)/
-include $(COMMON_APPS)/chmod/Makefile.in
+PROG_ROOT_CHMOD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/chmod/Makefile.in

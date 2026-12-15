@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_LOGIN = $(COMMON_APPS)/
-include $(COMMON_APPS)/login/Makefile.in
+PROG_ROOT_LOGIN = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/login/Makefile.in

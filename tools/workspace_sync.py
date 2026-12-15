@@ -7,7 +7,7 @@
 #          tools/workspace_sync.toml) and done in steps:
 #
 #            1. files: directories and files of the workspace ([[sync]]
-#               entries: tools, common libraries and programs, appsets, ...)
+#               entries: tools, packages of dnx (packages/dnx), appsets, ...)
 #               are copied to the project (mode "mirror" or "update")
 #            2. kernel: the kernel is checked out from git (branch, tag,
 #               commit or the commit used by the workspace) or copied from a

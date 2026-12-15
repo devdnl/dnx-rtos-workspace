@@ -31,8 +31,8 @@
 #
 #   make -C tools/appset all APPSET_DIR=<appset> [CONFIG_DIR=<config>] [BUILD_DIR=<build>]
 #
-#   APPSET_DIR  appset directory: programs/ and libs/ (*.mk files of common
-#               programs and libraries, directories of local ones)
+#   APPSET_DIR  appset directory: programs/ and libs/ (*.mk files of
+#               packages/<source>/{apps,libs}, directories of local ones)
 #   CONFIG_DIR  appset configuration (default: tools/appset/config)
 #   BUILD_DIR   build directory (default: build/<appset name>)
 #   APPSET_DEFS definitions added to build/defs.h: NAME (#define NAME) or NAME=VALUE
@@ -48,8 +48,12 @@
 # workspace and base paths
 BASE_DIR    := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 WORKSPACE   := $(abspath $(BASE_DIR)/../..)
-COMMON_APPS := $(WORKSPACE)/common/apps
-COMMON_LIBS := $(WORKSPACE)/common/libs
+# packages of the workspace: packages/<source>/apps/<name>, packages/<source>/libs/<name>
+# (dnx: packages of dnx RTOS), sources sorted, dnx is the last one (include paths)
+PACKAGES         := $(WORKSPACE)/packages
+PACKAGE_SOURCES  := $(filter-out dnx,$(sort $(notdir $(patsubst %/,%,$(wildcard $(PACKAGES)/*/))))) dnx
+PACKAGES_APPS    := $(wildcard $(foreach s,$(PACKAGE_SOURCES),$(PACKAGES)/$(s)/apps))
+PACKAGES_LIBS    := $(wildcard $(foreach s,$(PACKAGE_SOURCES),$(PACKAGES)/$(s)/libs))
 
 # name and value of definition of APPSET_DEFS (NAME or NAME=VALUE)
 defs_name  = $(firstword $(subst =, ,$(1)))
@@ -293,7 +297,7 @@ OBJ_PATH = $(TARGET_DIR_NAME)/$(TARGET)/$(OBJ_DIR_NAME)
 
 # defines objects localizations (sources and header paths are absolute: PROG_ROOT_<NAME>,
 # LIB_ROOT_<NAME>, generated files)
-HDRLOC           = $(APP_LOC) $(HDRLOC_PROGRAMS) $(COMMON_APPS) $(HDRLOC_LIB) $(COMMON_LIBS)
+HDRLOC           = $(APP_LOC) $(HDRLOC_PROGRAMS) $(PACKAGES_APPS) $(HDRLOC_LIB) $(PACKAGES_LIBS)
 
 # defines all C and C++ sources (other entries, e.g. empty root paths, are ignored)
 CSRC             = $(filter %.$(C_EXT),$(CSRC_PROGRAMS) $(CSRC_LIB))
@@ -388,7 +392,7 @@ quickcheck : check_appset generate
 	              --enable=warning,style,performance,portability,missingInclude \
 	              --force --inconclusive \
 	              --include=$(CONFIG_DIR)/project/project_flags.h \
-	              -I $(COMMON_LIBS)/libc/include/dnx \
+	              -I $(PACKAGES)/dnx/libs/libc/include/dnx \
 	              $(CSRC) $(CXXSRC)
 
 ####################################################################################################

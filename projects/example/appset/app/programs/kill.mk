@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_KILL = $(COMMON_APPS)/
-include $(COMMON_APPS)/kill/Makefile.in
+PROG_ROOT_KILL = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/kill/Makefile.in

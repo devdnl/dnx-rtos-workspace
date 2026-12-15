@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_PASSWD = $(COMMON_APPS)/
-include $(COMMON_APPS)/passwd/Makefile.in
+PROG_ROOT_PASSWD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/passwd/Makefile.in

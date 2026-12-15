@@ -91,6 +91,7 @@ help ::
 	@$(ECHO) "                       tools/create_tap.sh, options: SIM_OPTS=...)"
 	@$(ECHO) "   attach-sim          attach gdbserver (port SIM_GDB_PORT=$(SIM_GDB_PORT)) to running simulator for debugger"
 	@$(ECHO) "   config-sim-kernel   simulator kernel configuration (also config-sim-appset, config-sim-romfs)"
+	@$(ECHO) "   edit-sim-appset     add/remove programs and libraries of simulator's appset"
 	@$(ECHO) ""
 
 .PHONY : build-sim
@@ -166,6 +167,10 @@ config-sim-kernel :
 .PHONY : config-sim-appset
 config-sim-appset :
 	@$(call config_appset, $(SIM_APPSET_CONFIG))
+
+.PHONY : edit-sim-appset
+edit-sim-appset :
+	@$(call edit_appset, $(SIM_APPSET_DIR))
 
 .PHONY : config-sim-romfs
 config-sim-romfs :

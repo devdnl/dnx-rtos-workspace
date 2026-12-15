@@ -59,6 +59,7 @@ help ::
 	@$(ECHO) "   install-btl         install (flash) bootloader"
 	@$(ECHO) "   config-btl-kernel   bootloader kernel configuration"
 	@$(ECHO) "   config-btl-appset   bootloader appset configuration"
+	@$(ECHO) "   edit-btl-appset     add/remove programs and libraries of bootloader's appset"
 ifdef TARGET_APP_MK
 	@$(ECHO) "   build-all           build application with bootloader in single hex file"
 	@$(ECHO) "   install             install (flash) bootloader and application"
@@ -100,6 +101,10 @@ config-btl-kernel :
 .PHONY : config-btl-appset
 config-btl-appset :
 	@$(call config_appset, $(BTL_APPSET_CONFIG))
+
+.PHONY : edit-btl-appset
+edit-btl-appset :
+	@$(call edit_appset, $(BTL_APPSET_DIR))
 
 # application with bootloader (targets of the application: tools/target_app.mk)
 ifdef TARGET_APP_MK

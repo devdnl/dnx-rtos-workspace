@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_RM = $(COMMON_APPS)/
-include $(COMMON_APPS)/rm/Makefile.in
+PROG_ROOT_RM = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/rm/Makefile.in

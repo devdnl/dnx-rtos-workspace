@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_FDISK = $(COMMON_APPS)/
-include $(COMMON_APPS)/fdisk/Makefile.in
+PROG_ROOT_FDISK = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/fdisk/Makefile.in

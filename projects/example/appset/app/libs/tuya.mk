@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_TUYA = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/tuya/Makefile.in
+LIB_ROOT_TUYA = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/tuya/Makefile.in

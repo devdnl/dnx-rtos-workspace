@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_HEXDUMP = $(COMMON_APPS)/
-include $(COMMON_APPS)/hexdump/Makefile.in
+PROG_ROOT_HEXDUMP = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/hexdump/Makefile.in

@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_TMUX = $(COMMON_APPS)/
-include $(COMMON_APPS)/tmux/Makefile.in
+PROG_ROOT_TMUX = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/tmux/Makefile.in

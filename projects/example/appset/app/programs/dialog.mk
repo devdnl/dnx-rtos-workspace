@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_DIALOG = $(COMMON_APPS)/
-include $(COMMON_APPS)/dialog/Makefile.in
+PROG_ROOT_DIALOG = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/dialog/Makefile.in

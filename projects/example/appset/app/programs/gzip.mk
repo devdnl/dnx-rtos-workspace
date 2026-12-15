@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_GZIP = $(COMMON_APPS)/
-include $(COMMON_APPS)/gzip/Makefile.in
+PROG_ROOT_GZIP = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/gzip/Makefile.in

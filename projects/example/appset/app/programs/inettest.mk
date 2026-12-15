@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_INETTEST = $(COMMON_APPS)/
-include $(COMMON_APPS)/inettest/Makefile.in
+PROG_ROOT_INETTEST = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/inettest/Makefile.in

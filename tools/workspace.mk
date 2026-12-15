@@ -99,6 +99,7 @@ CONFIGTOOL     ?= $(SHELL) ./kernel/tools/configtool.sh
 FLASH_CPU      ?= $(SHELL) ./tools/flash.sh
 MKFPKG         ?= $(PYTHON3) ./kernel/tools/mkfpkg.py
 APPSET_BASE    ?= tools/appset
+APPSETEDIT     ?= lua ./tools/appset/appsetedit.lua
 ROMFS_BASE     ?= tools/romfs
 MKLINKERSCRIPT ?= $(SHELL) ./tools/create_linker_script.sh
 SYNCDIR        ?= $(PYTHON3) ./kernel/tools/syncdir.py
@@ -278,6 +279,12 @@ endef
 define config_appset
 	$(eval $@_CONFIG_NAME = $(1))
 	$(CONFIGTOOL) $(call config_dir,${$@_CONFIG_NAME})/config.h
+endef
+
+# define macro used to edit programs and libraries of appset (tools/appset/appsetedit.lua): appset
+# directory
+define edit_appset
+	$(APPSETEDIT) $(strip $(1))
 endef
 
 # define macro used to configure romfs

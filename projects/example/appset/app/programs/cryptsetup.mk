@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_CRYPTSETUP = $(COMMON_APPS)/
-include $(COMMON_APPS)/cryptsetup/Makefile.in
+PROG_ROOT_CRYPTSETUP = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/cryptsetup/Makefile.in

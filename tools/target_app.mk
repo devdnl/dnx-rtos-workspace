@@ -73,6 +73,7 @@ help ::
 	@$(ECHO) "   config-app-kernel   application kernel configuration"
 	@$(ECHO) "   config-app-appset   application appset configuration"
 	@$(ECHO) "   config-app-romfs    application romfs configuration"
+	@$(ECHO) "   edit-app-appset     add/remove programs and libraries of application's appset"
 	@$(ECHO) "   initcheck-app       check start configuration of initsys (tools/initcheck.py)"
 	@$(ECHO) "   appset-rungens      run generators of application's appset"
 	@$(ECHO) ""
@@ -140,6 +141,10 @@ config-app-kernel :
 .PHONY : config-app-appset
 config-app-appset :
 	@$(call config_appset, $(APP_APPSET_CONFIG))
+
+.PHONY : edit-app-appset
+edit-app-appset :
+	@$(call edit_appset, $(APP_APPSET_DIR))
 
 .PHONY : config-app-romfs
 config-app-romfs :

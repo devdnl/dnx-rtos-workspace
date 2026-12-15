@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_LIBC = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/libc/Makefile.in
+LIB_ROOT_LIBC = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/libc/Makefile.in

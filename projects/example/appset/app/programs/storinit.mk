@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_STORINIT = $(COMMON_APPS)/
-include $(COMMON_APPS)/storinit/Makefile.in
+PROG_ROOT_STORINIT = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/storinit/Makefile.in

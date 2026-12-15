@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_SUDO = $(COMMON_APPS)/
-include $(COMMON_APPS)/sudo/Makefile.in
+PROG_ROOT_SUDO = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/sudo/Makefile.in

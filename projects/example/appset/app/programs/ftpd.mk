@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-PROG_ROOT_FTPD = $(COMMON_APPS)/
-include $(COMMON_APPS)/ftpd/Makefile.in
+PROG_ROOT_FTPD = $(PACKAGES)/dnx/apps/
+include $(PACKAGES)/dnx/apps/ftpd/Makefile.in

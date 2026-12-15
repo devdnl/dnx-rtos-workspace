@@ -1,4 +1,4 @@
 # Makefile for GNU make
 
-LIB_ROOT_CHSUM = $(COMMON_LIBS)/
-include $(COMMON_LIBS)/chsum/Makefile.in
+LIB_ROOT_CHSUM = $(PACKAGES)/dnx/libs/
+include $(PACKAGES)/dnx/libs/chsum/Makefile.in
