@@ -18,7 +18,7 @@
 
             return {
                 description = "HTTP server with Lua script support",
-                category    = "network",
+                category    = "network",        -- or { "network", "security" }
                 depends     = { "lua", "bs" },  -- libraries (optional)
                 essential   = true,             -- library needed by all (optional)
             }
@@ -264,10 +264,10 @@ end
 -- @brief  Load description of package (pkg.lua). The file is loaded in empty
 --         environment (data only).
 -- @param  path     path of pkg.lua
--- @return package table (description, category, depends, essential), error
+-- @return package table (description, categories, depends, essential), error
 --------------------------------------------------------------------------------
 local function load_pkg(path)
-    local pkg = { description = "", category = NO_CATEGORY, depends = {}, essential = false }
+    local pkg = { description = "", categories = { NO_CATEGORY }, depends = {}, essential = false }
 
     if not file_exists(path) then
         return pkg, nil
@@ -287,8 +287,19 @@ local function load_pkg(path)
         pkg.description = t.description
     end
 
+    -- category: name or array of names
+    local cats = {}
     if type(t.category) == "string" and t.category ~= "" then
-        pkg.category = t.category
+        cats[1] = t.category
+    elseif type(t.category) == "table" then
+        for _, c in ipairs(t.category) do
+            if type(c) == "string" and c ~= "" then
+                cats[#cats + 1] = c
+            end
+        end
+    end
+    if #cats > 0 then
+        pkg.categories = cats
     end
 
     pkg.essential = t.essential == true
@@ -302,6 +313,24 @@ local function load_pkg(path)
     end
 
     return pkg, nil
+end
+
+--------------------------------------------------------------------------------
+-- @brief  Check that package is in category.
+-- @param  pkg      package
+-- @param  category category or nil (any)
+-- @return true if package is in category
+--------------------------------------------------------------------------------
+local function in_category(pkg, category)
+    if category == nil then
+        return true
+    end
+    for _, c in ipairs(pkg.categories) do
+        if c == category then
+            return true
+        end
+    end
+    return false
 end
 
 --------------------------------------------------------------------------------
@@ -857,8 +886,8 @@ local function print_list(state, category)
         local rows = {}
         for id in pairs(k.selected) do
             local pkg = k.avail[id]
-            if category == nil or pkg.category == category then
-                rows[#rows + 1] = { pkg.name, pkg.source, pkg.category, pkg.description }
+            if in_category(pkg, category) then
+                rows[#rows + 1] = { pkg.name, pkg.source, table.concat(pkg.categories, ","), pkg.description }
             end
         end
         if category == nil then
@@ -875,7 +904,7 @@ local function print_list(state, category)
         end)
 
         for _, r in ipairs(rows) do
-            print(string.format("  %-22s %-10s %-12s %s", r[1], r[2], r[3], r[4]))
+            print(string.format("  %-22s %-10s %-18s %s", r[1], r[2], r[3], r[4]))
         end
     end
 end
@@ -892,14 +921,14 @@ local function print_available(state, category)
         print(kind.title .. ":")
         for _, id in ipairs(sorted_keys(k.avail)) do
             local pkg = k.avail[id]
-            if category == nil or pkg.category == category then
+            if in_category(pkg, category) then
                 print(
                     string.format(
-                        "%s %-22s %-10s %-12s %s",
+                        "%s %-22s %-10s %-18s %s",
                         (k.selected and k.selected[id]) and "*" or " ",
                         pkg.name,
                         pkg.source,
-                        pkg.category,
+                        table.concat(pkg.categories, ","),
                         pkg.description
                     )
                 )
@@ -1023,7 +1052,9 @@ end
 local function categories(k)
     local set = {}
     for _, pkg in pairs(k.avail) do
-        set[pkg.category] = true
+        for _, c in ipairs(pkg.categories) do
+            set[c] = true
+        end
     end
     return sorted_keys(set)
 end
@@ -1042,7 +1073,7 @@ local function edit_category(state, kind, category)
     -- packages of the category (orphans only in ALL, they can be removed)
     local ids = {}
     for id, pkg in pairs(k.avail) do
-        if category == ALL or pkg.category == category then
+        if category == ALL or in_category(pkg, category) then
             ids[#ids + 1] = id
         end
     end
@@ -1053,7 +1084,7 @@ local function edit_category(state, kind, category)
         local pkg = k.avail[id]
         local text = pkg.description
         if category == ALL then
-            text = "[" .. pkg.category .. "] " .. text
+            text = "[" .. table.concat(pkg.categories, ", ") .. "] " .. text
         end
         if #pkg.depends > 0 then
             text = text .. " {" .. table.concat(pkg.depends, ", ") .. "}"
@@ -1178,7 +1209,9 @@ local function edit_kind(state, kind)
             end
         end
         for id, pkg in pairs(k.avail) do
-            stat(pkg.category, id)
+            for _, c in ipairs(pkg.categories) do
+                stat(c, id)
+            end
             stat(ALL, id)
         end
 

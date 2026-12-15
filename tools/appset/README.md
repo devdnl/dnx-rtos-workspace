@@ -122,7 +122,8 @@ or directly (project targets of own appsets: `$(call edit_appset,<appset directo
 lua tools/appset/appsetedit.lua projects/example/appset/app
 ```
 Programs and libraries are selected by categories (menu `All` and the
-categories of packages, number of selected packages in each one). The
+categories of packages, number of selected packages in each one, a package
+can be in more categories). The
 checklists show description and needed libraries of each package. When a
 selected program or library needs a library which is not in the appset, the
 editor offers to add it; removal of a library needed by the appset is
@@ -156,12 +157,14 @@ loaded in an empty environment):
 ```lua
 return {
     description = "HTTP server with Lua script support",
-    category = "network",
+    category = { "network", "security" },
     depends = { "bs", "conf_parser", "http-multipart-parser", "http-parser", "lua" },
 }
 ```
 - `description` - text in the checklist,
-- `category` - category of the package (default `other`), categories of
+- `category` - category of the package (default `other`), a name or an array
+  of names (the package is listed in each category, once in `All`; it is the
+  same entry of the appset in all of them), categories of
   `packages/dnx`: programs `shell`, `system`, `storage`, `network`,
   `security`, `archive`, `tui`, `script`, `test`, `example`; libraries
   `system`, `security`, `data`, `archive`, `network`, `script`, `tui`,
