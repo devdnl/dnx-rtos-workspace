@@ -184,7 +184,7 @@ LFLAGS   = -g \
            -Wl,-Map=$(TARGET_PATH)/$(PROJECT).map,--cref \
            -Wl,--print-memory-usage
 
-LIBS     = -lgcc
+LIBS    += -lgcc
 
 #---------------------------------------------------------------------------------------------------
 # SOURCES
