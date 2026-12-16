@@ -124,6 +124,10 @@ ws_up = $(if $(filter /%,$(1)),$(1),../$(1))
 # configuration directory of the given configuration name
 config_dir = $(CONFIG_ROOT)/$(strip $(1))
 
+# argument of drvset build with configuration of drvset modules: configuration name, empty when
+# the configuration does not exist ($(CONFIG_ROOT)/<name>/config.h)
+drvset_config = $(if $(wildcard $(call config_dir,$(1))/config.h),DRVSET_CONFIG_DIR=$(call config_dir,$(1)))
+
 # define macro used to build kernel according to application name
 define build_kernel
 	$(eval $@_APP_NAME = $(1))
@@ -285,6 +289,12 @@ endef
 # directory
 define edit_appset
 	$(APPSETEDIT) $(strip $(1))
+endef
+
+# define macro used to configure drvset modules
+define config_drvset
+	$(eval $@_CONFIG_NAME = $(1))
+	$(CONFIGTOOL) $(call config_dir,${$@_CONFIG_NAME})/config.h
 endef
 
 # define macro used to configure romfs

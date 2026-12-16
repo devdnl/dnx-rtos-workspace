@@ -71,6 +71,8 @@ SIM_APPSETS ?=
 # drvset partition of POSIX simulator (option --drvset of simulator, used by test-sim): example
 # driver and file system dsramfs
 SIM_DRVSET_DIR ?= tools/drvset/test/sim
+# configuration of drvset modules of the simulator ($(CONFIG_ROOT)/<name>, optional)
+SIM_DRVSET_CONFIG ?= sim-drvset
 
 # objects of other appsets of the simulator
 SIM_APPSET_OBJS = $(foreach a,$(SIM_APPSETS),$(TARGET_DIR_NAME)/$(call sim_appset_name,$(a)).o)
@@ -117,7 +119,7 @@ $(foreach a,$(SIM_APPSETS),$(eval $(call sim_appset_rule,$(a))))
 
 .PHONY : build-sim-drvset
 build-sim-drvset : _build_prepare
-	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) \
+	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) $(call drvset_config,$(SIM_DRVSET_CONFIG)) \
 	         BUILD_DIR=$(TARGET_DIR_NAME)/sim-drvset
 	@$(COPY) $(TARGET_DIR_NAME)/sim-drvset/output/drvset.bin $(TARGET_DIR_NAME)/sim-drvset.bin
 

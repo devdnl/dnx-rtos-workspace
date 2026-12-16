@@ -1,0 +1,20 @@
+# Makefile for GNU make
+# COUNTER: example module of the project drvset (character device, all architectures).
+#
+# DRVSET_MODULES  modules of partition: NAME (character device) or NAME:blk
+#                 (block device), NAME is the name used by MODULE_NAME() and
+#                 API_MOD_*() of driver and by driver_init()
+# CSRC_DRVSET     C sources
+# HDRLOC_DRVSET   header search paths
+# IOCTL_DRVSET    ioctl headers of drivers (copied to output/ioctl, used by programs)
+#
+# Module is enabled in configuration of modules (config/app-drvset/counter_flags.h).
+
+ifeq ($(__ENABLE_COUNTER__), _YES_)
+COUNTER_DIR     = $(DRVSET_ROOT)counter/
+
+DRVSET_MODULES += COUNTER
+CSRC_DRVSET    += $(COUNTER_DIR)counter.c
+HDRLOC_DRVSET  += $(COUNTER_DIR)
+IOCTL_DRVSET   += $(COUNTER_DIR)counter_ioctl.h
+endif

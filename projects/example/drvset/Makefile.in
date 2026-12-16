@@ -1,0 +1,12 @@
+# Makefile for GNU make
+# Drvset partition of the example project (drivers built separately from the kernel,
+# tools/drvset/README.md): one directory per module, each with its own Makefile.in.
+# Configuration of modules: config/app-drvset (config.h, <module>_flags.h), flags of the
+# configuration are visible in Makefile.in of modules and in sources of drivers.
+#
+#   make build-app-drvset     build the partition (not a part of build-app)
+#   make config-app-drvset    configuration of modules
+#
+# DRVSET_ROOT is the drvset directory (with trailing slash).
+
+include $(wildcard $(DRVSET_ROOT)*/Makefile.in)

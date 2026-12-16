@@ -92,8 +92,31 @@ Restrictions:
 - no libc (newlib) functions other than kernel exported ones, `libgcc` is
   linked (division, 64-bit and floating point helpers),
 - configuration of a driver cannot use kernel configuration (configtool):
-  use the configuration string (`config` argument of `API_MOD_INIT()`) or own
-  header.
+  use the configuration of drvset modules (see below), the configuration
+  string (`config` argument of `API_MOD_INIT()`) or own header.
+
+## Configuration of modules
+Modules can be configured in the configuration of drvset modules of the project
+(`DRVSET_CONFIG_DIR`, optional): directory with hybrid `config.h` (Make and C, as
+configurations of kernel and appset) that includes `<module>_flags.h` files:
+```
+projects/<project>/config/app-drvset/config.h          # includes <module>_flags.h
+projects/<project>/config/app-drvset/counter_flags.h   # __ENABLE_COUNTER__, __COUNTER_STEP__, ...
+projects/<project>/drvset/Makefile.in                  # include $(wildcard $(DRVSET_ROOT)*/Makefile.in)
+projects/<project>/drvset/counter/Makefile.in          # ifeq ($(__ENABLE_COUNTER__), _YES_) ...
+projects/<project>/drvset/counter/counter.c
+```
+`config.h` is included by Make before `Makefile.in` of drivers (flags select
+modules and sources) and by the compiler after `config.h` of the kernel (flags
+are used in sources without include). `config.h` of drvset modules shall use
+own include guard (not `_CONFIG_CONFIG_H_` of the kernel) and include flag files
+in Make by `$(DRVSET_CONFIG_DIR)`; `_NO_`, `_YES_` and flags of the kernel are
+defined by `config.h` of the kernel. Workspace targets use
+`$(CONFIG_ROOT)/app-drvset` (`APP_DRVSET_CONFIG`) and `$(CONFIG_ROOT)/sim-drvset`
+(`SIM_DRVSET_CONFIG`) when the directory contains `config.h`;
+`make config-app-drvset` starts the configtool. Example: `projects/example`
+(module `COUNTER`, `make build-app-drvset` when drvset is enabled in
+`config/app-kernel`; the partition is not a part of `build-app`).
 
 ## Interrupts
 Exclusive interrupt handlers have names of the kernel vector table (e.g.
@@ -165,7 +188,7 @@ int err = _IRQ_DDI_attach(13, 2, IRQ_CONFIG__TRIGGER_ON_FALLING_EDGE, button_cb,
 ## Usage
 ```
 make build-app-drvset [DRVSET_DIR=<drvset>]
-make -C tools/drvset all DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] [BUILD_DIR=<build>] [KERNEL_VECTORS=<address>]
+make -C tools/drvset all DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] [DRVSET_CONFIG_DIR=<config>] [BUILD_DIR=<build>] [KERNEL_VECTORS=<address>]
 ```
 
 | Variable | Description |
@@ -173,6 +196,7 @@ make -C tools/drvset all DRVSET_DIR=<drvset> [CONFIG_DIR=<kernel config>] [BUILD
 | `DRVSET_DIR` | directory with `Makefile.in` of drivers |
 | `CONFIG_DIR` | kernel configuration, default: `projects/example/config/app-kernel` |
 | `CFLAGS_DRVSET` | additional compiler flags of drivers (also in `Makefile.in`) |
+| `DRVSET_CONFIG_DIR` | configuration of drvset modules (directory with `config.h`), optional |
 | `BUILD_DIR` | build directory, default: `build/<drvset name>` |
 | `KERNEL_VECTORS` | kernel vector table address, default: origin of the kernel flash region (e.g. vector table after a boot stage of RP2040 shall be given) |
 
@@ -204,7 +228,12 @@ in `build/drvset-test`. Kernel configurations with drvset support are also
 built by `kernel/tools/tests.sh`.
 
 ## Example
-`example/` contains a character device driver `EXAMPLE`. Read returns the
-number of handled interrupts (shared handler). On STM32H7 `IOCTL_EXAMPLE__TRIGGER_IRQ` triggers
-the CRS interrupt by software, so the interrupt dispatcher can be tested
-without additional hardware.
+`projects/example/drvset` contains the drvset of the example project: module
+`COUNTER` (`drvset/counter`) configured by `config/app-drvset` (see
+Configuration of modules), built by `make build-app-drvset` when drvset is
+enabled in `config/app-kernel`.
+
+`test/example/` contains a character device driver `EXAMPLE` used by tests
+(`test.sh`, `test/sim`). Read returns the number of handled interrupts (shared
+handler). On STM32H7 `IOCTL_EXAMPLE__TRIGGER_IRQ` triggers the CRS interrupt by
+software, so the interrupt dispatcher can be tested without additional hardware.

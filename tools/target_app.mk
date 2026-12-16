@@ -50,10 +50,12 @@ APP_DIST_DIR   ?= $(PROJECT_DIR)/dist
 APP_KERNEL_CONFIG ?= app-kernel
 APP_APPSET_CONFIG ?= app-appset
 APP_ROMFS_CONFIG  ?= app-romfs
+APP_DRVSET_CONFIG ?= app-drvset
 
 # drvset partition (drivers built separately from the kernel, tools/drvset): directory with
 # Makefile.in of drivers, built with the application kernel configuration ($(APP_KERNEL_CONFIG))
-DRVSET_DIR     ?= tools/drvset/example
+# and configuration of drvset modules ($(APP_DRVSET_CONFIG), optional)
+DRVSET_DIR     ?= $(PROJECT_DIR)/drvset
 
 ####################################################################################################
 # targets
@@ -73,6 +75,7 @@ help ::
 	@$(ECHO) "   config-app-kernel   application kernel configuration"
 	@$(ECHO) "   config-app-appset   application appset configuration"
 	@$(ECHO) "   config-app-romfs    application romfs configuration"
+	@$(ECHO) "   config-app-drvset   application drvset modules configuration"
 	@$(ECHO) "   edit-app-appset     add/remove programs and libraries of application's appset"
 	@$(ECHO) "   initcheck-app       check start configuration of initsys (tools/initcheck.py)"
 	@$(ECHO) "   appset-rungens      run generators of application's appset"
@@ -102,12 +105,12 @@ build-app-appset : _build_prepare
 
 .PHONY : build-app-drvset
 build-app-drvset : _build_prepare
-	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) BUILD_DIR=$(TARGET_DIR_NAME)/app-drvset
+	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) $(call drvset_config,$(APP_DRVSET_CONFIG)) BUILD_DIR=$(TARGET_DIR_NAME)/app-drvset
 	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.hex $(TARGET_DIR_NAME)/app-drvset.hex
 	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.elf $(TARGET_DIR_NAME)/app-drvset.elf
 	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.bin $(TARGET_DIR_NAME)/app-drvset.bin
 	@if [ -f $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf ]; then \
-	    $(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) \
+	    $(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) $(call drvset_config,$(APP_DRVSET_CONFIG)) \
 	            BUILD_DIR=$(TARGET_DIR_NAME)/app-drvset KERNEL_ELF=$(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf; fi
 
 .PHONY : build-app-romfs
@@ -149,6 +152,10 @@ edit-app-appset :
 .PHONY : config-app-romfs
 config-app-romfs :
 	@$(call config_romfs, $(APP_ROMFS_CONFIG))
+
+.PHONY : config-app-drvset
+config-app-drvset :
+	@$(call config_drvset, $(APP_DRVSET_CONFIG))
 
 .PHONY : initcheck-app
 initcheck-app :

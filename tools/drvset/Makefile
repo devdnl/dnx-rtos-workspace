@@ -38,6 +38,8 @@
 #   KERNEL_VECTORS  kernel vector table address (default: origin of kernel
 #                   flash region of <config>/custom_linker_script.ld)
 #   CFLAGS_DRVSET   additional compiler flags of drivers (also from Makefile.in)
+#   DRVSET_CONFIG_DIR  configuration of drvset modules (optional): directory with hybrid
+#                   config.h (Make and C), e.g. projects/<project>/config/app-drvset
 #   KERNEL_ELF      kernel image (ELF) used by the check target
 #
 # Relative paths are relative to the workspace directory.
@@ -71,6 +73,14 @@ endif
 
 CONFIG = $(CONFIG_DIR)/config.h
 include $(CONFIG)
+
+# configuration of drvset modules (optional): flags are visible in Makefile.in of drivers and in
+# sources (config.h is included by the compiler after config.h of the kernel)
+ifneq ($(DRVSET_CONFIG_DIR),)
+override DRVSET_CONFIG_DIR := $(call ws_path,$(DRVSET_CONFIG_DIR))
+DRVSET_CONFIG = $(DRVSET_CONFIG_DIR)/config.h
+include $(DRVSET_CONFIG)
+endif
 
 ####################################################################################################
 # PROJECT CONFIGURATION
@@ -131,7 +141,7 @@ HDRLOC_KERNEL = $(KERNEL_SRC) $(KERNEL_SRC)/include $(KERNEL_SRC)/include/lib \
                 $(KERNEL_SRC)/include/kernel $(KERNEL_SRC)/cpu $(addprefix $(KERNEL_SRC)/,$(HDRLOC_ARCH)) \
                 $(KERNEL_SRC)/drivers $(patsubst %/,%,$(wildcard $(KERNEL_SRC)/drivers/*/))
 
-HDRLOC     = $(CONFIG_DIR) $(GEN_DIR) $(HDRLOC_DRVSET) $(HDRLOC_KERNEL)
+HDRLOC     = $(CONFIG_DIR) $(DRVSET_CONFIG_DIR) $(GEN_DIR) $(HDRLOC_DRVSET) $(HDRLOC_KERNEL)
 SEARCHPATH = $(foreach var,$(HDRLOC),-I$(var))
 
 CFLAGS   = -c -MMD -MP \
@@ -157,6 +167,7 @@ CFLAGS   = -c -MMD -MP \
            -D__DNX_MODULE__ \
            -D__DNX_DRVSET__ \
            -include $(CONFIG) \
+           $(if $(DRVSET_CONFIG),-include $(DRVSET_CONFIG)) \
            -ffile-prefix-map=$(WORKSPACE)/= \
            $(CPUCONFIG_CFLAGS) \
            $(CFLAGS_DRVSET)

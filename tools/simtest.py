@@ -2768,7 +2768,7 @@ def main():
     parser.add_argument("--rom", default=os.path.join(build, "sim-romfs.bin"), help="ROMFS image")
     parser.add_argument("--tap", default=None, help="TAP interface (enables inettest)")
     parser.add_argument("--drvset", default=os.path.join(build, "sim-drvset.bin"),
-                        help="drvset partition image (tools/drvset/example), 'none' disables drvset tests")
+                        help="drvset partition image (tools/drvset/test/sim), 'none' disables drvset tests")
     parser.add_argument("--board", default=os.path.join(root, "sim-env", "boards", "test.lua"),
                         help="board model script, 'none' disables board tests")
     parser.add_argument("--perf", action="store_true", help="also performance measurements of network tests and perf")

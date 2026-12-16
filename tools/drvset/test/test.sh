@@ -11,7 +11,7 @@
 #         module enabled by kernel.bsp), drvset partitions and checks them against the kernel
 #         image by drvset_check.py (the same checks as the kernel at start and binary interface
 #         of kernel functions):
-#           - example partition (tools/drvset/example),
+#           - example partition (tools/drvset/test/example),
 #           - test drivers (drivers/): kernel functions, driver interfaces of kernel drivers,
 #             exclusive and shared interrupt handlers, character and block devices, file system
 #             (ramfs of the kernel built into the partition as dsramfs),
@@ -86,7 +86,7 @@ check_drvset()
 {
     local name=$1
     shift
-    make -C tools/drvset -s -fMakefile check DRVSET_DIR="$WORKSPACE/tools/drvset/example" CONFIG_DIR="$KCONF" \
+    make -C tools/drvset -s -fMakefile check DRVSET_DIR="$WORKSPACE/$TEST_DIR/example" CONFIG_DIR="$KCONF" \
          BUILD_DIR="$OUT/$name" KERNEL_ELF="$KERNEL_ELF" CHECK_OPTS=-v "$@" >> "$OUT/$name.log" 2>&1
 }
 
@@ -134,7 +134,7 @@ read -r irq_used _ <<< "$used_irqs"
 echo "Test interrupts: shared $irq1, $irq2, exclusive $irq3, handled by kernel ${irq_used:-none}"
 
 # example partition
-build_drvset example tools/drvset/example && check_drvset example
+build_drvset example $TEST_DIR/example && check_drvset example
 result $? "example partition" "$OUT/example.log"
 
 # test drivers: exclusive handler name of free interrupt from generated interrupt list
@@ -176,7 +176,7 @@ if [[ ",$filesystems," == *",ramfs,"* ]]; then
 fi
 
 # negative: partition linked for other kernel address
-build_drvset neg-address tools/drvset/example KERNEL_VECTORS=0x08100000 &&
+build_drvset neg-address $TEST_DIR/example KERNEL_VECTORS=0x08100000 &&
     expect_check_error neg-address "linked for kernel at another address"
 result $? "partition of other kernel address rejected" "$OUT/neg-address.log"
 

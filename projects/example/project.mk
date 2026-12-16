@@ -63,7 +63,7 @@ SIM_ROMFS_DIR  = $(PROJECT_DIR)/romfs/app
 
 # drvset partition (drivers built separately from the kernel, tools/drvset): directory with
 # Makefile.in of drivers, built with the application kernel configuration (config/app-kernel)
-DRVSET_DIR ?= tools/drvset/example
+DRVSET_DIR ?= $(PROJECT_DIR)/drvset
 
 #---------------------------------------------------------------------------------------------------
 # CORE OF THE WORKSPACE AND EXAMPLE TARGETS (remove includes of targets not used by the project)
