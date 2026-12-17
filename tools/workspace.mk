@@ -34,17 +34,21 @@
 #
 #     include tools/workspace.mk
 #
-# and then includes example targets (each file can be omitted, the core works without them):
+# and then defines targets of its partitions (kernel, appsets, romfs, drvset, update package) by the
+# macros of this file (build_kernel, build_appset, build_sim_kernel, build_sim_appset, build_romfs,
+# build_drvset, check_drvset, merge_hex, dist_files, dist_pack, licenses_report, install_hex,
+# config_*). The targets belong to the project: the reference project "example" has them in its
+# files (copy them to a new project and edit them freely):
 #
-#     include tools/target_app.mk       application (app-kernel, app-appset, app-romfs, drvset)
-#     include tools/target_btl.mk       bootloader (btl-kernel, btl-appset), with application:
-#                                       build-all, install
-#     include tools/target_sim.mk       POSIX simulator (sim-kernel, sim-appset, sim-romfs)
-#     include tools/target_test_sim.mk  tests in POSIX simulator (needs target_sim.mk)
+#     include $(PROJECT_DIR)/target_app.mk       application (app-kernel, app-appset, app-romfs,
+#                                                drvset)
+#     include $(PROJECT_DIR)/target_btl.mk       bootloader (btl-kernel, btl-appset), with
+#                                                application: build-all, install
+#     include $(PROJECT_DIR)/target_sim.mk       POSIX simulator (sim-kernel, sim-appset, sim-romfs)
+#     include $(PROJECT_DIR)/target_test_sim.mk  tests in POSIX simulator (needs target_sim.mk)
 #
-# or defines own targets of its partitions (kernel, appsets, romfs) by the macros of this file
-# (build_kernel, build_appset, build_sim_kernel, build_sim_appset, build_romfs, install_hex,
-# config_*), the example targets show how to do it. Help of the project is added by "help ::"
+# Logic shared by projects belongs to the macros of this file, so fixes reach all projects with the
+# update of the workspace. Help of the project is added by "help ::"
 # rules, additional cleaning by "clean ::" rules (run after cleaning of this file).
 ####################################################################################################
 
@@ -218,6 +222,58 @@ define build_romfs
 	$(MAKE) -C $(ROMFS_BASE) -s -j 1 -fMakefile all ROMFS_DIR=${$@_ROMFS_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME}
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/romfs.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin
 	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/romfs.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex
+endef
+
+# define macro used to merge hex files in one: output name ($(TARGET_DIR_NAME)/<name>), names of
+# input hex files in $(TARGET_DIR_NAME), e.g.
+#     @$(call merge_hex, $(PROJECT)_app.hex, app-kernel.hex app-appset.hex app-romfs.hex)
+define merge_hex
+	$(SREC_CAT) $(foreach f,$(2),$(TARGET_DIR_NAME)/$(f) -Intel) -o $(TARGET_DIR_NAME)/$(strip $(1)) -Intel
+endef
+
+# define macro used to prepare files of update package (FPKG) in $(TARGET_DIR_NAME)/<name>-dist:
+# package name, directory with additional files of the package (copied, optional), files of
+# $(TARGET_DIR_NAME) added to the package: <file>:<name in package>, e.g.
+#     @$(call dist_files, app, $(APP_DIST_DIR), app-kernel.bin:app-kernel.bin)
+# other files can be added to the directory before the package is created (dist_pack)
+define dist_files
+	$(eval $@_NAME = $(strip $(1)))
+	$(eval $@_SRC = $(strip $(2)))
+	$(REMOVE) $(TARGET_DIR_NAME)/${$@_NAME}-dist
+	$(if ${$@_SRC},$(COPY) -R ${$@_SRC} $(TARGET_DIR_NAME)/${$@_NAME}-dist,$(MKDIR) $(TARGET_DIR_NAME)/${$@_NAME}-dist)
+	$(foreach f,$(3),$(COPY) $(TARGET_DIR_NAME)/$(word 1,$(subst :, ,$(f))) $(TARGET_DIR_NAME)/${$@_NAME}-dist/$(word 2,$(subst :, ,$(f)));)
+endef
+
+# define macro used to create update package (FPKG) $(TARGET_DIR_NAME)/$(PROJECT)-<name>.fpkg from
+# files prepared by dist_files: package name
+define dist_pack
+	$(MKFPKG) $(TARGET_DIR_NAME)/$(strip $(1))-dist $(TARGET_DIR_NAME)/$(PROJECT)-$(strip $(1)).fpkg
+endef
+
+# define macro used to build drvset partition (drivers built separately from the kernel,
+# tools/drvset): directory with Makefile.in of drivers, kernel configuration name, configuration
+# name of drvset modules (used when $(CONFIG_ROOT)/<name>/config.h exists), build name (directory
+# $(TARGET_DIR_NAME)/<name>, outputs <name>.hex, <name>.elf, <name>.bin)
+define build_drvset
+	$(eval $@_DIR = $(strip $(1)))
+	$(eval $@_KERNEL_CONFIG = $(strip $(2)))
+	$(eval $@_DRVSET_CONFIG = $(strip $(3)))
+	$(eval $@_NAME = $(strip $(4)))
+	$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=${$@_DIR} CONFIG_DIR=$(call config_dir,${$@_KERNEL_CONFIG}) $(call drvset_config,${$@_DRVSET_CONFIG}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_NAME}
+	$(COPY) $(TARGET_DIR_NAME)/${$@_NAME}/output/drvset.hex $(TARGET_DIR_NAME)/${$@_NAME}.hex
+	$(COPY) $(TARGET_DIR_NAME)/${$@_NAME}/output/drvset.elf $(TARGET_DIR_NAME)/${$@_NAME}.elf
+	$(COPY) $(TARGET_DIR_NAME)/${$@_NAME}/output/drvset.bin $(TARGET_DIR_NAME)/${$@_NAME}.bin
+endef
+
+# define macro used to check drvset partition built by build_drvset against the kernel image:
+# directory with Makefile.in of drivers, kernel configuration name, configuration name of drvset
+# modules, build name, kernel image (ELF)
+define check_drvset
+	$(eval $@_DIR = $(strip $(1)))
+	$(eval $@_KERNEL_CONFIG = $(strip $(2)))
+	$(eval $@_DRVSET_CONFIG = $(strip $(3)))
+	$(eval $@_NAME = $(strip $(4)))
+	$(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=${$@_DIR} CONFIG_DIR=$(call config_dir,${$@_KERNEL_CONFIG}) $(call drvset_config,${$@_DRVSET_CONFIG}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_NAME} KERNEL_ELF=$(strip $(5))
 endef
 
 # define macro used to create licenses of build: output name ($(TARGET_DIR_NAME)/<name>.spdx and

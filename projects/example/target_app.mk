@@ -1,4 +1,4 @@
-# Example targets of the application for GNU make (tools/target_app.mk)
+# Targets of the application for GNU make (projects/example/target_app.mk)
 ####################################################################################################
 #
 # MIT License
@@ -27,18 +27,17 @@
 ####################################################################################################
 
 #
-# Targets of the application (example): kernel $(CONFIG_ROOT)/$(APP_KERNEL_CONFIG), appset
+# Targets of the application: kernel $(CONFIG_ROOT)/$(APP_KERNEL_CONFIG), appset
 # $(APP_APPSET_DIR) with configuration $(APP_APPSET_CONFIG), romfs $(APP_ROMFS_DIR) with
 # configuration $(APP_ROMFS_CONFIG), update package from $(APP_DIST_DIR) and drvset partition
-# $(DRVSET_DIR). Included by the project
-# Makefile after tools/workspace.mk. The project which does not need these targets removes the
-# include and defines own targets with the macros of tools/workspace.mk (this file is an example
-# how to do it). This file belongs to the workspace and is updated with it, do not edit it.
+# $(DRVSET_DIR). Included by project.mk of the project after tools/workspace.mk.
+# This file belongs to the project and can be edited freely (a new project copies it from the
+# reference project example), the logic shared by projects is in the macros of tools/workspace.mk.
 ####################################################################################################
 TARGET_APP_MK := 1
 
 #---------------------------------------------------------------------------------------------------
-# SETTINGS (defaults, set in the project Makefile before include)
+# SETTINGS (defaults, set in project.mk before include)
 #---------------------------------------------------------------------------------------------------
 # directories of the application appset, romfs image and files of the update package
 APP_APPSET_DIR ?= $(PROJECT_DIR)/appset/app
@@ -85,13 +84,10 @@ help ::
 build-app : _build_prepare build-app-romfs build-app-kernel build-app-appset
 	@$(call licenses_report, $(PROJECT)_app, $(PROJECT) application, \
 	        $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).files $(TARGET_DIR_NAME)/$(APP_APPSET_CONFIG).files, $(APP_APPSET_DIR))
-	@$(SREC_CAT) $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).hex -Intel $(TARGET_DIR_NAME)/$(APP_APPSET_CONFIG).hex -Intel $(TARGET_DIR_NAME)/$(APP_ROMFS_CONFIG).hex -Intel -o $(TARGET_DIR_NAME)/$(PROJECT)_app.hex -Intel
-	@$(REMOVE) $(TARGET_DIR_NAME)/app-dist
-	@$(COPY) -R $(APP_DIST_DIR) $(TARGET_DIR_NAME)/app-dist
-	@$(COPY) $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).bin $(TARGET_DIR_NAME)/app-dist/app-kernel.bin
-	@$(COPY) $(TARGET_DIR_NAME)/$(APP_APPSET_CONFIG).bin $(TARGET_DIR_NAME)/app-dist/app-appset.bin
-	@$(COPY) $(TARGET_DIR_NAME)/$(APP_ROMFS_CONFIG).bin $(TARGET_DIR_NAME)/app-dist/app-romfs.bin
-	@$(MKFPKG) $(TARGET_DIR_NAME)/app-dist $(TARGET_DIR_NAME)/$(PROJECT)-app.fpkg
+	@$(call merge_hex, $(PROJECT)_app.hex, $(APP_KERNEL_CONFIG).hex $(APP_APPSET_CONFIG).hex $(APP_ROMFS_CONFIG).hex)
+	@$(call dist_files, app, $(APP_DIST_DIR), $(APP_KERNEL_CONFIG).bin:app-kernel.bin \
+	        $(APP_APPSET_CONFIG).bin:app-appset.bin $(APP_ROMFS_CONFIG).bin:app-romfs.bin)
+	@$(call dist_pack, app)
 	@$(ECHO) "Target app built successfully."
 
 .PHONY : build-app-kernel
@@ -105,13 +101,9 @@ build-app-appset : _build_prepare
 
 .PHONY : build-app-drvset
 build-app-drvset : _build_prepare
-	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) $(call drvset_config,$(APP_DRVSET_CONFIG)) BUILD_DIR=$(TARGET_DIR_NAME)/app-drvset
-	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.hex $(TARGET_DIR_NAME)/app-drvset.hex
-	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.elf $(TARGET_DIR_NAME)/app-drvset.elf
-	@$(COPY) $(TARGET_DIR_NAME)/app-drvset/output/drvset.bin $(TARGET_DIR_NAME)/app-drvset.bin
-	@if [ -f $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf ]; then \
-	    $(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(APP_KERNEL_CONFIG)) $(call drvset_config,$(APP_DRVSET_CONFIG)) \
-	            BUILD_DIR=$(TARGET_DIR_NAME)/app-drvset KERNEL_ELF=$(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf; fi
+	@$(call build_drvset, $(DRVSET_DIR), $(APP_KERNEL_CONFIG), $(APP_DRVSET_CONFIG), app-drvset)
+	@$(if $(wildcard $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf),$(call check_drvset, $(DRVSET_DIR), \
+	        $(APP_KERNEL_CONFIG), $(APP_DRVSET_CONFIG), app-drvset, $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).elf))
 
 .PHONY : build-app-romfs
 build-app-romfs : _build_prepare

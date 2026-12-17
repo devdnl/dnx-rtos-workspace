@@ -1,4 +1,4 @@
-# Example targets of the POSIX simulator for GNU make (tools/target_sim.mk)
+# Targets of the POSIX simulator for GNU make (projects/example/target_sim.mk)
 ####################################################################################################
 #
 # MIT License
@@ -30,15 +30,14 @@
 # Targets of the POSIX simulator (Linux): kernel $(CONFIG_ROOT)/$(SIM_KERNEL_CONFIG), appset
 # $(SIM_APPSET_DIR) with configuration $(SIM_APPSET_CONFIG), romfs $(SIM_ROMFS_DIR) with
 # configuration $(SIM_ROMFS_CONFIG), other appsets $(SIM_APPSETS) and drvset partition
-# $(SIM_DRVSET_DIR). Included by the project Makefile after tools/workspace.mk. The project which
-# does not need these targets removes the include (also of tools/target_test_sim.mk) and defines
-# own targets with the macros of tools/workspace.mk (this file is an example how to do it). This
-# file belongs to the workspace and is updated with it, do not edit it.
+# $(SIM_DRVSET_DIR). Included by project.mk of the project after tools/workspace.mk.
+# This file belongs to the project and can be edited freely (a new project copies it from the
+# reference project example), the logic shared by projects is in the macros of tools/workspace.mk.
 ####################################################################################################
 TARGET_SIM_MK := 1
 
 #---------------------------------------------------------------------------------------------------
-# SETTINGS (defaults, set in the project Makefile before include)
+# SETTINGS (defaults, set in project.mk before include)
 #---------------------------------------------------------------------------------------------------
 # POSIX simulator: appset and romfs directories of the simulator system (sources of the project),
 # configuration names ($(CONFIG_ROOT)/<name>)
@@ -119,9 +118,7 @@ $(foreach a,$(SIM_APPSETS),$(eval $(call sim_appset_rule,$(a))))
 
 .PHONY : build-sim-drvset
 build-sim-drvset : _build_prepare
-	@$(MAKE) -C tools/drvset -s -fMakefile all DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) $(call drvset_config,$(SIM_DRVSET_CONFIG)) \
-	         BUILD_DIR=$(TARGET_DIR_NAME)/sim-drvset
-	@$(COPY) $(TARGET_DIR_NAME)/sim-drvset/output/drvset.bin $(TARGET_DIR_NAME)/sim-drvset.bin
+	@$(call build_drvset, $(SIM_DRVSET_DIR), $(SIM_KERNEL_CONFIG), $(SIM_DRVSET_CONFIG), sim-drvset)
 
 .PHONY : build-sim-romfs
 build-sim-romfs : _build_prepare

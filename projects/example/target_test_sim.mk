@@ -1,4 +1,4 @@
-# Example targets of tests in the POSIX simulator for GNU make (tools/target_test_sim.mk)
+# Targets of tests in the POSIX simulator for GNU make (projects/example/target_test_sim.mk)
 ####################################################################################################
 #
 # MIT License
@@ -29,12 +29,13 @@
 #
 # Tests of the system in the POSIX simulator (tools/simtest.py): the simulator is built with the
 # test appset sim-env/testappset (added to SIM_APPSETS) and drvset partition $(SIM_DRVSET_DIR).
-# Needs targets of the simulator (tools/target_sim.mk). Included by the project Makefile after
-# tools/workspace.mk. The project which does not need these targets removes the include. This file
-# belongs to the workspace and is updated with it, do not edit it.
+# Needs targets of the simulator (target_sim.mk). Included by project.mk of the project after
+# tools/workspace.mk.
+# This file belongs to the project and can be edited freely (a new project copies it from the
+# reference project example), the logic shared by projects is in the macros of tools/workspace.mk.
 ####################################################################################################
 ifndef TARGET_SIM_MK
-$(error tools/target_test_sim.mk needs targets of the simulator: include tools/target_sim.mk before)
+$(error target_test_sim.mk needs targets of the simulator: include target_sim.mk before)
 endif
 
 ####################################################################################################
@@ -52,7 +53,6 @@ help ::
 test-sim :
 	@$(MAKE) --no-print-directory -f $(THIS_MAKEFILE) build-sim build-sim-drvset \
 	         SIM_APPSETS="$(strip $(SIM_APPSETS) sim-env/testappset)"
-	@$(MAKE) -C tools/drvset -s -fMakefile check DRVSET_DIR=$(SIM_DRVSET_DIR) CONFIG_DIR=$(call config_dir,$(SIM_KERNEL_CONFIG)) \
-	         BUILD_DIR=$(TARGET_DIR_NAME)/sim-drvset KERNEL_ELF=$(TARGET_DIR_NAME)/dnx-sim
+	@$(call check_drvset, $(SIM_DRVSET_DIR), $(SIM_KERNEL_CONFIG), $(SIM_DRVSET_CONFIG), sim-drvset, $(TARGET_DIR_NAME)/dnx-sim)
 	@$(PYTHON3) tools/simtest.py --sim $(TARGET_DIR_NAME)/dnx-sim --rom $(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin\
 	 --drvset $(TARGET_DIR_NAME)/sim-drvset.bin --log $(TARGET_DIR_NAME)/simtest.log $(SIMTEST_OPTS)

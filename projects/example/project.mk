@@ -30,16 +30,16 @@
 # Makefile of the project "example" (projects/example/project.mk), included by the Makefile of the
 # workspace (make PROJECT=example ...; PROJECT_DIR is the directory of this file). The project sets
 # its settings, includes the core of the workspace (tools/workspace.mk: macros, help, clean,
-# test-drvset) and example targets: application (tools/target_app.mk), bootloader
-# (tools/target_btl.mk), POSIX simulator (tools/target_sim.mk) and tests in the simulator
-# (tools/target_test_sim.mk). These files are updated with the workspace, this file belongs to the
-# project: settings and own targets are defined here. Each example file can be removed from the
-# includes (target_test_sim.mk needs target_sim.mk), the project defines own targets with the
-# macros of tools/workspace.mk instead (see README.md). Paths are relative to the workspace.
+# test-drvset, updated with the workspace) and its targets: application (target_app.mk),
+# bootloader (target_btl.mk), POSIX simulator (target_sim.mk) and tests in the simulator
+# (target_test_sim.mk). This file and the target_*.mk files belong to the project and are the
+# reference for new projects: copy the files which are needed (target_test_sim.mk needs
+# target_sim.mk) and edit them, targets are defined by the macros of tools/workspace.mk (see
+# README.md). Paths are relative to the workspace.
 ####################################################################################################
 
 #---------------------------------------------------------------------------------------------------
-# SETTINGS (other settings and their defaults: tools/workspace.mk, tools/target_*.mk)
+# SETTINGS (other settings and their defaults: tools/workspace.mk, target_*.mk)
 #---------------------------------------------------------------------------------------------------
 TOOLCHAIN = arm-none-eabi-
 
@@ -50,7 +50,7 @@ APPSET_OPTS = proj_opts
 # definitions of the project in defs.h of all appsets, board and simulator (NAME or NAME=VALUE)
 APPSET_DEFS =
 
-# directories of the project (defaults of tools/target_*.mk): appsets, romfs, update package;
+# directories of the project (defaults of target_*.mk): appsets, romfs, update package;
 # configurations of partitions are in $(PROJECT_DIR)/config (CONFIG_ROOT)
 APP_APPSET_DIR = $(PROJECT_DIR)/appset/app
 APP_ROMFS_DIR  = $(PROJECT_DIR)/romfs/app
@@ -66,13 +66,13 @@ SIM_ROMFS_DIR  = $(PROJECT_DIR)/romfs/app
 DRVSET_DIR ?= $(PROJECT_DIR)/drvset
 
 #---------------------------------------------------------------------------------------------------
-# CORE OF THE WORKSPACE AND EXAMPLE TARGETS (remove includes of targets not used by the project)
+# CORE OF THE WORKSPACE AND TARGETS OF THE PROJECT
 #---------------------------------------------------------------------------------------------------
 include tools/workspace.mk
-include tools/target_app.mk
-include tools/target_btl.mk
-include tools/target_sim.mk
-include tools/target_test_sim.mk
+include $(PROJECT_DIR)/target_app.mk
+include $(PROJECT_DIR)/target_btl.mk
+include $(PROJECT_DIR)/target_sim.mk
+include $(PROJECT_DIR)/target_test_sim.mk
 
 ####################################################################################################
 # own targets of the project (help of the project: "help ::" rules)

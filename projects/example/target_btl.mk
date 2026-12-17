@@ -1,4 +1,4 @@
-# Example targets of the bootloader for GNU make (tools/target_btl.mk)
+# Targets of the bootloader for GNU make (projects/example/target_btl.mk)
 ####################################################################################################
 #
 # MIT License
@@ -27,17 +27,17 @@
 ####################################################################################################
 
 #
-# Targets of the bootloader (example): kernel $(CONFIG_ROOT)/$(BTL_KERNEL_CONFIG), appset
-# $(BTL_APPSET_DIR) with configuration $(BTL_APPSET_CONFIG). When targets of the application are included before this file
-# (tools/target_app.mk), targets of both are defined (build-all, install). Included by the project
-# Makefile after tools/workspace.mk. The project which does not need these targets removes the
-# include and defines own targets with the macros of tools/workspace.mk (this file is an example
-# how to do it). This file belongs to the workspace and is updated with it, do not edit it.
+# Targets of the bootloader: kernel $(CONFIG_ROOT)/$(BTL_KERNEL_CONFIG), appset
+# $(BTL_APPSET_DIR) with configuration $(BTL_APPSET_CONFIG). When targets of the application are
+# included before this file (target_app.mk), targets of both are defined (build-all, install).
+# Included by project.mk of the project after tools/workspace.mk.
+# This file belongs to the project and can be edited freely (a new project copies it from the
+# reference project example), the logic shared by projects is in the macros of tools/workspace.mk.
 ####################################################################################################
 TARGET_BTL_MK := 1
 
 #---------------------------------------------------------------------------------------------------
-# SETTINGS (defaults, set in the project Makefile before include)
+# SETTINGS (defaults, set in project.mk before include)
 #---------------------------------------------------------------------------------------------------
 # directory of the bootloader appset
 BTL_APPSET_DIR ?= $(PROJECT_DIR)/appset/btl
@@ -70,12 +70,11 @@ endif
 build-btl : _build_prepare build-btl-kernel build-btl-appset
 	@$(call licenses_report, $(PROJECT)_btl, $(PROJECT) bootloader, \
 	        $(TARGET_DIR_NAME)/$(BTL_KERNEL_CONFIG).files $(TARGET_DIR_NAME)/$(BTL_APPSET_CONFIG).files, $(BTL_APPSET_DIR))
-	@$(SREC_CAT) $(TARGET_DIR_NAME)/$(BTL_KERNEL_CONFIG).hex -Intel $(TARGET_DIR_NAME)/$(BTL_APPSET_CONFIG).hex -Intel -o $(TARGET_DIR_NAME)/$(PROJECT)_btl.hex -Intel
+	@$(call merge_hex, $(PROJECT)_btl.hex, $(BTL_KERNEL_CONFIG).hex $(BTL_APPSET_CONFIG).hex)
 	@$(OBJCOPY) --input-target=ihex --output-target=binary $(TARGET_DIR_NAME)/$(PROJECT)_btl.hex $(TARGET_DIR_NAME)/$(PROJECT)_btl.bin
-	@$(MKDIR) $(TARGET_DIR_NAME)/btl-dist
-	@$(COPY) $(TARGET_DIR_NAME)/$(PROJECT)_btl.bin $(TARGET_DIR_NAME)/btl-dist/btl.bin
+	@$(call dist_files, btl, , $(PROJECT)_btl.bin:btl.bin)
 	@$(MD5SUM) -b $(TARGET_DIR_NAME)/btl-dist/btl.bin | head -c 32 > $(TARGET_DIR_NAME)/btl-dist/btl.md5
-	@$(MKFPKG) $(TARGET_DIR_NAME)/btl-dist $(TARGET_DIR_NAME)/$(PROJECT)-btl.fpkg
+	@$(call dist_pack, btl)
 
 .PHONY : build-btl-kernel
 build-btl-kernel : _build_prepare
@@ -106,11 +105,11 @@ config-btl-appset :
 edit-btl-appset :
 	@$(call edit_appset, $(BTL_APPSET_DIR))
 
-# application with bootloader (targets of the application: tools/target_app.mk)
+# application with bootloader (targets of the application: target_app.mk)
 ifdef TARGET_APP_MK
 .PHONY : build-all
 build-all : _build_prepare build-btl build-app
-	@$(SREC_CAT) $(TARGET_DIR_NAME)/$(PROJECT)_btl.hex -Intel $(TARGET_DIR_NAME)/$(PROJECT)_app.hex -Intel -o $(TARGET_DIR_NAME)/$(PROJECT)_btl_app.hex -Intel
+	@$(call merge_hex, $(PROJECT)_btl_app.hex, $(PROJECT)_btl.hex $(PROJECT)_app.hex)
 
 .PHONY : install
 install :

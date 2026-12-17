@@ -38,7 +38,7 @@
 ####################################################################################################
 
 #---------------------------------------------------------------------------------------------------
-# SETTINGS (other settings and their defaults: tools/workspace.mk, tools/target_*.mk)
+# SETTINGS (other settings and their defaults: tools/workspace.mk, target_app.mk)
 #---------------------------------------------------------------------------------------------------
 TOOLCHAIN = arm-none-eabi-
 
@@ -46,13 +46,13 @@ TOOLCHAIN = arm-none-eabi-
 APPSET_BOARD = boardname
 APPSET_OPTS = proj_opts
 
-# directories of the project: appset and romfs of the tests (the update package of the example)
+# directories of the project: appset and romfs of the tests, files of the update package
 APP_APPSET_DIR = $(PROJECT_DIR)/appset/app
 APP_ROMFS_DIR  = $(PROJECT_DIR)/romfs/app
-APP_DIST_DIR   = projects/example/dist
+APP_DIST_DIR   = $(PROJECT_DIR)/dist
 
 #---------------------------------------------------------------------------------------------------
 # CORE OF THE WORKSPACE AND TARGETS
 #---------------------------------------------------------------------------------------------------
 include tools/workspace.mk
-include tools/target_app.mk
+include $(PROJECT_DIR)/target_app.mk

@@ -38,7 +38,7 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   - `config/` default kernel config (projects override it via `config/app-kernel`)
   - `tools/` configtool-cli (Lua), `mkfpkg.py`, `syncdir.py`, helper scripts
 - `projects/<name>/` — a project: `project.mk` (Makefile of the project: settings,
-  includes of `tools/workspace.mk` and `tools/target_*.mk`, own targets),
+  include of `tools/workspace.mk`, targets in `target_*.mk` of the project),
   `config/` (configurations, see below), `appset/<name>/`, `romfs/<name>/`,
   `dist/`, `bsp/`. Projects of the workspace: `example` (reference: app,
   bootloader, simulator) and `hil` (tests on real boards, `tools/hiltest.py`,
@@ -150,14 +150,19 @@ The top-level `Makefile` of the workspace selects the project (`PROJECT`,
 default `example`, `PROJECT_DIR = projects/<PROJECT>`) and includes its
 `project.mk`. `project.mk` belongs to the project (settings and own targets) and
 includes the core `tools/workspace.mk` (macros, `test-drvset`, `help`,
-`clean`) and example targets which projects can drop from the includes:
-`tools/target_app.mk` (`app-*`), `tools/target_btl.mk` (`btl-*`, with app also
-`build-all`, `install`), `tools/target_sim.mk` (`build-sim*`, `run-sim*`,
-`config-sim-*`) and `tools/target_test_sim.mk` (`test-sim`, needs
-`target_sim.mk`). The core must work without the example targets (do not use
-their variables or targets there). Change the core and `target_*.mk` only for
-workspace features; project targets go to `project.mk` (`help ::` /
-`clean ::` rules extend help and cleaning).
+`clean`) and the targets of the project, which belong to the project: in
+`example` `projects/example/target_app.mk` (`app-*`),
+`projects/example/target_btl.mk` (`btl-*`, with app also `build-all`,
+`install`), `projects/example/target_sim.mk` (`build-sim*`, `run-sim*`,
+`config-sim-*`) and `projects/example/target_test_sim.mk` (`test-sim`, needs
+`target_sim.mk`); `hil` has its own copy of `target_app.mk`. Other projects
+copy these files and edit them, so logic shared by projects goes to the macros
+of the core (`build_drvset`, `check_drvset`, `merge_hex`, `dist_files`,
+`dist_pack`, ...) and the targets only call them. The core must work without
+the targets of the projects (do not use their variables or targets there).
+Change the core only for
+workspace features; project targets go to `project.mk` or `target_*.mk` of
+the project (`help ::` / `clean ::` rules extend help and cleaning).
 
 ```sh
 make help               # list targets

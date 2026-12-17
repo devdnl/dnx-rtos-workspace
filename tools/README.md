@@ -1,9 +1,8 @@
 # Workspace tools
 
 This directory belongs to the dnx RTOS workspace: the core of the Makefile
-(`workspace.mk`: macros, help, clean; example targets included by the Makefile
-of a project `projects/<name>/project.mk`: `target_app.mk` application, `target_btl.mk` bootloader,
-`target_sim.mk` POSIX simulator, `target_test_sim.mk` tests in the simulator),
+(`workspace.mk`: macros, help, clean; targets of partitions belong to the
+projects, e.g. `projects/example/target_*.mk`),
 build bases of appsets (`appset/`) and romfs (`romfs/`), drvset tools
 (`drvset/`), scripts used by `Makefile` (BSP import/export, configuration,
 flashing, OpenOCD, terminal, linker script generator, Docker image), simulator

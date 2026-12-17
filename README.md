@@ -219,8 +219,9 @@ Configuration of a project for a selected board is stored in a single BSP file
 - `sim-env` – simulation environment of the POSIX simulator (board model:
   Lua description of hardware connected to the microcontroller, pages of the
   board panel, see `sim-env/README.md`),
-- `tools` – workspace tools: the core of the Makefile (`tools/workspace.mk`,
-  example targets `tools/target_*.mk`), build bases of appsets
+- `tools` – workspace tools: the core of the Makefile (`tools/workspace.mk`;
+  targets of partitions are in the projects, e.g. `projects/example/target_*.mk`),
+  build bases of appsets
   (`tools/appset`) and romfs (`tools/romfs`) with their default
   configurations, helper scripts (BSP import/export, flashing, OpenOCD,
   terminal, linker script generator, Docker image, simulator tests
@@ -293,36 +294,43 @@ outputs (`build/<name>/`), variables of the command line of make are passed to
 it.
 
 ### Makefile of the project
-The `project.mk` of the project contains settings and own targets of the
-project and includes files of the workspace, which are updated with it
-(the top-level `Makefile` of the workspace includes `project.mk` of the
-selected project, `PROJECT_DIR` is its directory):
-- `tools/workspace.mk` – the core: macros (`build_kernel`, `build_appset`,
-  `build_sim_kernel`, `build_sim_appset`, `build_romfs`, `install_hex`,
-  `config_*`, ...), `help`, `clean`, `test-drvset`,
-- `tools/target_app.mk` – application (`app-kernel`, `app-appset`,
+The `project.mk` of the project contains settings of the project and includes
+the core of the workspace `tools/workspace.mk`, which is updated with the
+workspace (the top-level `Makefile` of the workspace includes `project.mk` of
+the selected project, `PROJECT_DIR` is its directory): macros (`build_kernel`,
+`build_appset`, `build_sim_kernel`, `build_sim_appset`, `build_romfs`,
+`build_drvset`, `check_drvset`, `merge_hex`, `dist_files`, `dist_pack`,
+`licenses_report`, `install_hex`, `config_*`, ...), `help`, `clean`,
+`test-drvset`. Targets of the partitions belong to the project, they are
+defined by the macros of the core. The reference project `example` has them in
+files included by its `project.mk`:
+- `projects/example/target_app.mk` – application (`app-kernel`, `app-appset`,
   `app-romfs`, update package from `dist`, drvset partition):
   `build-app*`, `install-app*`, `config-app-*`, `initcheck-app`, `appset-rungens`; directories
   `APP_APPSET_DIR`, `APP_ROMFS_DIR`, `APP_DIST_DIR`, `DRVSET_DIR`, configuration names
   `APP_KERNEL_CONFIG`, `APP_APPSET_CONFIG`, `APP_ROMFS_CONFIG`,
-- `tools/target_btl.mk` – boot loader (`btl-kernel`, `btl-appset`):
+- `projects/example/target_btl.mk` – boot loader (`btl-kernel`, `btl-appset`):
   `build-btl*`, `install-btl`, `config-btl-*`; directory `BTL_APPSET_DIR`, configuration
   names `BTL_KERNEL_CONFIG`, `BTL_APPSET_CONFIG`;
   with targets of the application (included before) also `build-all` and
   `install`,
-- `tools/target_sim.mk` – POSIX simulator (`sim-kernel`, `sim-appset`,
+- `projects/example/target_sim.mk` – POSIX simulator (`sim-kernel`, `sim-appset`,
   `sim-romfs`, other appsets `SIM_APPSETS`, drvset partition
   `SIM_DRVSET_DIR`): `build-sim*`, `run-sim`, `run-sim-example`,
   `config-sim-*`; directories `SIM_APPSET_DIR`, `SIM_ROMFS_DIR`,
-- `tools/target_test_sim.mk` – tests in the simulator: `test-sim` (needs
-  `tools/target_sim.mk`).
+- `projects/example/target_test_sim.mk` – tests in the simulator: `test-sim` (needs
+  `target_sim.mk`).
 
-Because the targets are not in `project.mk`, updating the workspace does not
-need merging of the Makefile of the project. The `target_*.mk` files are examples:
-each of them can be removed from the includes and the core works without them.
-A project with another layout (e.g. a framework without bootloader) removes
-the includes it does not use and defines own targets by the macros of the core
-(the example files show how to do it). Minimal project with own layout
+A new project copies the files of `projects/example` it needs (e.g.
+`project.mk` and `target_app.mk`, the project `hil` has its own copy of
+`target_app.mk`) and edits them freely: the workspace does not change files of
+projects, so updating the workspace does not need merging of the Makefile of
+the project. The logic shared by projects (building of partitions, merging of
+hex files, update packages, drvset, licenses) is in the macros of the core, so
+fixes reach all projects with the update of the workspace; the targets only
+call the macros. A project with another layout (e.g. a framework without
+bootloader) defines own targets by the macros of the core in `project.mk`
+(the files of `example` show how to do it). Minimal project with own layout
 (`projects/myproject/project.mk`, configurations `config/my-kernel`,
 `config/my-appset`, `config/my-romfs`; `make PROJECT=myproject build-my`):
 ```make
@@ -341,7 +349,7 @@ build-my : _build_prepare
 initcheck-my :
 	@$(call initcheck, my-kernel, $(PROJECT_DIR)/appset/my, $(PROJECT_DIR)/romfs/my)
 ```
-Settings of the core and of the example targets are defined by `?=` and set
+Settings of the core and of the targets of `example` are defined by `?=` and set
 before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
 `SIM_APPSET_CONFIG`, `SIM_ROMFS_CONFIG`, options of `run-sim-example`
 `SIM_EXAMPLE_OPTS`, programs, ...), help of the project is added by `help ::` rules, additional cleaning by
@@ -354,8 +362,15 @@ outputs of all projects, copies of HIL tests `build/hil-run/` and their logs
 <config directory> <build name> <program table symbol>`, `build_romfs
 <directory> <config>`, `initcheck <kernel config> <appset directory> <romfs directory>`
 (check of the start configuration of initsys by `tools/initcheck.py`),
-`clean_kernel`, `clean_appset <config>`, `clean_romfs <config>`, `install_hex
-<file in build directory>`, `config_kernel|config_appset|config_romfs <config>`.
+`build_drvset <drvset directory> <kernel config> <drvset config> <build name>`,
+`check_drvset <drvset directory> <kernel config> <drvset config> <build name>
+<kernel ELF>`, `merge_hex <output hex> <input hex files>`, `dist_files <package
+name> <directory of files> <file>:<name in package> ...` and `dist_pack <package
+name>` (update package `$(PROJECT)-<name>.fpkg` from
+`$(TARGET_DIR_NAME)/<name>-dist`), `licenses_report <output name> <title> <files
+lists> <appset directories>`, `clean_kernel`, `clean_appset <config>`,
+`clean_romfs <config>`, `install_hex <file in build directory>`,
+`config_kernel|config_appset|config_romfs <config>`.
 
 ## Getting started
 
