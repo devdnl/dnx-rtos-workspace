@@ -498,17 +498,26 @@ buildobjects :
 buildobjects_$(TARGET) : $(OBJECTS_ALL)
 
 ####################################################################################################
+# progress of compilation (as in CMake): "[ NN%]" is the position of the object in the list of all
+# objects. The table of positions is created at the first use (only by make that compiles objects).
+# Up-to-date objects are not compiled, so the progress jumps over them (as in CMake).
+####################################################################################################
+progress_init = $(if $(PROGRESS_TOTAL),,$(eval PROGRESS_TOTAL := $(words $(OBJECTS_ALL)))$(eval progress_n :=)\
+                $(foreach o,$(OBJECTS_ALL),$(eval progress_n += x)$(eval PROGRESS_$(o) := $(words $(progress_n)))))
+progress      = $(progress_init)$$(( $(or $(PROGRESS_$(1)),0) * 100 / $(PROGRESS_TOTAL) ))
+
+####################################################################################################
 # rule used to compile object files from c sources
 ####################################################################################################
 define compile_rules
 $(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(C_EXT) $(THIS_MAKEFILE)
-	@$$(ECHO) "Compiling: $$(patsubst $(WORKSPACE)/%,%,$$<)"
+	@$$(PRINTF) '[%3d%%] Compiling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(CC) $$(CFLAGS) $$(SEARCHPATH) $$< -o $$@
 	@$$(FIND_GLOBAL_VARS_LIBS_PROGS)
 
 $(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(CXX_EXT) $(THIS_MAKEFILE)
-	@$$(ECHO) "Compiling: $$(patsubst $(WORKSPACE)/%,%,$$<)"
+	@$$(PRINTF) '[%3d%%] Compiling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(CXX) $$(CXXFLAGS) $$(SEARCHPATH) $$< -o $$@
 	@$$(FIND_GLOBAL_VARS_LIBS_PROGS)

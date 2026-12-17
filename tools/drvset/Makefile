@@ -117,6 +117,7 @@ DRVSET_ROOT = $(DRVSET_DIR)/
 #---------------------------------------------------------------------------------------------------
 SHELL   = /bin/bash
 ECHO    = /bin/echo -e
+PRINTF  = /bin/printf
 RM      = /bin/rm -f
 MKDIR   = /bin/mkdir -p
 COPY    = /bin/cp
@@ -360,14 +361,23 @@ status :
 	@$(ECHO) "| `$(DATE) "+Compilation completed: %H:%M:%S"` |"
 	@$(ECHO) "-----------------------------------"
 
+####################################################################################################
+# progress of compilation (as in CMake): "[ NN%]" is the position of the object in the list of all
+# objects. The table of positions is created at the first use (only by make that compiles objects).
+# Up-to-date objects are not compiled, so the progress jumps over them (as in CMake).
+####################################################################################################
+progress_init = $(if $(PROGRESS_TOTAL),,$(eval PROGRESS_TOTAL := $(words $(OBJECTS)))$(eval progress_n :=)\
+                $(foreach o,$(OBJECTS),$(eval progress_n += x)$(eval PROGRESS_$(o) := $(words $(progress_n)))))
+progress      = $(progress_init)$$(( $(or $(PROGRESS_$(1)),0) * 100 / $(PROGRESS_TOTAL) ))
+
 define compile_rules
 $(OBJ_PATH)/$(1)%.o : $(2)%.c
-	@$$(ECHO) "Compiling: $$(patsubst $(WORKSPACE)/%,%,$$<)"
+	@$$(PRINTF) '[%3d%%] Compiling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(CC) $$(CFLAGS) $$(SEARCHPATH) $$< -o $$@
 
 $(OBJ_PATH)/$(1)%.o : $(2)%.S
-	@$$(ECHO) "Assembling: $$(patsubst $(WORKSPACE)/%,%,$$<)"
+	@$$(PRINTF) '[%3d%%] Assembling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(AS) $$(AFLAGS) $$(SEARCHPATH) $$< -o $$@
 endef
