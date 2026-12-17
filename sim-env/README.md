@@ -212,11 +212,14 @@ modprobe -i SPIEE 0 0 /dev/ee1 -c spi_path=/dev/spi-ee,memory_size=32768,page_si
 
 ### uart
 UARTs of the system not connected by the simulator option `--uart` (and not
-`UART:0`, the simulator terminal) can be connected to board models. UARTs are
-named as in `driver_init()`: `"UART:<major>"`, `UART:0` is `/dev/ttyS0`
-(option `--uart 0`), `UART:1` is `/dev/ttyS1` and so on up to `UART:15`
-(`siminit` initializes `/dev/ttyS1..15`). `--uart <n>=board` connects UART explicitly (a warning
-is printed when the board script does not attach a model).
+the UART of the simulator terminal, `UART:0` by default) can be connected to
+board models. UARTs are named as in `driver_init()`: `"UART:<major>"`, `UART:0`
+is `/dev/ttyS0` (option `--uart 0`), `UART:1` is `/dev/ttyS1` and so on up to
+`UART:15` (`siminit` initializes `/dev/ttyS1..15`). `--uart <n>=board` connects
+UART explicitly (a warning is printed when the board script does not attach a
+model). `--uart <n>=stdio` connects the simulator terminal to other UART (one
+UART only), `UART:0` is then not connected (available to board models); the
+console of the system (e.g. `tty0` of `siminit`) has to use this UART.
 ```lua
 local dev = {}
 function dev:receive(data)                    -- data sent by the system (string)
