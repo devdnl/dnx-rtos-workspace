@@ -1,0 +1,5 @@
+# Makefile for GNU make
+
+CSRC_PROGRAMS   += $(PROG_ROOT_MQTT_PUB)mqtt_pub/mqtt_pub.c
+CXXSRC_PROGRAMS +=
+HDRLOC_PROGRAMS +=

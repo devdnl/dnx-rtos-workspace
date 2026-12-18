@@ -230,6 +230,7 @@ extern "C" {
 #include <dnx/misc.h>
 #include <errno.h>
 #include <sys/types.h>
+#include <sys/time.h>
 
 /*==============================================================================
   Exported macros
@@ -419,10 +420,40 @@ extern "C" {
 #define NET_CANNET_ADDR_BROADCAST 0x3FFF
 #define NET_CANNET_ADDR_ANY       0x0000
 
+/*------------------------------------------------------------------------------
+  SOCKET OPTIONS (setsockopt(), getsockopt(): the same values as in Linux)
+------------------------------------------------------------------------------*/
+#define SOL_SOCKET  1  //!< level: socket (all network families)
+#define IPPROTO_IP  0  //!< level: IPv4 (INET)
+#define IPPROTO_TCP 6  //!< level: TCP (INET)
+#define IPPROTO_UDP 17 //!< protocol UDP (INET)
+
+#define SO_TYPE  3 //!< [get] int: type of socket (SOCK_STREAM, SOCK_DGRAM, SOCK_RAW)
+#define SO_ERROR 4 //!< [get] int: pending error of connection (cleared by read), INET
+#define SO_RCVBUF    8  //!< int: receive buffer [B] (UDP: queued datagrams, TCP: window, read only)
+#define SO_KEEPALIVE 9  //!< int: keep alive probes of TCP connection
+#define SO_RCVTIMEO  20 //!< struct timeval: receive timeout (0: no limit, < 1 ms: no waiting)
+#define SO_SNDTIMEO  21 //!< struct timeval: send timeout (0: no limit, < 1 ms: no waiting)
+
+#define IP_ADD_MEMBERSHIP  35 //!< [set] struct ip_mreq: join multicast group (UDP, max 4 groups of socket)
+#define IP_DROP_MEMBERSHIP 36 //!< [set] struct ip_mreq: leave multicast group
+
+#define TCP_NODELAY   1 //!< int: Nagle algorithm disabled (default 1)
+#define TCP_KEEPIDLE  4 //!< int: idle time before keep alive probes [s]
+#define TCP_KEEPINTVL 5 //!< int: interval of keep alive probes [s] (kernel flag LWIP_TCP_KEEPALIVE)
+#define TCP_KEEPCNT   6 //!< int: number of keep alive probes (kernel flag LWIP_TCP_KEEPALIVE)
+
+#define SOCK_STREAM 1 //!< SO_TYPE: stream socket (NET_SOCKET_TYPE__STREAM)
+#define SOCK_DGRAM  2 //!< SO_TYPE: datagram socket (NET_SOCKET_TYPE__DATAGRAM)
+#define SOCK_RAW    3 //!< SO_TYPE: raw socket (NET_SOCKET_TYPE__RAW)
+
 /*==============================================================================
   Exported object types
 ==============================================================================*/
 typedef struct _libc_socket SOCKET;
+
+/** Size of option value (setsockopt(), getsockopt()). */
+typedef unsigned int socklen_t;
 
 /*------------------------------------------------------------------------------
   GENERIC NETWORK
@@ -483,6 +514,15 @@ typedef struct {
         NET_INET_IPv4_t addr; /*!< IPv4 address.*/
         u16_t           port; /*!< Port.*/
 } NET_INET_sockaddr_t;
+
+/**
+ * Multicast group request of IP_ADD_MEMBERSHIP and IP_DROP_MEMBERSHIP (as
+ * struct ip_mreq of Linux, addresses in format of dnx: NET_INET_IPv4()).
+ */
+struct ip_mreq {
+        NET_INET_IPv4_t imr_multiaddr; /*!< Multicast group, e.g. NET_INET_IPv4(224, 0, 0, 251).*/
+        NET_INET_IPv4_t imr_interface; /*!< Address of interface, NET_INET_IPv4_ANY: any.*/
+};
 
 /** INET network state. */
 typedef enum {
@@ -1061,36 +1101,6 @@ extern int socket_shutdown(SOCKET *socket, NET_shut_t how);
 
 //==============================================================================
 /**
- * @brief  The function set receive timeout value.
- *
- * @param  socket       The socket to set timeout.
- * @param  timeout      The timeout value.
- *
- * @return On success 0 is returned, otherwise -1 and @ref errno value is set
- *         appropriately.
- *
- * @see socket_set_send_timeout()
- */
-//==============================================================================
-extern int socket_set_recv_timeout(SOCKET *socket, uint32_t timeout);
-
-//==============================================================================
-/**
- * @brief  The function set send timeout value.
- *
- * @param  socket       The socket to set timeout.
- * @param  timeout      The timeout value.
- *
- * @return On success 0 is returned, otherwise -1 and @ref errno value is set
- *         appropriately.
- *
- * @see socket_set_recv_timeout()
- */
-//==============================================================================
-extern int socket_set_send_timeout(SOCKET *socket, uint32_t timeout);
-
-//==============================================================================
-/**
  * @brief  The function gets connection address of socket.
  *
  * @param  socket       The socket.
@@ -1247,6 +1257,147 @@ static inline uint32_t ntoh_u32(NET_family_t family, uint32_t value)
 static inline uint64_t ntoh_u64(NET_family_t family, uint64_t value)
 {
         return hton_u64(family, value);
+}
+
+//==============================================================================
+/**
+ * @brief  The function sets option of socket (POSIX).
+ *
+ * Levels and names of options are the same as in Linux: SOL_SOCKET
+ * (SO_RCVTIMEO, SO_SNDTIMEO, SO_RCVBUF, SO_KEEPALIVE), IPPROTO_IP
+ * (IP_ADD_MEMBERSHIP, IP_DROP_MEMBERSHIP), IPPROTO_TCP (TCP_NODELAY,
+ * TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT). Timeouts are struct timeval:
+ * 0 is no limit (as POSIX), time shorter than 1 ms is no waiting (dnx).
+ *
+ * @param  fd           socket descriptor (socket(), socket_fileno())
+ * @param  level        option level
+ * @param  optname      option name
+ * @param  optval       option value
+ * @param  optlen       size of value
+ *
+ * @exception | @ref ENOPROTOOPT        option is not supported by network family
+ * @exception | @ref EINVAL
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set.
+ *
+ * @b Example
+ * @code
+        // mDNS: datagrams of the group 224.0.0.251:5353 and unicast datagrams
+        SOCKET *sock = socket_open("inet", NET_SOCKET_TYPE__DATAGRAM, 0);
+        NET_INET_sockaddr_t addr = {.addr = NET_INET_IPv4_ANY, .port = 5353};
+        socket_bind(sock, &addr, sizeof(addr));
+
+        struct ip_mreq mreq = {.imr_multiaddr = NET_INET_IPv4(224, 0, 0, 251),
+                               .imr_interface = NET_INET_IPv4_ANY};
+        setsockopt(socket_fileno(sock), IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+   @endcode
+ */
+//==============================================================================
+static inline int setsockopt(int fd, int level, int optname, const void *optval, socklen_t optlen)
+{
+        size_t len = optlen;
+        int err = _libc_syscall(_LIBC_SYS_NETSETOPT, &fd, &level, &optname, optval, &len);
+        return err ? -1 : 0;
+}
+
+//==============================================================================
+/**
+ * @brief  The function gets option of socket (POSIX).
+ *
+ * @param  fd           socket descriptor
+ * @param  level        option level
+ * @param  optname      option name (also SO_TYPE, SO_ERROR)
+ * @param  optval       option value (destination)
+ * @param  optlen       [in] size of buffer, [out] size of value
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set.
+ */
+//==============================================================================
+static inline int getsockopt(int fd, int level, int optname, void *optval, socklen_t *optlen)
+{
+        if (!optlen) {
+                errno = EINVAL;
+                return -1;
+        }
+
+        size_t len = *optlen;
+        int err = _libc_syscall(_LIBC_SYS_NETGETOPT, &fd, &level, &optname, optval, &len);
+        *optlen = len;
+        return err ? -1 : 0;
+}
+
+//==============================================================================
+/**
+ * @brief  The function sets option of socket (see setsockopt()).
+ *
+ * @param  socket       socket
+ * @param  level        option level
+ * @param  optname      option name
+ * @param  optval       option value
+ * @param  optlen       size of value
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set.
+ */
+//==============================================================================
+static inline int socket_setopt(SOCKET *socket, int level, int optname, const void *optval, socklen_t optlen)
+{
+        return setsockopt(socket_fileno(socket), level, optname, optval, optlen);
+}
+
+//==============================================================================
+/**
+ * @brief  The function gets option of socket (see getsockopt()).
+ *
+ * @param  socket       socket
+ * @param  level        option level
+ * @param  optname      option name
+ * @param  optval       option value (destination)
+ * @param  optlen       [in] size of buffer, [out] size of value
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set.
+ */
+//==============================================================================
+static inline int socket_getopt(SOCKET *socket, int level, int optname, void *optval, socklen_t *optlen)
+{
+        return getsockopt(socket_fileno(socket), level, optname, optval, optlen);
+}
+
+//==============================================================================
+/**
+ * @brief  The function sets receive timeout (option SO_RCVTIMEO).
+ *
+ * @param  socket       The socket to set timeout.
+ * @param  timeout      The timeout in milliseconds, 0: no waiting.
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set
+ *         appropriately.
+ *
+ * @see socket_set_send_timeout()
+ */
+//==============================================================================
+static inline int socket_set_recv_timeout(SOCKET *socket, uint32_t timeout)
+{
+        struct timeval tv = {.tv_sec = timeout / 1000, .tv_usec = timeout ? (timeout % 1000) * 1000 : 1};
+        return socket_setopt(socket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+}
+
+//==============================================================================
+/**
+ * @brief  The function sets send timeout (option SO_SNDTIMEO).
+ *
+ * @param  socket       The socket to set timeout.
+ * @param  timeout      The timeout in milliseconds, 0: no waiting.
+ *
+ * @return On success 0 is returned, otherwise -1 and @ref errno value is set
+ *         appropriately.
+ *
+ * @see socket_set_recv_timeout()
+ */
+//==============================================================================
+static inline int socket_set_send_timeout(SOCKET *socket, uint32_t timeout)
+{
+        struct timeval tv = {.tv_sec = timeout / 1000, .tv_usec = timeout ? (timeout % 1000) * 1000 : 1};
+        return socket_setopt(socket, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
 
 #ifdef __cplusplus

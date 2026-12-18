@@ -1,0 +1,6 @@
+# Makefile for GNU make
+
+CSRC_PROGRAMS   += $(PROG_ROOT_MQTT_SUB)mqtt_sub/mqtt_sub.c
+CXXSRC_PROGRAMS +=
+# connection part is shared with mqtt_pub (packages/dnx/apps/mqtt_pub/mqttcli.h)
+HDRLOC_PROGRAMS += $(PROG_ROOT_MQTT_SUB)mqtt_pub

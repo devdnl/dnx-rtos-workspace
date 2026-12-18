@@ -287,6 +287,50 @@ Notes:
   and only they are written on save; undo records are limited (`UNDO_MAX`),
   bigger fills are written directly after confirmation. `mc` opens it by
   Shift+F4 / Alt+H. Simulator tests `hexed: *`.
+- System services in `packages/dnx/apps`: `syslogd` (datagrams of `syslog()`
+  of libc, `syslog.h`, to UDS socket `_PATH_LOG` `/run/syslog.sock`; file
+  `-O` (default `/var/log/messages`) rotated at `-s` KiB to FILE.0..N-1 `-b`,
+  remote server `-R host[:port]` (UDP 514), kernel log `-K`), `logger`,
+  `logread` (`-a` rotated files, `-n`, `-f`), `crond` (system table
+  `/etc/crontab` with user field, tables of users `/var/spool/cron/<user>`,
+  read again when changed, commands by `__LIBC_SYSTEM_PROG__` as the user in
+  its home, output to syslog; time parser `crond/cronparse.h` shared with
+  `crontab`, privileged program), `mdnsd` (mDNS HOST.local, DNS-SD services
+  `-s 'Instance,_http._tcp,80,txt'`, resolver `-r name.local`; socket bound
+  to port 5353, group joined by `IP_ADD_MEMBERSHIP`). The interface driver
+  passes multicast frames after `IOCTL_ETHIF__SET_MULTICAST` (first joined
+  group, `igmp_mac_filter` of `inet.c`). `/dev/null` is ZERO driver major 1
+  (read: end of file).
+- Socket options: `setsockopt()`/`getsockopt()` (POSIX, descriptor) and
+  `socket_setopt()`/`socket_getopt()` (`SOCKET *`) of `dnx/net.h` (also
+  `sys/socket.h`), levels and names with values of Linux: `SOL_SOCKET`
+  (`SO_RCVTIMEO`/`SO_SNDTIMEO` struct timeval: 0 no limit, shorter than 1 ms
+  no waiting; `SO_TYPE`, `SO_ERROR`, `SO_RCVBUF`, `SO_KEEPALIVE`),
+  `IPPROTO_IP` (`IP_ADD_MEMBERSHIP`/`IP_DROP_MEMBERSHIP` with `struct ip_mreq`
+  in dnx address format, max 4 groups of socket, left at close),
+  `IPPROTO_TCP` (`TCP_NODELAY`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`/`TCP_KEEPCNT`
+  with `__NETWORK_LWIP_TCP_KEEPALIVE__`). `socket_set_recv_timeout()` and
+  `socket_set_send_timeout()` (milliseconds, 0: no waiting) are inline
+  wrappers of the timeouts. Kernel: syscalls `NETSETOPT`/`NETGETOPT`,
+  `_net_socket_setopt()`/`_net_socket_getopt()` of `netm.c` (timeouts and
+  `SO_TYPE` for all families, other options by family: INET), not supported
+  option: `ENOPROTOOPT`. Test: `sockopttest` of `sim-env/testappset`
+  (`kernel: socket options`).
+- Transfer and hardware tools in `packages/dnx/apps`: `sb`/`rb` (YMODEM batch,
+  XMODEM `-x`, through the terminal of the program in tty raw mode or serial
+  device `-d`; protocol part `sb/ymodem.h`; compatible with lrzsz `lsb`/`lrb`
+  and minicom), `mqtt_pub`/`mqtt_sub` (libmqtt, options of mosquitto tools,
+  common part `mqtt_pub/mqttcli.h`), `i2cdetect`/`i2cget`/`i2cset` (bus number:
+  temporary device file in `/run` by `driver_init()`, root; or device file of
+  the bus; `i2cdetect/i2cbus.h`), `spitool` (full duplex transfer of SPI
+  device), `gpioget`/`gpioset` (pins PA5, port.pin; `gpioget/gpiopin.h`),
+  `owscan` (1-Wire SEARCH ROM, thermometers `-t`), `memtest` (heap buffer or
+  address `-a` with `-f`, bandwidth `-b`), `flashtool` (NORFLASH info, read,
+  write with verify, erase, blank, CRC32, dump), `cansend`/`candump` (frames
+  in can-utils format). Simulator tests: `board: hwtools`, `board: services`
+  (syslog, cron, MQTT), `board: mdns` (mDNS client of the board:
+  `net mdns <name> <type>`, multicast of `models/netdev.lua`), `tools: sb/rb`
+  (YMODEM peer of `simtest.py` on UART:1).
 - Drivers are configured by structures (`IOCTL_<DRV>__CONFIGURE`) or by
   configuration strings (`IOCTL_<DRV>__CONFIGURE_STR` = `IOCTL_DEVICE__CONFIGURE_STR`,
   "key=value,key=value", parsed by `sys_opt_*()`, enumerations by
@@ -322,7 +366,7 @@ Notes:
   `udstest`, `hexed` (`hexed: *`: keys sent to the editor), `tar` (`tar: *`: archives of dnx read by Python `tarfile`,
   GNU/pax/two-member gzip archives of `tarfile` extracted by dnx, pipe, unsafe
   paths), file tools (`tools: *`: find, sha256sum, head/tail/wc, tail -f,
-  mv, ps/kill), shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
+  mv, ps/kill, sb/rb), shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams
   (`stdiotest` of the test appset), descriptors (`desctest` of the test
   appset: object type, descriptor of other process, closed shared
   descriptor), drvset partition (`--drvset`: example

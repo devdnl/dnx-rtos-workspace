@@ -1,0 +1,5 @@
+# Makefile for GNU make
+
+CSRC_PROGRAMS   += $(PROG_ROOT_I2CDETECT)i2cdetect/i2cdetect.c
+CXXSRC_PROGRAMS +=
+HDRLOC_PROGRAMS +=

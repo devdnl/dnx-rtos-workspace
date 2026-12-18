@@ -16,6 +16,7 @@
     sock:on_receive(function(data, ip, port) ... end)
     sock:send("192.168.77.2", 5000, "text")
     sock:send("255.255.255.255", 5000, "text")       -- broadcast
+    sock:send("224.0.0.251", 5353, query)            -- multicast (e.g. mDNS)
 
     -- TCP server
     dev:tcp_listen(7, function(conn)
@@ -46,7 +47,8 @@
     dev:detach()
     dev:udp([port])             UDP socket:
       sock:send(ip, port, data)     broadcast: 255.255.255.255 or subnet
-                                    broadcast address
+                                    broadcast address, multicast: 224.0.0.0/4
+                                    (all multicast datagrams are received)
       sock:on_receive(fn)           fn(data, ip, port)
       sock:close()
       sock.port
@@ -237,7 +239,7 @@ function DEV:receive(frame)
         return
     end
     local dst = frame:sub(1, 6)
-    if dst ~= self.mac and dst ~= BROADCAST_MAC then
+    if dst ~= self.mac and dst ~= BROADCAST_MAC and (dst:byte(1) & 1) == 0 then
         return
     end
     local etype = string.unpack(">I2", frame, 13)
@@ -324,6 +326,10 @@ function DEV:is_broadcast(ip)
     return ip == 0xFFFFFFFF or ip == self.bcast
 end
 
+function DEV:is_multicast(ip)
+    return (ip >> 28) == 0xE
+end
+
 function DEV:ip_send(dst, proto, payload)
     self.ip_id = (self.ip_id + 1) & 0xFFFF
     local h = string.pack(">BBI2I2I2BBI2I4I4", 0x45, 0, 20 + #payload, self.ip_id, 0x4000, 64, proto, 0, self.ip, dst)
@@ -335,6 +341,12 @@ function DEV:ip_send(dst, proto, payload)
 
     if self:is_broadcast(dst) then
         self:eth_send(BROADCAST_MAC, ETH_IP, packet)
+        return true
+    end
+
+    -- multicast MAC: 01:00:5e and the low 23 bits of the group address
+    if self:is_multicast(dst) then
+        self:eth_send(string.pack(">I2I4", 0x0100, 0x5E000000 | (dst & 0x7FFFFF)), ETH_IP, packet)
         return true
     end
 
@@ -366,7 +378,7 @@ function DEV:ip_input(p, src_mac)
     if M.checksum(p:sub(1, ihl)) ~= 0 then
         return
     end
-    if dst ~= self.ip and not self:is_broadcast(dst) then
+    if dst ~= self.ip and not self:is_broadcast(dst) and not self:is_multicast(dst) then
         return
     end
     if (frag & 0x3FFF) ~= 0 then
@@ -522,22 +534,19 @@ function DEV:tcp_segment(src_port, dst, dst_port, seq, ack, flags, window, data,
 end
 
 function DEV:new_conn(ip, rport, lport)
-    local c = setmetatable(
-        {
-            dev = self,
-            rip = ip,
-            remote_ip = M.ip_str(ip),
-            remote_port = rport,
-            local_port = lport,
-            sndbuf = "",
-            snd_wnd = 0,
-            mss = 536,
-            rto = TCP_RTO,
-            retries = 0,
-            handlers = {},
-        },
-        CONN
-    )
+    local c = setmetatable({
+        dev = self,
+        rip = ip,
+        remote_ip = M.ip_str(ip),
+        remote_port = rport,
+        local_port = lport,
+        sndbuf = "",
+        snd_wnd = 0,
+        mss = 536,
+        rto = TCP_RTO,
+        retries = 0,
+        handlers = {},
+    }, CONN)
     c.iss = random32()
     c.snd_una = c.iss
     c.snd_nxt = seq_add(c.iss, 1)

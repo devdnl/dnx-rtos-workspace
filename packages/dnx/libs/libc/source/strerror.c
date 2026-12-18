@@ -99,7 +99,8 @@
         X(EBADF, "Bad file descriptor") \
         X(EPIPE, "Broken pipe") \
         X(ENOTCONN, "Socket is not connected") \
-        X(EXDEV, "Cross-device link")
+        X(EXDEV, "Cross-device link") \
+        X(ENOPROTOOPT, "Protocol not available")
 
 #define ERRIDX_ENUM(name, text)  ERRIDX_##name,
 #define ERRIDX_CHECK(name, text) typedef char errno_order_##name[(ERRIDX_##name == name) ? 1 : -1];

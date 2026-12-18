@@ -113,6 +113,8 @@ typedef struct {
         uint32_t _files_lock;      //!< list lock (futex_t)
 
         _libc_heap_t *_heap;
+
+        void *_syslog; //!< context of syslog() (syslog.c), NULL: not used yet
 } _libc_app_ctx_t;
 
 /*==============================================================================

@@ -1,0 +1,6 @@
+# Makefile for GNU make
+
+CSRC_PROGRAMS   += $(PROG_ROOT_RB)rb/rb.c
+CXXSRC_PROGRAMS +=
+# protocol part is shared with sb (packages/dnx/apps/sb/ymodem.h)
+HDRLOC_PROGRAMS += $(PROG_ROOT_RB)sb

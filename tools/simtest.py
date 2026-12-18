@@ -16,6 +16,9 @@
 #           - board model (sim-env/boards/test.lua): GPIO, I2C, I2CEE/eefs, DS2482/DS18B20 (1-Wire),
 #             PN532 NFC (I2C, simulated MIFARE Classic card), SPI, SPIEE/eefs, MCP23S17 (dnx.spi),
 #             UART (echo, NMEA GPS), Ethernet (netdev models: ping, UDP, TCP by nc program),
+#             mDNS (mdnsd, multicast), hardware tools (i2cdetect/i2cget/i2cset, gpioget/gpioset,
+#             spitool, flashtool, owscan, memtest), services (syslogd, logger, logread, crond,
+#             crontab, mqtt_pub/mqtt_sub),
 #             authentication (/dev/urandom, passwd, logins of telnetd, ftpd,
 #             mqtt_broker) and SDSPI/ext2 tests (sim-env/tests/*.lua) executed by dnx Lua
 #             interpreter, fstest on ext2
@@ -89,7 +92,8 @@
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
-#             shared descriptor of closed object),
+#             shared descriptor of closed object), sockopttest (setsockopt()/getsockopt() of INET and UDS:
+#             timeouts, TCP options, SO_RCVBUF, multicast groups),
 #           - perf stress tests (threads, heap with invalid arguments and boundary sizes,
 #             synchronization objects, processes), with --perf option also performance
 #             measurements of perf program, system calls with invalid arguments and random misuse
@@ -193,6 +197,7 @@ import tempfile
 import termios
 import threading
 import time
+import tty
 import uuid
 import zlib
 
@@ -805,6 +810,163 @@ def check_partition(image, start, size, tmpdir, cmd):
 # --------------------------------------------------------------------------------------------------
 # tests
 # --------------------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------------------
+# host side of XMODEM/YMODEM (programs sb and rb, UART:1 connected to host pseudo terminal)
+# --------------------------------------------------------------------------------------------------
+YM_SOH, YM_STX, YM_EOT, YM_ACK, YM_NAK, YM_CAN = 1, 2, 4, 6, 0x15, 0x18
+
+
+def ym_crc16(data):
+    crc = 0
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
+            crc &= 0xFFFF
+    return crc
+
+
+class YmPort:
+    def __init__(self, fd):
+        self.fd = fd
+        self.buf = b""
+
+    def getc(self, timeout):
+        if not self.buf:
+            end = time.time() + timeout
+            while time.time() < end:
+                if select.select([self.fd], [], [], 0.05)[0]:
+                    self.buf += os.read(self.fd, 4096)
+                    break
+            if not self.buf:
+                return None
+        c = self.buf[0]
+        self.buf = self.buf[1:]
+        return c
+
+    def read(self, n, timeout):
+        out = b""
+        while len(out) < n:
+            c = self.getc(timeout)
+            if c is None:
+                return None
+            out += bytes([c])
+        return out
+
+    def write(self, data):
+        os.write(self.fd, data)
+
+    def purge(self):
+        self.buf = b""
+        while select.select([self.fd], [], [], 0.2)[0]:
+            os.read(self.fd, 4096)
+
+    def wait_char(self, chars, timeout=30):
+        end = time.time() + timeout
+        while time.time() < end:
+            c = self.getc(1)
+            if c in chars:
+                return c
+        return None
+
+
+def ym_block(seq, data, size, pad=b"\x1a"):
+    data = data + pad * (size - len(data))
+    return bytes([YM_SOH if size == 128 else YM_STX, seq & 0xFF, 0xFF - (seq & 0xFF)]) + data + \
+        ym_crc16(data).to_bytes(2, "big")
+
+
+def ym_send_block(p, blk, corrupt=False):
+    for _ in range(10):
+        if corrupt:
+            bad = bytearray(blk)
+            bad[5] ^= 0xFF
+            p.write(bytes(bad))
+            corrupt = False
+        else:
+            p.write(blk)
+        c = p.wait_char((YM_ACK, YM_NAK, YM_CAN), 10)
+        if c == YM_ACK:
+            return True
+        if c == YM_CAN:
+            return False
+    return False
+
+
+# YMODEM sender: files = [(name, data)], corrupt: index of damaged data block (retransmission);
+# returns error or None
+def ym_send(p, files, corrupt=None):
+    n = 0
+    for name, data in files:
+        if p.wait_char((ord("C"),)) is None:
+            return "no C"
+        hdr = name.encode() + b"\0" + str(len(data)).encode() + b" 0 100644"
+        if not ym_send_block(p, ym_block(0, hdr, 128, b"\0")) or p.wait_char((ord("C"),)) is None:
+            return "header of %s" % name
+        for seq, off in enumerate(range(0, len(data), 1024), 1):
+            chunk = data[off:off + 1024]
+            if not ym_send_block(p, ym_block(seq, chunk, 1024 if len(chunk) > 128 else 128), corrupt == n):
+                return "block %d of %s" % (seq, name)
+            n += 1
+        p.write(bytes([YM_EOT]))
+        c = p.wait_char((YM_ACK, YM_NAK), 10)
+        if c == YM_NAK:
+            p.write(bytes([YM_EOT]))
+            c = p.wait_char((YM_ACK,), 10)
+        if c != YM_ACK:
+            return "EOT of %s" % name
+    if p.wait_char((ord("C"),)) is None or not ym_send_block(p, ym_block(0, b"", 128, b"\0")):
+        return "end of batch"
+    return None
+
+
+# YMODEM receiver: drop_ack: index of data block without ACK (sender repeats it); returns files, error
+def ym_receive(p, drop_ack=None):
+    files = []
+    n = 0
+    while True:
+        p.write(b"C")
+        c = p.getc(30)
+        if c not in (YM_SOH, YM_STX):
+            return files, "no header"
+        size = 128 if c == YM_SOH else 1024
+        rest = p.read(2 + size + 2, 2)
+        if rest is None or rest[0] != 0 or ym_crc16(rest[2:2 + size]) != int.from_bytes(rest[2 + size:], "big"):
+            return files, "bad header"
+        info = rest[2:2 + size]
+        p.write(bytes([YM_ACK]))
+        if info[0] == 0:
+            return files, None
+        name, _, meta = info.partition(b"\0")
+        length = int(meta.split(b"\0")[0].split()[0])
+        p.write(b"C")
+        data, expected = b"", 1
+        while True:
+            c = p.getc(10)
+            if c == YM_EOT:
+                p.write(bytes([YM_NAK]))
+                if p.getc(10) != YM_EOT:
+                    return files, "second EOT"
+                p.write(bytes([YM_ACK]))
+                break
+            if c not in (YM_SOH, YM_STX):
+                return files, "unexpected byte %r" % c
+            size = 128 if c == YM_SOH else 1024
+            rest = p.read(2 + size + 2, 2)
+            if rest is None or ym_crc16(rest[2:2 + size]) != int.from_bytes(rest[2 + size:], "big"):
+                p.purge()
+                p.write(bytes([YM_NAK]))
+                continue
+            if rest[0] == expected:
+                data += rest[2:2 + size]
+                expected = (expected + 1) & 0xFF
+            n += 1
+            if drop_ack == n:
+                continue
+            p.write(bytes([YM_ACK]))
+        files.append((name.decode(), data[:length]))
+
+
 class TestRunner:
     def __init__(self, args):
         self.args = args
@@ -897,7 +1059,8 @@ class TestRunner:
 
     def appset_test(self, sim):
         name = "appsets: testappset"
-        if not any(self.selected(n) for n in (name, "libc: stdio", "kernel: descriptors", "appsetfs: mount/umount")):
+        if not any(self.selected(n) for n in (name, "libc: stdio", "kernel: descriptors", "kernel: socket options",
+                                              "appsetfs: mount/umount")):
             return
 
         ok, out = sim.run("appsettest", DEFAULT_TIMEOUT)
@@ -909,6 +1072,7 @@ class TestRunner:
             self.summary_test(sim, name, None, "appsettest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "libc: stdio", "/tmp", "stdiotest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "kernel: descriptors", None, "desctest", DEFAULT_TIMEOUT)
+        self.summary_test(sim, "kernel: socket options", None, "sockopttest", DEFAULT_TIMEOUT)
         self.appsetfs_mount_test(sim)
 
     # shell pipeline: reader gets EOF when writer finishes (grep was blocked on closed pipe)
@@ -1358,6 +1522,70 @@ class TestRunner:
             self.result(name, FAIL if errors else PASS, ", ".join(errors))
 
         shutil.rmtree(base, ignore_errors=True)
+
+    # sb/rb: YMODEM transfers through UART:1 (host pseudo terminal) with the host side of the protocol:
+    # files sent by dnx (lost ACK repeated), files received by dnx (damaged block repeated)
+    def ymodem_test(self, sim):
+        name = "tools: sb/rb"
+        if not self.selected(name):
+            return
+
+        import random
+        base = os.path.join(self.args.hostfs_dir, "ymodem")
+        shutil.rmtree(base, ignore_errors=True)
+        os.makedirs(base)
+        rnd = random.Random(99)
+        files = [("a.bin", bytes(rnd.getrandbits(8) for _ in range(5000))), ("b.txt", b"hello\n"), ("e.bin", b"")]
+        for n, d in files:
+            with open(os.path.join(base, n), "wb") as f:
+                f.write(d)
+        os.makedirs(os.path.join(base, "in"))
+
+        tty.setraw(self.uart_master)
+        port = YmPort(self.uart_master)
+        port.purge()
+        err = None
+
+        start = len(sim.out)
+        os.write(sim.fd, ("sb -d /dev/ttyS1 " + " ".join("/host/ymodem/" + n for n, _ in files) + "\r").encode())
+        got, rerr = ym_receive(port, drop_ack=2)
+        ok = sim.wait_prompt(30, start)
+        if rerr or got != files:
+            err = "sb: %s, files %s" % (rerr, [(n, len(d)) for n, d in got])
+        elif not ok or "3 file(s), 5006 bytes sent" not in sim.out[start:]:
+            err = "sb: output %r" % sim.out[start:][-80:]
+
+        if not err:
+            start = len(sim.out)
+            os.write(sim.fd, b"rb -y -d /dev/ttyS1 -C /host/ymodem/in\r")
+            serr = ym_send(port, [("r1.bin", files[0][1]), ("r2.txt", files[1][1])], corrupt=1)
+            ok = sim.wait_prompt(30, start)
+            out = sim.out[start:]
+            rdir = os.path.join(base, "in")
+            if serr:
+                err = "rb: %s, output %r" % (serr, out[-80:])
+            elif not ok or "2 file(s), 5006 bytes received" not in out:
+                err = "rb: output %r" % out[-80:]
+            elif open(os.path.join(rdir, "r1.bin"), "rb").read() != files[0][1] or \
+                    open(os.path.join(rdir, "r2.txt"), "rb").read() != files[1][1]:
+                err = "rb: received files differ"
+
+        if not err:
+            # existing file without -y: transfer canceled
+            start = len(sim.out)
+            os.write(sim.fd, b"rb -d /dev/ttyS1 -C /host/ymodem/in\r")
+            serr = ym_send(port, [("r2.txt", b"other")])
+            ok = sim.wait_prompt(30, start)
+            if not serr or "file exists" not in sim.out[start:]:
+                err = "rb without -y: %s, output %r" % (serr, sim.out[start:][-80:])
+
+        port.purge()
+        if err:
+            if not sim.wait_prompt(1):
+                self.recover(sim, name)
+            self.result(name, FAIL, err)
+        else:
+            self.result(name, PASS, "YMODEM send and receive")
 
     # window size of TTY (IOCTL_TTY__GET_WINDOW_SIZE): answer of terminal to cursor position request is
     # sent by the test, program top fits its output to the reported size (command truncated, number of
@@ -2729,6 +2957,7 @@ class TestRunner:
         self.tar_tests(sim)
         self.tools_tests(sim)
         self.hexed_test(sim)
+        self.ymodem_test(sim)
         self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)

@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"siminit mqtt_broker tuidemo dialog usbdevmouse\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"siminit mqtt_broker tuidemo dialog usbdevmouse syslogd logger logread crond crontab sb rb i2cdetect i2cget i2cset spitool gpioget gpioset owscan memtest flashtool cansend candump mqtt_pub mqtt_sub mdnsd\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
 		["__CPU_ARCH__"]="stm32f7";

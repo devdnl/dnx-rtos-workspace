@@ -89,6 +89,24 @@ requires = ["board"]
 group = "board"
 
 [[test]]
+name = "board: hwtools"
+cmd = "lua hwtools.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: services"
+cmd = "lua services.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: mdns"
+cmd = "lua mdns.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
 name = "board: w5500"
 cmd = "lua w5500.lua"
 requires = ["board"]

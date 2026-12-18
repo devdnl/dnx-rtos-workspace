@@ -448,54 +448,6 @@ int socket_shutdown(SOCKET *socket, NET_shut_t how)
 
 //==============================================================================
 /**
- * @brief  The function set receive timeout value.
- *
- * @param  socket       The socket to set timeout.
- * @param  timeout      The timeout value.
- *
- * @return On success 0 is returned, otherwise -1 and @ref errno value is set
- *         appropriately.
- *
- * @see socket_set_send_timeout()
- */
-//==============================================================================
-int socket_set_recv_timeout(SOCKET *socket, uint32_t timeout)
-{
-        if (!socket) {
-                errno = EINVAL;
-                return -1;
-        }
-
-        int err = _libc_syscall(_LIBC_SYS_NETSETRECVTIMEOUT, &socket->fd, &timeout);
-        return err ? -1 : 0;
-}
-
-//==============================================================================
-/**
- * @brief  The function set send timeout value.
- *
- * @param  socket       The socket to set timeout.
- * @param  timeout      The timeout value.
- *
- * @return On success 0 is returned, otherwise -1 and @ref errno value is set
- *         appropriately.
- *
- * @see socket_set_recv_timeout()
- */
-//==============================================================================
-int socket_set_send_timeout(SOCKET *socket, uint32_t timeout)
-{
-        if (!socket) {
-                errno = EINVAL;
-                return -1;
-        }
-
-        int err = _libc_syscall(_LIBC_SYS_NETSETSENDTIMEOUT, &socket->fd, &timeout);
-        return err ? -1 : 0;
-}
-
-//==============================================================================
-/**
  * @brief  The function gets connection address of socket.
  *
  * @param  socket       The socket.

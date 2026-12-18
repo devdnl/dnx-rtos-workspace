@@ -79,7 +79,11 @@
     connection: "<bytes> <sum32> <closed 0|1>"), "net connect <ip> <port> <text>"
     (TCP client sends text and closes), "net client" (state of client:
     "connecting", "sent", "refused", ...), "net udp <ip> <port> <text>",
-    "net ping <ip>", "net pingres" ("ok <ms>", "fail", "pending"), "net conns"
+    "net ping <ip>", "net pingres" ("ok <ms>", "fail", "pending"), "net conns",
+    "net mdns <name> <A|AAAA|PTR|SRV|TXT> [ip]" (mDNS query from port 5353 to 224.0.0.251
+    or to ip,
+    answers of all responses: "net mdnsres" (number), "net mdnsres <n>" ->
+    "<type> <name> <data>[ bye]"),
     (open TCP connections of 192.168.77.50)
 
   SPI:0 (CS pins, active low):
@@ -436,6 +440,96 @@ OW_COMMANDS.eve = function(what, a, b, c, d)
     end
 end
 
+-- mDNS client of the netdev (tests/mdns.lua): query to 224.0.0.251:5353, answers of
+-- received responses are collected as "<type> <name> <data>"
+local mdns = { results = {} }
+local MDNS_TYPES = { A = 1, PTR = 12, TXT = 16, SRV = 33, AAAA = 28, NSEC = 47 }
+
+local function dns_name(pkt, off)
+    local labels, hops, next_off = {}, 0, nil
+    while off <= #pkt do
+        local l = pkt:byte(off)
+        if l == 0 then
+            return table.concat(labels, "."), next_off or off + 1
+        elseif l >= 0xC0 then
+            hops = hops + 1
+            if hops > 8 then
+                return nil
+            end
+            next_off = next_off or off + 2
+            off = ((l & 0x3F) << 8 | pkt:byte(off + 1)) + 1
+        else
+            labels[#labels + 1] = pkt:sub(off + 1, off + l)
+            off = off + 1 + l
+        end
+    end
+    return nil
+end
+
+local function mdns_input(pkt)
+    if #pkt < 12 or (pkt:byte(3) & 0x80) == 0 then
+        return
+    end
+    local qd, an, ns, ar = string.unpack(">I2I2I2I2", pkt, 5)
+    local off = 13
+    for _ = 1, qd do
+        local _, o = dns_name(pkt, off)
+        if not o then
+            return
+        end
+        off = o + 4
+    end
+    for _ = 1, an + ns + ar do
+        local name, o = dns_name(pkt, off)
+        if not name or o + 9 > #pkt then
+            return
+        end
+        local typ, _, ttl, len = string.unpack(">I2I2I4I2", pkt, o)
+        local rd = o + 10
+        local data
+        if typ == 1 and len == 4 then
+            data = string.format("%d.%d.%d.%d", pkt:byte(rd, rd + 3))
+        elseif typ == 12 then
+            data = dns_name(pkt, rd)
+        elseif typ == 33 then
+            data = string.format("%d %s", string.unpack(">I2", pkt, rd + 4), dns_name(pkt, rd + 6) or "?")
+        elseif typ == 16 then
+            local t, p = {}, rd
+            while p < rd + len do
+                local l = pkt:byte(p)
+                t[#t + 1] = pkt:sub(p + 1, p + l)
+                p = p + 1 + l
+            end
+            data = table.concat(t, ",")
+        elseif typ == 47 then -- NSEC: types of window 0 of bitmap
+            local _, p = dns_name(pkt, rd)
+            local t = {}
+            if p and pkt:byte(p) == 0 then
+                for i = 0, pkt:byte(p + 1) - 1 do
+                    local byte = pkt:byte(p + 2 + i)
+                    for bit = 0, 7 do
+                        if byte & (0x80 >> bit) ~= 0 then
+                            local n = i * 8 + bit
+                            t[#t + 1] = ({ [1] = "A", [28] = "AAAA" })[n] or tostring(n)
+                        end
+                    end
+                end
+            end
+            data = table.concat(t, ",")
+        end
+        if data then
+            local tname = ({ [1] = "A", [12] = "PTR", [16] = "TXT", [33] = "SRV", [47] = "NSEC" })[typ]
+            mdns.results[#mdns.results + 1] = string.format("%s %s %s%s", tname, name, data, ttl == 0 and " bye" or "")
+        end
+        off = rd + len
+    end
+end
+
+local mdns_sock = net:udp(5353)
+mdns_sock:on_receive(function(data)
+    mdns_input(data)
+end)
+
 OW_COMMANDS.net = function(what, a, b, ...)
     if what == "sensor" then
         sensor_eth:set_value(assert(tonumber(a)))
@@ -482,6 +576,19 @@ OW_COMMANDS.net = function(what, a, b, ...)
         end)
     elseif what == "pingres" then
         return net_state.ping
+    elseif what == "mdns" then
+        mdns.results = {}
+        local q = { string.pack(">I2I2I2I2I2I2", 0, 0, 1, 0, 0, 0) }
+        for label in a:gmatch("[^.]+") do
+            q[#q + 1] = string.char(#label) .. label
+        end
+        q[#q + 1] = "\0" .. string.pack(">I2I2", assert(MDNS_TYPES[b], "mdns: type"), 1)
+        mdns_sock:send(... or "224.0.0.251", 5353, table.concat(q)) -- address: unicast query
+    elseif what == "mdnsres" then -- number of answers or answer <a> (1..)
+        if a then
+            return mdns.results[assert(tonumber(a))] or ""
+        end
+        return tostring(#mdns.results)
     elseif what == "conns" then
         local n = 0
         for _ in pairs(net.conns) do
