@@ -64,6 +64,7 @@
 #define SIZE_COL_W     9
 #define SHELL          "dsh -e"
 #define EDITOR         "nano"
+#define HEX_EDITOR     "hexed"
 
 #define ATTR_PANEL       TUI_ATTR(TUI_WHITE, TUI_BLUE)
 #define ATTR_FRAME       TUI_ATTR(TUI_WHITE, TUI_BLUE)
@@ -178,6 +179,7 @@ static const char *const HELP_TEXT = "Tab          switch panel\n"
                                      "Enter        enter directory / run program / view file\n"
                                      "Insert, ^T   mark file;  + mark all, - unmark all, * invert\n"
                                      "F3 View      F4 Edit      F5 Copy      F6 Rename/Move\n"
+                                     "Shift+F4, Alt+H  edit file in hex editor\n"
                                      "F7 Mkdir     F8 Delete    F9 Sort      F10 Quit\n"
                                      "^S, Alt+S    quick search (^S again: next match)\n"
                                      "Alt+.        show/hide files starting with dot\n"
@@ -2202,6 +2204,29 @@ static void cmd_view_edit(bool edit)
 
 //==============================================================================
 /**
+ * @brief Edit selected file (or device) in hex editor.
+ */
+//==============================================================================
+static void cmd_hex_edit(void)
+{
+        panel_t *p = active_panel();
+        if (p->n == 0) {
+                return;
+        }
+
+        entry_t *e = &p->e[p->cur];
+        if (S_ISDIR(e->mode)) {
+                return;
+        }
+
+        char path[PATH_LEN];
+        if (path_join(path, sizeof(path), p->path, e->name)) {
+                run_with_file(HEX_EDITOR, path, false);
+        }
+}
+
+//==============================================================================
+/**
  * @brief Mark entries: 1 mark all files, 0 unmark all, -1 invert.
  */
 //==============================================================================
@@ -2493,6 +2518,12 @@ static void handle_key(int key)
 
         case TUI_KEY_F(4):
                 cmd_view_edit(true);
+                break;
+
+        case TUI_MOD_SHIFT | TUI_KEY_F(4):
+        case TUI_MOD_ALT | 'h':
+        case TUI_MOD_ALT | 'H':
+                cmd_hex_edit();
                 break;
 
         case TUI_KEY_F(5):

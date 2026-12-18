@@ -280,6 +280,13 @@ Notes:
   user names by `auth`) and `kill` (TERM = `process_terminate()`, the program
   must check `process_is_terminate_requested()`; KILL = `process_kill()`).
   Simulator tests `tools: *` (`tools/simtest.py`).
+- Program `hexed` (`packages/dnx/apps/hexed`, libtui): hexadecimal editor in
+  overwrite mode (file size never changes, so block/character devices can be
+  edited). The file is not loaded: the visible part is read to a window buffer
+  (aligned to 512 B), changed bytes are kept in a sorted list (offset, value)
+  and only they are written on save; undo records are limited (`UNDO_MAX`),
+  bigger fills are written directly after confirmation. `mc` opens it by
+  Shift+F4 / Alt+H. Simulator tests `hexed: *`.
 - Drivers are configured by structures (`IOCTL_<DRV>__CONFIGURE`) or by
   configuration strings (`IOCTL_<DRV>__CONFIGURE_STR` = `IOCTL_DEVICE__CONFIGURE_STR`,
   "key=value,key=value", parsed by `sys_opt_*()`, enumerations by
@@ -312,7 +319,7 @@ Notes:
   by libcryptsetup and libcrypto through `tools/luks1.py`, skipped without
   them; the Docker image has the `cryptsetup` package), `/dev/crypto`
   (`cryptotest`: cryptodev API of CRYPTO driver, known answers),
-  `udstest`, `tar` (`tar: *`: archives of dnx read by Python `tarfile`,
+  `udstest`, `hexed` (`hexed: *`: keys sent to the editor), `tar` (`tar: *`: archives of dnx read by Python `tarfile`,
   GNU/pax/two-member gzip archives of `tarfile` extracted by dnx, pipe, unsafe
   paths), file tools (`tools: *`: find, sha256sum, head/tail/wc, tail -f,
   mv, ps/kill), shell pipeline (`dsh: pipeline`: EOF of pipe), libc streams

@@ -72,6 +72,8 @@
 #             CRCs corrected): link not readable without validate, other files readable, mount with
 #             validate fails,
 #           - udstest (UNIX domain sockets),
+#           - hex editor hexed (keys sent to the terminal): edit in hex and ASCII columns, go to,
+#             undo, fill of marked range, search with any byte, save; read-only mode,
 #           - service manager initsys (started by siminit when /host/initsys contains units): dependencies,
 #             additional units of mounted file system, start conditions,
 #             restart policy, initctl, unit check, reboot and shutdown with unmount, emergency shell,
@@ -1261,6 +1263,101 @@ class TestRunner:
                 self.result(name, PASS)
 
         sim.run("cd /")
+
+    # hex editor hexed: edit in hex and ASCII columns, go to, undo, fill of marked range, search with
+    # any byte, save (only changed bytes written, size kept); read-only mode does not change file
+    def hexed_test(self, sim):
+        names = ("hexed: edit and save", "hexed: read-only")
+        if not any(self.selected(n) for n in names):
+            return
+
+        base = os.path.join(self.args.hostfs_dir, "hexed")
+        shutil.rmtree(base, ignore_errors=True)
+        os.makedirs(base)
+        path = os.path.join(base, "data.bin")
+        data = bytes(range(256)) + bytes(range(44))
+
+        def key(seq, wait=0.5):
+            os.write(sim.fd, seq)
+            sim.read(wait)
+
+        name = "hexed: edit and save"
+        if self.selected(name):
+            with open(path, "wb") as f:
+                f.write(data)
+
+            expected = bytearray(data)
+            expected[0] = 0x41                    # hex column
+            expected[1:3] = b"BC"                 # ASCII column
+            expected[0x10:0x14] = b"\xaa\x55\xaa\x55"  # fill of range 0x10..0x13
+            expected[0x20] = 0x00                 # found by pattern "20 21 ?? 23"
+
+            os.write(sim.fd, b"hexed /host/hexed/data.bin\r")
+            sim.read(2)
+            key(b"41")
+            key(b"\tBC\t")
+            key(b"\x07")                          # ^G go to
+            key(b"100\r")
+            key(b"FF")
+            key(b"\x1a")                          # ^Z undo
+            key(b"\x07")
+            key(b"10\r")
+            key(b"\x02")                          # ^B mark
+            key(b"\x07")
+            key(b"13\r")
+            key(b"\x1bf", 1)                      # Alt+F fill
+            key(b"AA 55\r")
+            key(b"\x07")
+            key(b"0\r")
+            key(b"\x17", 1)                       # ^W search
+            key(b"20 21 ?? 23\r", 1)
+            key(b"00")
+            key(b"\x13", 1)                       # ^S save
+            key(b"\x18", 1)                       # ^X quit
+            ok, _ = sim.run("")
+
+            with open(path, "rb") as f:
+                result = f.read()
+
+            errors = []
+            if not ok:
+                errors.append("hexed does not finish")
+                self.recover(sim, name)
+            if len(result) != len(data):
+                errors.append("size changed: %d" % len(result))
+            diff = [i for i in range(min(len(result), len(expected))) if result[i] != expected[i]]
+            if diff:
+                errors.append("bytes differ at " + ", ".join("0x%X" % i for i in diff[:8]))
+            self.result(name, FAIL if errors else PASS, ", ".join(errors))
+
+        name = "hexed: read-only"
+        if self.selected(name):
+            with open(path, "wb") as f:
+                f.write(data)
+
+            start = len(sim.out)
+            os.write(sim.fd, b"hexed -r /host/hexed/data.bin\r")
+            sim.read(2)
+            key(b"00")
+            key(b"\x13")
+            key(b"\x18", 1)
+            ok, _ = sim.run("")
+            out = sim.out[start:]
+
+            with open(path, "rb") as f:
+                result = f.read()
+
+            errors = []
+            if not ok:
+                errors.append("hexed does not finish")
+                self.recover(sim, name)
+            if result != data:
+                errors.append("file changed")
+            if "[RO]" not in out or "read-only" not in out:
+                errors.append("read-only mode not shown")
+            self.result(name, FAIL if errors else PASS, ", ".join(errors))
+
+        shutil.rmtree(base, ignore_errors=True)
 
     # window size of TTY (IOCTL_TTY__GET_WINDOW_SIZE): answer of terminal to cursor position request is
     # sent by the test, program top fits its output to the reported size (command truncated, number of
@@ -2631,6 +2728,7 @@ class TestRunner:
         self.pipeline_test(sim)
         self.tar_tests(sim)
         self.tools_tests(sim)
+        self.hexed_test(sim)
         self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)
