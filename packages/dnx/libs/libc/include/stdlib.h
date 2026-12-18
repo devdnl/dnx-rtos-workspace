@@ -83,7 +83,7 @@ extern "C" {
 /**
  * @brief Is the maximum value that can be returned by rand() function.
  */
-#define RAND_MAX __RAND_MAX
+#define RAND_MAX 0x7FFFFFFF
 
 /*==============================================================================
   Exported object types

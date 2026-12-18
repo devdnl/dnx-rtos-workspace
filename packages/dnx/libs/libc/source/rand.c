@@ -91,7 +91,7 @@ int rand_r(unsigned int *seed)
 
         *seed = (a * *seed + c) % m;
 
-        return *seed;
+        return (int)(*seed >> 1);
 }
 
 //==============================================================================
