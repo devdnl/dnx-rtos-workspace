@@ -65,7 +65,8 @@ part that was changed, e.g. only the appset during application development.
   memory controller, I2C/SPI EEPROM, NVM, partitions, memory block, loop, sound,
   DHT11, encoder timer, zero/urandom, host disk (simulator) and others,
 - file systems: ramfs, procfs, romfs, FAT/exFAT (fatfs), EXT2/3/4 (ext4fs),
-  eefs (EEPROM file system), flatfs, hostfs (host directory, simulator),
+  eefs (EEPROM file system), flatfs, hostfs (host directory, simulator), owfs
+  (1-Wire devices, e.g. temperature of DS18B20 sensors),
 - network: TCP/IP (lwIP based inet), CAN network (cannet), simple IPC (sipc),
   Unix domain sockets (uds: socket files with permissions and abstract names).
 
@@ -755,6 +756,8 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `board: max310x` | MAX310X driver on MAX3107/3108/3109 models (SPI, I2C, two UARTs of MAX3109): loopback, buffers of driver, serial lines to UARTs, baud rates, flow control, invalid configuration, chip detection, release (`sim-env/tests/max310x.lua`) |
 | `board: norflash` | NORFLASH driver on NOR flash models (W25Q16 with SFDP, MX25L8005 without SFDP in deep power-down, W25Q256 with 4-byte address, protected SST26VF016): detection, program without erase, skipped identical data, unaligned writes, unprotect, flatfs (`sim-env/tests/norflash.lua`) |
 | `board: onewire` | ONEWIRE driver on 1-Wire master model on UART:6 with DS18B20 sensors (`sim-env/tests/onewire.lua`, luadnx `dnx.onewire`): reset, SEARCH ROM, ALARM SEARCH, MATCH ROM, strong pull-up of parasite sensor, hot-plug, shorted line |
+| `board: onewire ds2482` | ONEWIRE driver on DS2482-800 (channels of one chip) and DS2482-100 (`sim-env/tests/onewire_ds2482.lua`): search by triplet, strong pull-up (SPU), alarm search, channel switching, `owscan`, shorted line, invalid configuration |
+| `board: owfs` | owfs on DS2482-800 and UART masters (`sim-env/tests/owfs.lua`): directories of devices, common files, temperature (parasite power), cache and `uncached`, simultaneous conversion, resolution, alarm thresholds and `alarm`, hot-plug, mount options (`retries` with CRC errors, `resolution` stored in EEPROM); EEPROMs DS2431, DS2433, DS28EC20 (`sim-env/models/ow_eeprom.lua`): memory and pages, partial write of rows, protection of pages and blocks (write protect, EPROM mode) |
 | `board: w5500`   | W5500 driver (MACRAW) on W5500 model connected to Ethernet segment `lan2` of the simulator (`sim-env/tests/w5500.lua`, luadnx `dnx.eth`): ARP, ICMP and UDP echo of netdev model, RX memory wrap, MAC filter, link state, restart |
 | `board: inet2`   | second network `inet1` of the TCP/IP stack on W5500 (segment `lan2`) next to `inet` on `/dev/eth`, both configured by `netmgr` (`sim-env/tests/inet2.lua`): network configured when its interface file is created, ping and TCP echo through both interfaces, routing by destination, link loss and recovery of W5500 |
 | `board: adc`     | ADC driver of the simulator, voltages of channels set by the board (`sim-env/tests/adc.lua`, luadnx `dnx.adc`): read of file, resolution, oversampling, sample time, reference voltage, temperature sensor |

@@ -65,6 +65,18 @@ requires = ["board"]
 group = "board"
 
 [[test]]
+name = "board: onewire ds2482"
+cmd = "lua onewire_ds2482.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: owfs"
+cmd = "lua owfs.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
 name = "board: mcp23s17"
 cmd = "lua mcp23s17.lua"
 requires = ["board"]

@@ -54,7 +54,8 @@
     s:power_cycle()            power on state (scratchpad from EEPROM,
                                temperature register 85 C, no alarm)
     s:set_fault(name, on)      fault injection: "crc" (wrong CRC of
-                               scratchpad), "rom_crc" (wrong CRC of ROM
+                               scratchpad; on = number: only the next n
+                               reads of scratchpad), "rom_crc" (wrong CRC of ROM
                                code sent by search and READ ROM, MATCH ROM
                                expects the wrong code), "mute" (no response,
                                device stays connected)
@@ -260,7 +261,11 @@ end
 
 function DS:set_fault(name, on)
     assert(name == "crc" or name == "rom_crc" or name == "mute", "ds18b20: unknown fault " .. tostring(name))
-    self.faults[name] = on ~= false and true or nil
+    if type(on) == "number" then
+        self.faults[name] = on > 0 and on or nil
+    else
+        self.faults[name] = on ~= false and true or nil
+    end
 end
 
 function DS:resolution()
@@ -413,6 +418,9 @@ function DS:function_command(cmd)
         sp[9] = M.crc8(sp, 8)
         if self.faults.crc then
             sp[9] = sp[9] ~ 0xFF
+            if type(self.faults.crc) == "number" then
+                self.faults.crc = self.faults.crc > 1 and self.faults.crc - 1 or nil
+            end
         end
         for _, b in ipairs(sp) do
             tx_byte(b)

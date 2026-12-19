@@ -1,7 +1,7 @@
 --[[----------------------------------------------------------------------------
   Board used by automatic tests (tools/simtest.py, test programs tests/gpio.lua,
   tests/i2c.lua, tests/i2cee.lua, tests/spi.lua, tests/spiee.lua,
-  tests/sdcard.lua, tests/norflash.lua, tests/onewire.lua, tests/w5500.lua, tests/inet2.lua, tests/adc.lua, tests/ds2482.lua, tests/mcp23s17.lua, tests/uart.lua,
+  tests/sdcard.lua, tests/norflash.lua, tests/onewire.lua, tests/onewire_ds2482.lua, tests/owfs.lua, tests/w5500.lua, tests/inet2.lua, tests/adc.lua, tests/ds2482.lua, tests/mcp23s17.lua, tests/uart.lua,
   tests/net.lua).
 
   GPIO connections (system outputs -> system inputs):
@@ -16,6 +16,15 @@
           power, 7: family 0x10), sensor 8 is connected by test (hot-plug),
           tests/ds2482.lua
     0x19  DS2482-100, 1-Wire bus "b": DS18B20 sensor 9
+    0x1C  DS2482-800 (ONEWIRE driver, tests/onewire_ds2482.lua, owfs.lua):
+          channel 0: DS18B20 sensor 1, channel 3: sensors 2 and 3 (3: parasite
+          power), channel 5: EEPROMs DS2431, DS2433, DS28EC20
+          (models/ow_eeprom.lua, memories 1..3), other channels without
+          devices; control commands "ow8 temp <n> <C>", "ow8 attach <n>",
+          "ow8 detach <n>", "ow8 short <ch> <0|1>", "ow8 fault <n> crc
+          <count of reads>", "ow8 powercycle <n>", "owm protect <n> <page> <write|eprom|none>",
+          "owm read <n> <addr> <len>" (hex), "owm fill <n> <hex byte>",
+          "owm copies <n>", "owm attach <n>", "owm detach <n>"
     0x20  PCF8574, P0..P3 connected to P4..P7, INT -> PA13
     0x30  1-Wire and GPS test control: write of text command, read of response
           (text terminated by 0): "init", "powercycle", "list",
@@ -162,6 +171,7 @@ local udp_sensor = require("models.udp_sensor")
 local bt817 = require("models.bt817")
 local max310x = require("models.max310x")
 local onewire_uart = require("models.onewire_uart")
+local ow_eeprom = require("models.ow_eeprom")
 local w5500 = require("models.w5500")
 local pn532 = require("models.pn532")
 local nfctag = require("models.nfctag")
@@ -247,6 +257,27 @@ local function ow_init()
 end
 
 ow_init()
+
+-- I2C:0 0x1C: DS2482-800 used by the ONEWIRE driver (tests/onewire_ds2482.lua)
+local ow8 = ds2482.new({ channels = 8 }):attach("I2C:0", 0x1C)
+local ow8_sensors = {
+    { ch = 0, s = ds18b20.new({ serial = 0x0000000C0001, temperature = 18.5 }) },
+    { ch = 3, s = ds18b20.new({ serial = 0x8000000C0002, temperature = 26 }) },
+    { ch = 3, s = ds18b20.new({ serial = 0x0000000C0003, temperature = 5.5, parasite = true }) },
+}
+for _, o in ipairs(ow8_sensors) do
+    o.s:attach(ow8.channel[o.ch + 1])
+end
+
+-- channel 5 of DS2482-800: 1-Wire EEPROMs (tests/owfs.lua)
+local owm = {
+    ow_eeprom.new({ type = "ds2431", serial = 0x0000000D0001 }),
+    ow_eeprom.new({ type = "ds2433", serial = 0x0000000D0002 }),
+    ow_eeprom.new({ type = "ds28ec20", serial = 0x0000000D0003 }),
+}
+for _, m in ipairs(owm) do
+    m:attach(ow8.channel[6])
+end
 
 local function sensor(n)
     return assert(sensors[tonumber(n)], "no sensor " .. tostring(n)), OW_SENSORS[tonumber(n)]
@@ -804,6 +835,54 @@ local owu_sensors = {
 for _, s in ipairs(owu_sensors) do
     s:attach(owu)
 end
+OW_COMMANDS.owm = function(what, n, a, b)
+    local m = assert(owm[tonumber(n)], "owm: memory " .. tostring(n))
+    if what == "protect" then
+        m:protect(assert(tonumber(a), "page"), b ~= "none" and b or nil)
+    elseif what == "read" then
+        local s = m:read(assert(tonumber(a), "address"), assert(tonumber(b), "length"))
+        return (s:gsub(".", function(c)
+            return string.format("%02X", c:byte())
+        end))
+    elseif what == "fill" then
+        local size = ({ ds2431 = 128, ds2433 = 512, ds28ec20 = 2560 })[m.type]
+        m:write(0, string.rep(string.char(tonumber(a, 16)), size))
+    elseif what == "copies" then
+        return tostring(m:copies())
+    elseif what == "attach" then
+        m:attach(ow8.channel[6])
+    elseif what == "detach" then
+        m:detach()
+    else
+        error("owm: unknown command " .. tostring(what))
+    end
+end
+
+OW_COMMANDS.ow8 = function(what, a, b, c)
+    if what == "short" then
+        assert(ow8.channel[tonumber(a) + 1], "ow8: channel"):set_short(b == "1")
+        return
+    end
+    if what == "fault" then -- ow8 fault <n> crc <count of reads>
+        assert(ow8_sensors[tonumber(a)], "ow8: sensor").s:set_fault(b, tonumber(c))
+        return
+    end
+    if what == "powercycle" then
+        assert(ow8_sensors[tonumber(a)], "ow8: sensor").s:power_cycle()
+        return
+    end
+    local o = assert(ow8_sensors[tonumber(a)], "ow8: sensor " .. tostring(a))
+    if what == "temp" then
+        o.s:set_temperature(assert(tonumber(b), "temperature"))
+    elseif what == "attach" then
+        o.s:attach(ow8.channel[o.ch + 1])
+    elseif what == "detach" then
+        o.s:detach()
+    else
+        error("ow8: unknown command " .. tostring(what))
+    end
+end
+
 OW_COMMANDS.owu = function(what, a, b)
     local s = owu_sensors[tonumber(a)]
     if what == "temp" and s then

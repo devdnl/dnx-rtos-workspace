@@ -1,5 +1,6 @@
 --[[----------------------------------------------------------------------------
-  DS2482-100 I2C to 1-Wire bridge model (single channel 1-Wire master).
+  DS2482-100 I2C to 1-Wire bridge model (single channel 1-Wire master) and
+  DS2482-800 (8 channels, option channels = 8).
 
   Usage:
     local ds2482 = require("models.ds2482")
@@ -7,6 +8,8 @@
     local ow = ds2482.new{}:attach("I2C:0", 0x18)    -- AD1 = AD0 = 0
     ds18b20.new{serial = 0x0102030405}:attach(ow)     -- devices on ow.ow
     ow.ow:set_short(true)                             -- 1-Wire line shorted
+    local ow8 = ds2482.new{channels = 8}:attach("I2C:0", 0x1C)
+    ds18b20.new{serial = 0x0102}:attach(ow8.channel[3])  -- channel 3 (1..8: 0..7)
 
   Options of new():
     bus       1-Wire bus (models/onewire.lua), default: new bus
@@ -16,7 +19,9 @@
               device (reset 1.15 ms, slot 72.5 us; overdrive 0.15 ms,
               10.6 us), false: operations are finished immediately
 
-  Addresses: 0x18..0x1B (AD1, AD0 pins).
+    channels  1 (DS2482-100, default) or 8 (DS2482-800)
+
+  Addresses: 0x18..0x1B (AD1, AD0 pins), DS2482-800: 0x18..0x1F (AD2..AD0).
 
   Registers (read pointer codes): status F0, read data E1, configuration C3.
   Status: bit 0 1WB (busy), 1 PPD (presence), 2 SD (short), 3 LL (line
@@ -40,13 +45,20 @@
   1-Wire commands set the read pointer to the status register. A command
   that needs the idle 1-Wire line (all except DRST and SRP) is ignored when
   1WB is set (a warning is printed: the master should poll the status).
+  DS2482-800:
+    C3 c   CHSL   channel select, code c (F0, E1, D2, C3, B4, A5, 96, 87:
+                  channels 0..7; other value: no change), read pointer:
+                  channel selection register (B8, B1, AA, A3, 9C, 95, 8E, 87),
+                  SRP D2 selects it too; DRST selects channel 0
   Unknown command codes are not acknowledged. SPU: the strong pull-up is
   activated after the next 1WWB, 1WSB or 1WT and it ends (SPU bit is
   cleared) by the next 1-Wire command, DRST or write of SPU = 0.
 
   Methods and fields:
     ow:attach(bus, address)   connect to I2C bus
-    ow.ow                     1-Wire bus (add devices, short)
+    ow.ow                     1-Wire bus (add devices, short), DS2482-800:
+                              bus of channel 0
+    ow.channel[n]             DS2482-800: bus of channel n - 1 (1..8)
     ow:status()               status register (host view)
 ------------------------------------------------------------------------------]]
 
@@ -64,12 +76,21 @@ local T_RESET = { [false] = 1.148, [true] = 0.146 } -- ms (tRSTL + tRSTH)
 local T_SLOT = { [false] = 0.0725, [true] = 0.0106 } -- ms
 
 local PARAM = { [0xE1] = true, [0xD2] = true, [0x87] = true, [0xA5] = true, [0x78] = true }
+local CHSL_CODE = { [0xF0] = 0, [0xE1] = 1, [0xD2] = 2, [0xC3] = 3, [0xB4] = 4, [0xA5] = 5, [0x96] = 6, [0x87] = 7 }
+local CHSL_CONFIRM = { [0] = 0xB8, 0xB1, 0xAA, 0xA3, 0x9C, 0x95, 0x8E, 0x87 }
 local NO_PARAM = { [0xF0] = true, [0xB4] = true, [0x96] = true }
 
 function M.new(opts)
     opts = opts or {}
     local d = setmetatable({}, DEV)
-    d.ow = opts.bus or onewire.new()
+    d.channels = opts.channels or 1
+    assert(d.channels == 1 or d.channels == 8, "ds2482: channels must be 1 or 8")
+    d.channel = { opts.bus or onewire.new() }
+    for i = 2, d.channels do
+        d.channel[i] = onewire.new()
+    end
+    d.ch = 0
+    d.ow = d.channel[1]
     d.timing = opts.timing ~= false
     d.cfg = 0
     d.st = ST_RST -- status bits except 1WB and LL
@@ -158,12 +179,14 @@ function DEV:execute(cmd, param)
     if cmd == 0xF0 then -- DRST
         self.pending = nil
         self:end_spu()
+        self.ch = 0
+        self.ow = self.channel[1]
         self.cfg = 0
         self.st = ST_RST
         self.ptr = 0xF0
         return true
     elseif cmd == 0xE1 then -- SRP
-        if param ~= 0xF0 and param ~= 0xE1 and param ~= 0xC3 then
+        if param ~= 0xF0 and param ~= 0xE1 and param ~= 0xC3 and not (param == 0xD2 and self.channels == 8) then
             return false
         end
         self.ptr = param
@@ -183,6 +206,19 @@ function DEV:execute(cmd, param)
             print(string.format("ds2482: WCFG 0x%02X ignored (upper nibble is not complement of lower)", param))
         end
         self.ptr = 0xC3
+        return true
+    elseif cmd == 0xC3 and self.channels == 8 then -- CHSL
+        if self:busy() then
+            print("ds2482: CHSL ignored, 1-Wire busy (1WB = 1)")
+            return true
+        end
+        local ch = CHSL_CODE[param]
+        if ch then
+            self:end_spu()
+            self.ch = ch
+            self.ow = self.channel[ch + 1]
+        end
+        self.ptr = 0xD2
         return true
     elseif cmd == 0xB4 then -- 1WRS
         self:operation("1WRS", 0, true, false, function(od)
@@ -248,7 +284,7 @@ function DEV:write(byte)
         local cmd = self.cmd
         self.cmd = nil
         return self:execute(cmd, byte)
-    elseif PARAM[byte] then
+    elseif PARAM[byte] or (byte == 0xC3 and self.channels == 8) then
         self.cmd = byte
         return true
     elseif NO_PARAM[byte] then
@@ -263,6 +299,8 @@ function DEV:read()
         return self.data
     elseif self.ptr == 0xC3 then
         return self.cfg & 0x0F
+    elseif self.ptr == 0xD2 then
+        return CHSL_CONFIRM[self.ch]
     end
     return self:status()
 end
@@ -272,7 +310,8 @@ function DEV:stop()
 end
 
 function DEV:attach(bus, address)
-    assert(address >= 0x18 and address <= 0x1B, "ds2482: address must be 0x18..0x1B")
+    local last = self.channels == 8 and 0x1F or 0x1B
+    assert(address >= 0x18 and address <= last, string.format("ds2482: address must be 0x18..0x%02X", last))
     i2c.attach(bus, address, self)
     return self
 end

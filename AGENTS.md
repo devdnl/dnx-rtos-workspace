@@ -32,7 +32,7 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   - `src/drivers/<name>/` drivers: `<name>_ioctl.h`, `Makefile`, and per-arch
     subdirs (`noarch/`, `stm32f4/`, …)
   - `src/fs/<name>/` file systems (ramfs, romfs, fatfs, ext4fs, eefs, flatfs,
-    procfs, appsetfs), `vfs.c`, `pipe.c`
+    procfs, appsetfs, hostfs, owfs), `vfs.c`, `pipe.c`
   - `src/net/` (inet, cannet, sipc, uds), `src/mm/`, `src/cpu/<arch>/`
   - `src/include/` internal kernel headers (`drivers/driver.h`, `fs/fs.h`, …)
   - `config/` default kernel config (projects override it via `config/app-kernel`)
