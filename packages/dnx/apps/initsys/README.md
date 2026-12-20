@@ -212,8 +212,7 @@ Units of `projects/example/romfs/app/init` and other typical cases.
     late = yes
 
     # home.service: home directories of users, commands in script
-    # /etc/init/home.sh (mkdir, chmod, chown; "exit" at the end of the
-    # script: no message "Exit" of dsh)
+    # /etc/init/home.sh (mkdir, chmod, chown)
     description = Home directories of users
     exec = dsh /etc/init/home.sh
     type = oneshot

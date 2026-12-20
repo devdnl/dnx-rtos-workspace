@@ -2999,7 +2999,9 @@ int main(int argc, char *argv[])
         for (;;) {
                 char *cmd = read_command();
                 if (!cmd) {
-                        puts("Exit");
+                        if (global->input == stdin) {
+                                puts("Exit");
+                        }
                         break;
                 }
 
