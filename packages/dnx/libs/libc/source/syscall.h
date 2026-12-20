@@ -239,6 +239,28 @@ typedef enum {
 ==============================================================================*/
 extern int _libc_syscall(_libc_syscall_t syscall, ...);
 
+#if defined(__LIBC_APPSET_LINKED__)
+#if defined(__arm__)
+#define _LIBC_RELOC_NONE "R_ARM_NONE"
+#elif defined(__i386__)
+#define _LIBC_RELOC_NONE "R_386_NONE"
+#elif defined(__x86_64__)
+#define _LIBC_RELOC_NONE "R_X86_64_NONE"
+#endif
+/*
+ * Appset linked with kernel (__OS_APPSET_MODE__ 1, 2 of kernel, defined by the
+ * appset build): each call leaves a reference to symbol __dnx_sc_<number> in
+ * the section of the calling function. References of functions removed by the
+ * linker (--gc-sections) disappear, so the kernel syscall table is generated
+ * only from syscalls used by programs (tools/appset, kernel/tools/mksyscalltab.py).
+ */
+#define _libc_syscall(_no, ...)                                                              \
+        ({                                                                                   \
+                __asm__ volatile(".reloc ., " _LIBC_RELOC_NONE ", __dnx_sc_%c0" ::"i"(_no)); \
+                _libc_syscall(_no, ##__VA_ARGS__);                                           \
+        })
+#endif
+
 /*==============================================================================
   Exported inline functions
 ==============================================================================*/

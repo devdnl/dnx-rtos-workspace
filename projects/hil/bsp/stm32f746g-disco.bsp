@@ -1540,6 +1540,7 @@
 	};
 	["config/app-kernel/os/os_flags.h"]={
 		["__HEAP_BLOCK_SIZE__"]="4";
+		["__OS_APPSET_MODE__"]="0";
 		["__OS_DRVSET_FLASH_ADDRESS__"]="0x08080000";
 		["__OS_DRVSET_FLASH_SIZE__"]="128";
 		["__OS_DRVSET_MAX_MODULES__"]="8";

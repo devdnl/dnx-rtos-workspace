@@ -40,6 +40,10 @@
 #   TABLE_SYMBOL  POSIX simulator: name of the global symbol of the program table
 #               (default: _program_table_desc, the main appset), other appsets
 #               linked with the same kernel need unique names
+#   APPSET_MODE appset mode of the kernel (__OS_APPSET_MODE__, set by the workspace):
+#               0 separate partition (appset.elf/hex/bin, default), 1 linked with
+#               kernel, 2 single application: relocatable object appset.o and the
+#               list of used syscalls appset.syscalls (linked with kernel)
 #
 # Relative paths are relative to the workspace directory.
 #
@@ -62,6 +66,14 @@ define NEWLINE
 
 
 endef
+
+# appset mode of the kernel (see APPSET_MODE above): in modes 1 and 2 libc calls the kernel
+# directly and leaves references of used syscalls (__LIBC_APPSET_LINKED__, libc/source/syscall.h)
+APPSET_MODE ?= 0
+ifneq ($(filter-out 0 1 2,$(APPSET_MODE)),)
+$(error APPSET_MODE must be 0, 1 or 2)
+endif
+APPSET_LINKED = $(filter 1 2,$(APPSET_MODE))
 
 # path relative to workspace (or absolute)
 ws_path = $(abspath $(if $(filter /%,$(1)),$(1),$(WORKSPACE)/$(1)))
@@ -148,6 +160,7 @@ CFLAGS   = -c -MMD -MP \
            -I$(BUILD_DIR)\
            -I$(CONFIG_DIR)\
            -Wno-main\
+           $(APPSET_LINKED_FLAGS) \
            $(CPUCONFIG_CFLAGS)
 
 CXXFLAGS = -c -MMD -MP \
@@ -183,6 +196,7 @@ CXXFLAGS = -c -MMD -MP \
            -ffile-prefix-map=$(WORKSPACE)/= \
            -I$(BUILD_DIR)\
            -I$(CONFIG_DIR)\
+           $(APPSET_LINKED_FLAGS) \
            $(CPUCONFIG_CXXFLAGS)
 
 LFLAGS   = -g \
@@ -210,6 +224,18 @@ POSIX_OBJCOPY_FLAGS = $(if $(filter-out _program_table_desc,$(TABLE_SYMBOL)),--r
                       --redefine-sym __data_size=_appset_data_size \
                       --redefine-sym __bss_start=_appset_bss_start \
                       --redefine-sym __bss_size=_appset_bss_size
+
+# appset linked with kernel (APPSET_MODE 1, 2): relocatable object as in the POSIX simulator, every
+# input code and data section stays separate (--unique: merged sections, e.g. .rodata of objects
+# compiled without -fdata-sections or string literals, would keep unused code by their references).
+# The main appset also exports the formatter and scanner of libc, the kernel uses them (one copy of
+# printf/scanf code).
+# Syscalls used by the appset are read from references of libc (__dnx_sc_<n>) in sections that are
+# not removed by --gc-sections (program table is the root).
+APPSET_LINKED_FLAGS  = $(if $(APPSET_LINKED),-D__LIBC_APPSET_LINKED__)
+LINKED_OBJCOPY_FLAGS = $(POSIX_OBJCOPY_FLAGS) \
+                       $(if $(filter _program_table_desc,$(TABLE_SYMBOL)),--redefine-sym vsscanf=_libc_vsscanf \
+                       --keep-global-symbol=_libc_vformat --keep-global-symbol=_libc_vsscanf)
 
 #---------------------------------------------------------------------------------------------------
 # FILE EXTENSIONS CONFIGURATION
@@ -263,6 +289,9 @@ LD         = $(TOOLCHAIN)g++
 AS         = $(TOOLCHAIN)gcc -x assembler-with-cpp
 AR         = $(TOOLCHAIN)ar
 OBJCOPY    = $(TOOLCHAIN)objcopy
+READELF    = $(TOOLCHAIN)readelf
+LDR        = $(TOOLCHAIN)ld
+SORT       = /usr/bin/sort
 OBJDUMP    = $(TOOLCHAIN)objdump
 SIZE       = $(TOOLCHAIN)size
 SYNCDIR    = $(PYTHON3) $(WORKSPACE)/kernel/tools/syncdir.py
@@ -312,6 +341,10 @@ obj_of = $(foreach f,$(1),$(if $(filter $(WORKSPACE)/%,$(f)),$(OBJ_PATH)/$(patsu
 OBJECTS_CSRC           = $(call obj_of,$(CSRC:.$(C_EXT)=.$(OBJ_EXT)))
 OBJECTS_CXXSRC         = $(call obj_of,$(CXXSRC:.$(CXX_EXT)=.$(OBJ_EXT)))
 OBJECTS_ALL            = $(OBJECTS_CSRC) $(OBJECTS_CXXSRC)
+
+# appset mode of the last build (file changed only when the mode changes): objects are compiled
+# again when the mode changes (flags of libc)
+MODE_STAMP = $(TARGET_DIR_NAME)/build/appset_mode
 
 # functions: programs and libraries shall not contain global variables
 FIND_GLOBAL_VARS_LIBS_PROGS = $(FINDGVAR) $@ || ($(RM) $@; exit 1)
@@ -401,7 +434,9 @@ quickcheck : check_appset generate
 ####################################################################################################
 .PHONY : hex
 hex :
-ifeq ($(TARGET), posix)
+ifneq ($(APPSET_LINKED),)
+	@$(ECHO) 'Appset object is ready to link with kernel (appset mode $(APPSET_MODE)).'
+else ifeq ($(TARGET), posix)
 	@$(ECHO) 'Appset object is ready to link with kernel (POSIX simulator).'
 else
 	@$(ECHO) 'Creating IHEX image...'
@@ -459,6 +494,7 @@ generate :
 	   } > $(TARGET_DIR_NAME)/build-tmp/defs.h.tmp && \
 	   $(MV) -f $(TARGET_DIR_NAME)/build-tmp/defs.h.tmp $(TARGET_DIR_NAME)/build-tmp/defs.h
 	@$(ECHO) "#define COMPILE_EPOCH_TIME $(shell $(DATE) "+%s")" > $(TARGET_DIR_NAME)/build-tmp/vars.h
+	@$(ECHO) "$(APPSET_MODE)" > $(TARGET_DIR_NAME)/build-tmp/appset_mode
 	@$(SYNCDIR) $(TARGET_DIR_NAME)/build-tmp/ $(TARGET_DIR_NAME)/build/
 
 ####################################################################################################
@@ -478,7 +514,23 @@ $(TARGET_PATH)/objects.list : $(OBJECTS_ALL)
 	
 .PHONY : linkobjects
 linkobjects : $(TARGET_PATH)/objects.list
-ifeq ($(TARGET), posix)
+ifneq ($(APPSET_LINKED),)
+ifeq ($(APPSET_MODE),2)
+	@n=$$($(GREP) -c '^ *_PROGRAM_ENTRY(' $(GEN_PROG_DIR)/program_registration.c); \
+	 if [ "$$n" != "1" ]; then \
+	   $(ECHO) "Error: appset mode 2 (single application): the appset shall contain exactly one program ($$n found)"; \
+	   exit 1; fi
+endif
+	@$(ECHO) "Linking (relocatable object linked with kernel)..."
+	@$(LD) -r -nostdlib -Wl,-d '-Wl,--unique=.text*,--unique=.rodata*,--unique=.data*,--unique=.bss*' @$(TARGET_PATH)/objects.list -o $(TARGET_PATH)/$(PROJECT)_r.o
+	@$(OBJCOPY) $(LINKED_OBJCOPY_FLAGS) $(TARGET_PATH)/$(PROJECT)_r.o $(TARGET_PATH)/$(PROJECT).o
+	@$(RM) $(TARGET_PATH)/$(PROJECT)_r.o
+	@$(LDR) -r --gc-sections -u $(TABLE_SYMBOL) $(TARGET_PATH)/$(PROJECT).o -o $(TARGET_PATH)/$(PROJECT)_gc.o
+	@$(READELF) -rW $(TARGET_PATH)/$(PROJECT)_gc.o | $(GREP) -o '__dnx_sc_[0-9]*' | $(GREP) -o '[0-9]*$$' \
+	 | $(SORT) -nu > $(TARGET_PATH)/$(PROJECT).syscalls || true
+	@$(RM) $(TARGET_PATH)/$(PROJECT)_gc.o
+	@$(ECHO) "Syscalls used by appset: $$($(WC) -l < $(TARGET_PATH)/$(PROJECT).syscalls)"
+else ifeq ($(TARGET), posix)
 	@$(ECHO) "Linking (relocatable object)..."
 	@$(LD) -r -nostdlib $(CPUCONFIG_LDFLAGS) @$(TARGET_PATH)/objects.list -o $(TARGET_PATH)/$(PROJECT)_r.o
 	@$(OBJCOPY) $(POSIX_OBJCOPY_FLAGS) $(TARGET_PATH)/$(PROJECT)_r.o $(TARGET_PATH)/$(PROJECT).o
@@ -511,13 +563,13 @@ progress      = $(progress_init)$$(( $(or $(PROGRESS_$(1)),0) * 100 / $(PROGRESS
 # rule used to compile object files from c sources
 ####################################################################################################
 define compile_rules
-$(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(C_EXT) $(THIS_MAKEFILE)
+$(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(C_EXT) $(THIS_MAKEFILE) $(MODE_STAMP)
 	@$$(PRINTF) '[%3d%%] Compiling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(CC) $$(CFLAGS) $$(SEARCHPATH) $$< -o $$@
 	@$$(FIND_GLOBAL_VARS_LIBS_PROGS)
 
-$(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(CXX_EXT) $(THIS_MAKEFILE)
+$(OBJ_PATH)/$(1)%.$(OBJ_EXT) : $(2)%.$(CXX_EXT) $(THIS_MAKEFILE) $(MODE_STAMP)
 	@$$(PRINTF) '[%3d%%] Compiling: %s\n' $$(call progress,$$@) "$$(patsubst $(WORKSPACE)/%,%,$$<)"
 	@$$(MKDIR) $$(dir $$@)
 	@$$(CXX) $$(CXXFLAGS) $$(SEARCHPATH) $$< -o $$@

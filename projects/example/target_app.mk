@@ -84,20 +84,22 @@ help ::
 build-app : _build_prepare build-app-romfs build-app-kernel build-app-appset
 	@$(call licenses_report, $(PROJECT)_app, $(PROJECT) application, \
 	        $(TARGET_DIR_NAME)/$(APP_KERNEL_CONFIG).files $(TARGET_DIR_NAME)/$(APP_APPSET_CONFIG).files, $(APP_APPSET_DIR))
-	@$(call merge_hex, $(PROJECT)_app.hex, $(APP_KERNEL_CONFIG).hex $(APP_APPSET_CONFIG).hex $(APP_ROMFS_CONFIG).hex)
+	@$(call merge_hex, $(PROJECT)_app.hex, $(APP_KERNEL_CONFIG).hex \
+	        $(call appset_part, $(APP_KERNEL_CONFIG), $(APP_APPSET_CONFIG).hex) $(APP_ROMFS_CONFIG).hex)
 	@$(call dist_files, app, $(APP_DIST_DIR), $(APP_KERNEL_CONFIG).bin:app-kernel.bin \
-	        $(APP_APPSET_CONFIG).bin:app-appset.bin $(APP_ROMFS_CONFIG).bin:app-romfs.bin)
+	        $(call appset_part, $(APP_KERNEL_CONFIG), $(APP_APPSET_CONFIG).bin:app-appset.bin) \
+	        $(APP_ROMFS_CONFIG).bin:app-romfs.bin)
 	@$(call dist_pack, app)
 	@$(ECHO) "Target app built successfully."
 
 .PHONY : build-app-kernel
 build-app-kernel : _build_prepare
 	@$(call clean_kernel)
-	@$(call build_kernel, $(APP_KERNEL_CONFIG))
+	@$(call build_kernel, $(APP_KERNEL_CONFIG), $(APP_APPSET_DIR), $(APP_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS))
 
 .PHONY : build-app-appset
 build-app-appset : _build_prepare
-	@$(call build_appset, $(APP_APPSET_DIR), $(APP_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS))
+	@$(call build_appset, $(APP_APPSET_DIR), $(APP_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS), $(APP_KERNEL_CONFIG))
 
 .PHONY : build-app-drvset
 build-app-drvset : _build_prepare
@@ -123,6 +125,7 @@ install-app-kernel :
 
 .PHONY : install-app-appset
 install-app-appset :
+	@$(call appset_part_check, $(APP_KERNEL_CONFIG))
 	@$(call install_hex, $(APP_APPSET_CONFIG).hex)
 
 .PHONY : install-app-romfs

@@ -100,7 +100,7 @@ build-sim : _build_prepare build-sim-romfs build-sim-kernel build-sim-appset
 	@$(call licenses_report, sim, dnx RTOS simulator, $(TARGET_DIR_NAME)/$(SIM_KERNEL_CONFIG).files \
 	        $(TARGET_DIR_NAME)/sim-appset.files $(SIM_APPSET_OBJS:.o=.files), \
 	        $(SIM_APPSET_DIR) $(foreach a,$(SIM_APPSETS),$(call sim_appset_dir,$(a))))
-	@$(MAKE) -C kernel -s -j 1 -fMakefile link-sim CONFIG_DIR=$(call ws_up,$(call config_dir,$(SIM_KERNEL_CONFIG))) \
+	@$(MAKE) -C kernel -s -j 1 -fMakefile link-sim CONFIG_DIR=$(call ws_up,$(call kernel_config_dir,$(SIM_KERNEL_CONFIG))) \
 	         APPSET_OBJ="$(foreach o,$(TARGET_DIR_NAME)/sim-appset.o $(SIM_APPSET_OBJS),$(call ws_up,$(o)))" \
 	         OUTPUT=$(call ws_up,$(TARGET_DIR_NAME))/dnx-sim
 	@$(ECHO) "Target sim built successfully: $(TARGET_DIR_NAME)/dnx-sim --disk 0=$(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin:ro"
@@ -108,11 +108,11 @@ build-sim : _build_prepare build-sim-romfs build-sim-kernel build-sim-appset
 .PHONY : build-sim-kernel
 build-sim-kernel : _build_prepare
 	@$(call clean_kernel)
-	@$(call build_sim_kernel, $(SIM_KERNEL_CONFIG))
+	@$(call build_sim_kernel, $(SIM_KERNEL_CONFIG), $(SIM_APPSET_DIR), $(call config_dir,$(SIM_APPSET_CONFIG)), $(SIM_APPSETS))
 
 .PHONY : build-sim-appset
 build-sim-appset : _build_prepare $(foreach a,$(SIM_APPSETS),build-$(call sim_appset_name,$(a)))
-	@$(call build_sim_appset, $(SIM_APPSET_DIR), $(call config_dir,$(SIM_APPSET_CONFIG)), sim-appset, _program_table_desc)
+	@$(call build_sim_appset, $(SIM_APPSET_DIR), $(call config_dir,$(SIM_APPSET_CONFIG)), sim-appset, _program_table_desc, $(SIM_KERNEL_CONFIG))
 
 $(foreach a,$(SIM_APPSETS),$(eval $(call sim_appset_rule,$(a))))
 

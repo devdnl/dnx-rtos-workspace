@@ -44,8 +44,14 @@ endif
 help ::
 	@$(ECHO) "Tests in POSIX simulator:"
 	@$(ECHO) "   test-sim            build and test system in POSIX simulator (options: SIMTEST_OPTS=...),"
-	@$(ECHO) "                       sim-env/testappset is added to SIM_APPSETS"
+	@$(ECHO) "                       sim-env/testappset is added to SIM_APPSETS; APPSET_MODE=1: appset linked"
+	@$(ECHO) "                       with kernel (__OS_APPSET_MODE__ of the kernel configuration is overridden)"
+	@$(ECHO) "   test-sim-mini       build and test single application mode (APPSET_MODE=2) in POSIX simulator:"
+	@$(ECHO) "                       program $(SIM_MINI_APPSET_DIR)/programs/minitest, $(TARGET_DIR_NAME)/sim-mini"
 	@$(ECHO) ""
+
+# appset of the single application mode test (one program: minitest)
+SIM_MINI_APPSET_DIR ?= $(PROJECT_DIR)/appset/mini
 
 # the simulator is built by make called again (the test appset added to SIM_APPSETS, appset rules
 # are created when the Makefile is read)
@@ -56,3 +62,19 @@ test-sim :
 	@$(call check_drvset, $(SIM_DRVSET_DIR), $(SIM_KERNEL_CONFIG), $(SIM_DRVSET_CONFIG), sim-drvset, $(TARGET_DIR_NAME)/dnx-sim)
 	@$(PYTHON3) tools/simtest.py --sim $(TARGET_DIR_NAME)/dnx-sim --rom $(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin\
 	 --drvset $(TARGET_DIR_NAME)/sim-drvset.bin --log $(TARGET_DIR_NAME)/simtest.log $(SIMTEST_OPTS)
+
+# single application mode (__OS_APPSET_MODE__ 2 by APPSET_MODE): the simulator is built in
+# $(TARGET_DIR_NAME)/sim-mini (environment variable, not passed to makes of tools as a command line
+# variable) with the appset $(SIM_MINI_APPSET_DIR), minitest prints results to the
+# simulator terminal and finishes by exit(), which restarts the system (the program is started again)
+.PHONY : test-sim-mini
+test-sim-mini :
+	@TARGET_DIR_NAME=$(TARGET_DIR_NAME)/sim-mini $(MAKE) --no-print-directory -f $(THIS_MAKEFILE) build-sim \
+	         APPSET_MODE=2 SIM_APPSETS= SIM_APPSET_DIR=$(SIM_MINI_APPSET_DIR)
+	@log=$(TARGET_DIR_NAME)/sim-mini/minitest.log; \
+	 timeout 15 $(TARGET_DIR_NAME)/sim-mini/dnx-sim </dev/null >$$log 2>&1; \
+	 $(GREP) -a 'MINITEST' $$log | head -12; \
+	 starts=$$($(GREP) -ac 'MINITEST: start' $$log); \
+	 if $(GREP) -aq 'MINITEST: PASS' $$log && ! $(GREP) -aq 'FAILED' $$log && [ "$$starts" -ge 2 ]; then \
+	   $(ECHO) "test-sim-mini: PASS (program started $$starts times: exit restarts system)"; \
+	 else $(ECHO) "test-sim-mini: FAILED (log: $$log)"; exit 1; fi

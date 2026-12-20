@@ -194,6 +194,23 @@ Notes:
   in `build/<project>/<name>/program/`. Do not
   hand-edit generated files. Do not add Makefiles, configuration or scripts to
   appset directories: everything common belongs to `tools/appset`.
+- Appset modes (`__OS_APPSET_MODE__` of the kernel configuration, README
+  "Appset modes"): 0 separate partition, 1 appset linked with kernel, 2 single
+  application. `tools/workspace.mk` reads the mode (`appset_mode`,
+  `appset_linked`, `appset_part`) and in modes 1 and 2 `build_kernel` /
+  `build_sim_kernel` build the appset(s) first (`kernel_ioctl`: `make -C kernel
+  ioctl`, then `tools/appset` with `APPSET_MODE`: `appset.o`, `appset.syscalls`)
+  and link them with the kernel (`APPSET_OBJ`, `APPSET_SYSCALLS`);
+  `build_appset`/`build_sim_appset` with the kernel configuration as the last
+  argument only report it, `appset_part` drops the appset partition from merged
+  hex files and update packages, `appset_part_check` stops install of the
+  appset partition. New macro arguments are optional (target files of other
+  projects work in mode 0). `APPSET_MODE=<n>` on the make command line
+  overrides the mode (kernel built with a copy of the configuration in
+  `build/<project>/kconfig/<name>`, `kernel_config_dir`), used by tests: `make
+  test-sim APPSET_MODE=1` (all simulator tests, appset linked) and `make
+  test-sim-mini` (mode 2, `projects/example/appset/mini` program `minitest`,
+  build in `build/<project>/sim-mini`).
 - `install*` and `config-*` targets need hardware / an interactive terminal —
   do not run them unless the user asks.
 - Static analysis: `make check` inside `kernel/`, `make -C tools/appset check`
@@ -441,7 +458,12 @@ Notes:
 - Appset is linked as a relocatable object (`ld -r`), only
   `_program_table_desc` stays global, so appset symbols do not conflict with
   kernel and host library symbols. libc calls kernel by `_dnx_syscall` when
-  `__LIBC_DNX_RTOS_ADDRESS__` is 0.
+  `__LIBC_DNX_RTOS_ADDRESS__` is 0 or `__LIBC_APPSET_LINKED__` is defined
+  (appset modes 1 and 2: also on microcontrollers; `ld -r` keeps `.text*`,
+  `.rodata*`, `.data*`, `.bss*` sections separate (`--unique`, otherwise merged
+  sections, e.g. string literals or objects without `-fdata-sections`, keep
+  unused code; not `.eh_frame`, which must stay recognized by ld) and allocates common symbols
+  (`-d`), the main appset also exports `_libc_vformat` and `_libc_vsscanf`).
 - More appsets in the simulator: `make build-sim SIM_APPSETS="<appset>[:<config>] ..."`
   (default config `config/sim-appset` of the project, build `build/<project>/sim-<appset name>`). Other
   appsets get the table symbol `_program_table_desc_<appset name>`

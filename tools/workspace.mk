@@ -132,13 +132,79 @@ config_dir = $(CONFIG_ROOT)/$(strip $(1))
 # the configuration does not exist ($(CONFIG_ROOT)/<name>/config.h)
 drvset_config = $(if $(wildcard $(call config_dir,$(1))/config.h),DRVSET_CONFIG_DIR=$(call config_dir,$(1)))
 
-# define macro used to build kernel according to application name
-define build_kernel
-	$(eval $@_APP_NAME = $(1))
-	$(ECHO) "Start building dnx RTOS image..."
-	$(MKLINKERSCRIPT) $(call config_dir,${$@_APP_NAME})/custom_linker_script.h $(call config_dir,${$@_APP_NAME})/custom_linker_script.ld
+# appset mode of the kernel configuration (name, __OS_APPSET_MODE__ of os/os_flags.h): 0 separate
+# appset partition, 1 appset linked with kernel, 2 single application (mini mode); APPSET_MODE given
+# to make (e.g. make build-example-sim APPSET_MODE=1, tests) overrides the configuration: the kernel
+# is built with its copy in $(TARGET_DIR_NAME)/kconfig/<name>
+appset_mode = $(or $(APPSET_MODE),$(shell sed -n 's/^.define[[:space:]]\+__OS_APPSET_MODE__[[:space:]]\+\([0-9]\+\).*/\1/p' \
+              $(call config_dir,$(1))/os/os_flags.h 2>/dev/null),0)
+
+# not empty when the appset of the kernel configuration (name) is linked with kernel (modes 1, 2)
+appset_linked = $(filter 1 2,$(call appset_mode,$(1)))
+
+# the second argument when the appset of the kernel configuration (first argument) is a separate
+# partition (mode 0), e.g. files of merge_hex: $(call appset_part, app-kernel, app-appset.hex)
+appset_part = $(if $(call appset_linked,$(1)),,$(2))
+
+# configuration directory used to build the kernel (name): the configuration, or its copy with
+# __OS_APPSET_MODE__ of APPSET_MODE
+kernel_config_dir = $(if $(APPSET_MODE),$(TARGET_DIR_NAME)/kconfig/$(strip $(1)),$(call config_dir,$(1)))
+
+# define macro used to create the copy of kernel configuration with APPSET_MODE (name)
+define kernel_config_prepare
+	$(if $(APPSET_MODE),$(REMOVE) $(call kernel_config_dir,$(1)) && $(MKDIR) $(TARGET_DIR_NAME)/kconfig \
+	  && $(COPY) $(call config_dir,$(1)) $(call kernel_config_dir,$(1)) \
+	  && sed -i 's/^\(.define[[:space:]]\+__OS_APPSET_MODE__[[:space:]]\+\)[0-9]\+/\1$(APPSET_MODE)/' \
+	     $(call kernel_config_dir,$(1))/os/os_flags.h,true)
+endef
+
+# define macro used to stop a target of the appset partition when the appset is linked with kernel:
+# kernel configuration name, e.g. install-app-appset
+define appset_part_check
+	$(if $(call appset_linked,$(1)),$(ECHO) "Appset is linked with kernel $(strip $(1)) (appset mode \
+	  $(call appset_mode,$(1))): it is a part of the kernel image" && exit 1,true)
+endef
+
+# define macro used to make appset (tools/appset): appset directory, configuration directory, build
+# directory, board name, project options, symbol of program table (POSIX simulator), appset mode
+define appset_make
+	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=$(strip $(1)) CONFIG_DIR=$(strip $(2)) \
+	  BUILD_DIR=$(strip $(3)) BOARD_NAME=$(strip $(4)) PROJECT_OPTS=$(strip $(5)) \
+	  $(if $(strip $(6)),TABLE_SYMBOL=$(strip $(6))) APPSET_MODE=$(or $(strip $(7)),0) \
+	  APPSET_DEFS="$(strip $(APPSET_DEFS) $(PRODUCT_DEFS))"
+endef
+
+# define macro used to create headers of drivers ($(TARGET_DIR_NAME)/ioctl) without building the
+# kernel: kernel configuration directory (appset linked with kernel is built before the kernel)
+define kernel_ioctl
 	$(REMOVE) kernel/build/ioctl
-	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,$(call config_dir,${$@_APP_NAME}))
+	$(MAKE) -C kernel -s -j 1 -fMakefile ioctl CONFIG_DIR=$(call ws_up,$(strip $(1)))
+	$(MKDIR) $(TARGET_DIR_NAME)/ioctl
+	$(SYNCDIR) kernel/build/ioctl/ $(TARGET_DIR_NAME)/ioctl/
+endef
+
+# define macro used to build kernel: kernel configuration name ($(CONFIG_ROOT)/<name>); in appset
+# modes 1 and 2 (__OS_APPSET_MODE__) the appset is linked with the kernel and built before it:
+# appset directory, appset configuration name (build $(TARGET_DIR_NAME)/<name>, <name>.files),
+# board name, project options. Outputs $(TARGET_DIR_NAME)/<kernel configuration>.hex, .elf, .bin
+define build_kernel
+	$(eval $@_APP_NAME = $(strip $(1)))
+	$(eval $@_KCFG = $(call kernel_config_dir,${$@_APP_NAME}))
+	$(eval $@_MODE = $(call appset_mode,${$@_APP_NAME}))
+	$(eval $@_APPSET_BUILD = $(TARGET_DIR_NAME)/$(strip $(3)))
+	$(ECHO) "Start building dnx RTOS image..."
+	$(call kernel_config_prepare,${$@_APP_NAME})
+	$(MKLINKERSCRIPT) ${$@_KCFG}/custom_linker_script.h ${$@_KCFG}/custom_linker_script.ld
+	$(if $(call appset_linked,${$@_APP_NAME}),$(if $(strip $(2)),true,$(ECHO) "Error: appset mode ${$@_MODE} of \
+	  ${$@_APP_NAME}: appset of the kernel is not given (build_kernel)" && exit 1))
+	$(if $(call appset_linked,${$@_APP_NAME}),$(ECHO) "Building appset $(strip $(2)) linked with kernel (appset mode ${$@_MODE})...")
+	$(if $(call appset_linked,${$@_APP_NAME}),$(call kernel_ioctl,${$@_KCFG}))
+	$(if $(call appset_linked,${$@_APP_NAME}),$(call appset_make,$(2),$(call config_dir,$(3)),${$@_APPSET_BUILD},$(4),$(5),,${$@_MODE}))
+	$(if $(call appset_linked,${$@_APP_NAME}),$(COPY) ${$@_APPSET_BUILD}/output/appset.files $(TARGET_DIR_NAME)/$(strip $(3)).files)
+	$(REMOVE) kernel/build/ioctl
+	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,${$@_KCFG}) $(if $(call appset_linked,${$@_APP_NAME}),\
+	  APPSET_OBJ=$(call ws_up,${$@_APPSET_BUILD})/output/appset.o \
+	  APPSET_SYSCALLS=$(call ws_up,${$@_APPSET_BUILD})/output/appset.syscalls)
 	$(COPY) kernel/build/output/dnx.hex $(TARGET_DIR_NAME)/${$@_APP_NAME}.hex
 	$(COPY) kernel/build/output/dnx.elf $(TARGET_DIR_NAME)/${$@_APP_NAME}.elf
 	$(COPY) kernel/build/output/dnx.bin $(TARGET_DIR_NAME)/${$@_APP_NAME}.bin
@@ -158,25 +224,48 @@ project_make = WS_PROJECT_MAKE=1 PROJECT=$(strip $(1)) PROJECT_DIR=projects/$(st
                $(MAKE) --no-print-directory -f Makefile $(2) $(3)
 
 # define macro used to build appset: appset directory (programs, libs), configuration name
-# ($(CONFIG_ROOT)/<name>), build directory is $(TARGET_DIR_NAME)/<configuration name>
+# ($(CONFIG_ROOT)/<name>), board name, project options, kernel configuration name (optional: the
+# appset linked with kernel, appset modes 1 and 2, is built with the kernel by build_kernel); build
+# directory is $(TARGET_DIR_NAME)/<configuration name>
 define build_appset
 	$(eval $@_APP_NAME = $(1))
-	$(eval $@_CONFIG_NAME = $(2))
+	$(eval $@_CONFIG_NAME = $(strip $(2)))
 	$(eval $@_BOARD_NAME = $(3))
 	$(eval $@_PROJECT_OPTS = $(4))
-	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=$(call config_dir,${$@_CONFIG_NAME}) BUILD_DIR=$(TARGET_DIR_NAME)/${$@_CONFIG_NAME} BOARD_NAME=${$@_BOARD_NAME} PROJECT_OPTS=${$@_PROJECT_OPTS} APPSET_DEFS="$(strip $(APPSET_DEFS) $(PRODUCT_DEFS))"
-	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex
-	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.elf $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.elf
-	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin
-	$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.files $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.files
+	$(eval $@_LINKED = $(if $(strip $(5)),$(call appset_linked,$(5))))
+	$(if ${$@_LINKED},$(ECHO) "Appset $(strip ${$@_APP_NAME}) is linked with kernel $(strip $(5)) (appset mode \
+	  $(call appset_mode,$(5))): built with the kernel")
+	$(if ${$@_LINKED},,$(call appset_make,${$@_APP_NAME},$(call config_dir,${$@_CONFIG_NAME}),$(TARGET_DIR_NAME)/${$@_CONFIG_NAME},${$@_BOARD_NAME},${$@_PROJECT_OPTS}))
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.hex $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.hex)
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.elf $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.elf)
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.bin $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.bin)
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}/output/appset.files $(TARGET_DIR_NAME)/${$@_CONFIG_NAME}.files)
 endef
 
-# define macro used to build POSIX simulator kernel
+# define macro used to build POSIX simulator kernel: kernel configuration name; in appset modes 1
+# and 2 (__OS_APPSET_MODE__) the appsets are linked with the kernel and built before it: appset
+# directory, appset configuration directory (main appset: build $(TARGET_DIR_NAME)/sim-appset, object
+# sim-appset.o), other appsets (entries of SIM_APPSETS, objects sim-<name>.o)
 define build_sim_kernel
-	$(eval $@_APP_NAME = $(1))
+	$(eval $@_APP_NAME = $(strip $(1)))
+	$(eval $@_KCFG = $(call kernel_config_dir,${$@_APP_NAME}))
+	$(eval $@_MODE = $(call appset_mode,${$@_APP_NAME}))
+	$(eval $@_OTHERS = $(strip $(4)))
 	$(ECHO) "Start building dnx RTOS simulator kernel..."
+	$(call kernel_config_prepare,${$@_APP_NAME})
+	$(if $(call appset_linked,${$@_APP_NAME}),$(if $(strip $(2)),true,$(ECHO) "Error: appset mode ${$@_MODE} of \
+	  ${$@_APP_NAME}: appset of the kernel is not given (build_sim_kernel)" && exit 1))
+	$(if $(and $(filter 2,${$@_MODE}),${$@_OTHERS}),$(ECHO) "Error: appset mode 2 (single application): \
+	  other appsets of the simulator are not supported (SIM_APPSETS)" && exit 1)
+	$(if $(call appset_linked,${$@_APP_NAME}),$(call kernel_ioctl,${$@_KCFG}))
+	$(if $(call appset_linked,${$@_APP_NAME}),$(call sim_appset_linked,$(2),$(3),sim-appset,_program_table_desc,${$@_MODE}))
+	$(if $(call appset_linked,${$@_APP_NAME}),$(foreach a,${$@_OTHERS},$(call sim_appset_linked,$(call sim_appset_dir,$(a)),\
+	  $(call sim_appset_config,$(a)),$(call sim_appset_name,$(a)),$(call sim_appset_symbol,$(a)),${$@_MODE});))
 	$(REMOVE) kernel/build/ioctl
-	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,$(call config_dir,${$@_APP_NAME}))
+	$(MAKE) -C kernel -s -j 1 -fMakefile all CONFIG_DIR=$(call ws_up,${$@_KCFG}) $(if $(call appset_linked,${$@_APP_NAME}),\
+	  APPSET_OBJ=$(call ws_up,$(TARGET_DIR_NAME))/sim-appset.o \
+	  APPSET_SYSCALLS="$(foreach n,sim-appset $(foreach a,${$@_OTHERS},$(call sim_appset_name,$(a))),\
+	  $(call ws_up,$(TARGET_DIR_NAME))/$(n).syscalls)")
 	$(COPY) kernel/build/output/dnx.a $(TARGET_DIR_NAME)/${$@_APP_NAME}.a
 	$(COPY) kernel/build/output/dnx.files $(TARGET_DIR_NAME)/${$@_APP_NAME}.files
 	$(MKDIR) $(TARGET_DIR_NAME)/ioctl
@@ -184,16 +273,31 @@ define build_sim_kernel
 	$(REMOVE) kernel/build/ioctl
 endef
 
+# define macro used to build POSIX simulator appset linked with kernel (appset modes 1, 2): appset
+# directory, configuration directory, build name ($(TARGET_DIR_NAME)/<name>, <name>.o,
+# <name>.syscalls), symbol of program table, appset mode
+define sim_appset_linked
+	$(call appset_make,$(1),$(2),$(TARGET_DIR_NAME)/$(strip $(3)),posix,sim,$(4),$(5)) && \
+	$(COPY) $(TARGET_DIR_NAME)/$(strip $(3))/output/appset.o $(TARGET_DIR_NAME)/$(strip $(3)).o && \
+	$(COPY) $(TARGET_DIR_NAME)/$(strip $(3))/output/appset.syscalls $(TARGET_DIR_NAME)/$(strip $(3)).syscalls && \
+	$(COPY) $(TARGET_DIR_NAME)/$(strip $(3))/output/appset.files $(TARGET_DIR_NAME)/$(strip $(3)).files
+endef
+
 # define macro used to build POSIX simulator appset: appset directory, configuration directory,
-# build name ($(TARGET_DIR_NAME)/<name> and <name>.o), symbol of program table
+# build name ($(TARGET_DIR_NAME)/<name> and <name>.o), symbol of program table, kernel configuration
+# name (optional: the appset linked with kernel, appset modes 1 and 2, is built with the kernel by
+# build_sim_kernel)
 define build_sim_appset
 	$(eval $@_APP_NAME = $(1))
 	$(eval $@_CONFIG_DIR = $(2))
-	$(eval $@_BUILD_NAME = $(3))
+	$(eval $@_BUILD_NAME = $(strip $(3)))
 	$(eval $@_TABLE_SYMBOL = $(4))
-	$(MAKE) -C $(APPSET_BASE) -s -j 1 -fMakefile all APPSET_DIR=${$@_APP_NAME} CONFIG_DIR=${$@_CONFIG_DIR} BUILD_DIR=$(TARGET_DIR_NAME)/${$@_BUILD_NAME} BOARD_NAME=posix PROJECT_OPTS=sim TABLE_SYMBOL=${$@_TABLE_SYMBOL} APPSET_DEFS="$(strip $(APPSET_DEFS) $(PRODUCT_DEFS))"
-	$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.o $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.o
-	$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.files $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.files
+	$(eval $@_LINKED = $(if $(strip $(5)),$(call appset_linked,$(5))))
+	$(if ${$@_LINKED},$(ECHO) "Appset $(strip ${$@_APP_NAME}) is linked with kernel $(strip $(5)) (appset mode \
+	  $(call appset_mode,$(5))): built with the kernel")
+	$(if ${$@_LINKED},,$(call appset_make,${$@_APP_NAME},${$@_CONFIG_DIR},$(TARGET_DIR_NAME)/${$@_BUILD_NAME},posix,sim,${$@_TABLE_SYMBOL}))
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.o $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.o)
+	$(if ${$@_LINKED},,$(COPY) $(TARGET_DIR_NAME)/${$@_BUILD_NAME}/output/appset.files $(TARGET_DIR_NAME)/${$@_BUILD_NAME}.files)
 endef
 
 # other appsets of the POSIX simulator (entry: <appset directory>[:<configuration directory>]):
@@ -211,7 +315,7 @@ build-$(call sim_appset_name,$(1)) : _build_prepare
 	@if [ ! -f "$(call sim_appset_config,$(1))/config.h" ]; then $$(ECHO) "SIM_APPSETS: configuration not found: $(call sim_appset_config,$(1))"; exit 1; fi
 	@if [ "$(call sim_appset_name,$(1))" = "sim-appset" ]; then $$(ECHO) "SIM_APPSETS: appset directory name 'appset' is used by the main appset: $(call sim_appset_dir,$(1))"; exit 1; fi
 	@$$(ECHO) "Building simulator appset $(call sim_appset_dir,$(1)) ($(call sim_appset_config,$(1)))..."
-	@$$(call build_sim_appset, $(call sim_appset_dir,$(1)), $(call sim_appset_config,$(1)), $(call sim_appset_name,$(1)), $(call sim_appset_symbol,$(1)))
+	@$$(call build_sim_appset, $(call sim_appset_dir,$(1)), $(call sim_appset_config,$(1)), $(call sim_appset_name,$(1)), $(call sim_appset_symbol,$(1)), $(SIM_KERNEL_CONFIG))
 endef
 
 # define macro used to create ROMFS: directory with files of the image, configuration name

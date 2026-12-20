@@ -70,7 +70,7 @@ endif
 build-btl : _build_prepare build-btl-kernel build-btl-appset
 	@$(call licenses_report, $(PROJECT)_btl, $(PROJECT) bootloader, \
 	        $(TARGET_DIR_NAME)/$(BTL_KERNEL_CONFIG).files $(TARGET_DIR_NAME)/$(BTL_APPSET_CONFIG).files, $(BTL_APPSET_DIR))
-	@$(call merge_hex, $(PROJECT)_btl.hex, $(BTL_KERNEL_CONFIG).hex $(BTL_APPSET_CONFIG).hex)
+	@$(call merge_hex, $(PROJECT)_btl.hex, $(BTL_KERNEL_CONFIG).hex $(call appset_part, $(BTL_KERNEL_CONFIG), $(BTL_APPSET_CONFIG).hex))
 	@$(OBJCOPY) --input-target=ihex --output-target=binary $(TARGET_DIR_NAME)/$(PROJECT)_btl.hex $(TARGET_DIR_NAME)/$(PROJECT)_btl.bin
 	@$(call dist_files, btl, , $(PROJECT)_btl.bin:btl.bin)
 	@$(MD5SUM) -b $(TARGET_DIR_NAME)/btl-dist/btl.bin | head -c 32 > $(TARGET_DIR_NAME)/btl-dist/btl.md5
@@ -79,11 +79,11 @@ build-btl : _build_prepare build-btl-kernel build-btl-appset
 .PHONY : build-btl-kernel
 build-btl-kernel : _build_prepare
 	@$(call clean_kernel)
-	@$(call build_kernel, $(BTL_KERNEL_CONFIG))
+	@$(call build_kernel, $(BTL_KERNEL_CONFIG), $(BTL_APPSET_DIR), $(BTL_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS))
 
 .PHONY : build-btl-appset
 build-btl-appset : _build_prepare
-	@$(call build_appset, $(BTL_APPSET_DIR), $(BTL_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS))
+	@$(call build_appset, $(BTL_APPSET_DIR), $(BTL_APPSET_CONFIG), $(APPSET_BOARD), $(APPSET_OPTS), $(BTL_KERNEL_CONFIG))
 
 .PHONY : clean-btl-appset
 clean-btl-appset : _build_prepare

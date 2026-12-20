@@ -47,10 +47,11 @@ Brief   Syscall handling.
  * vector table address.
  */
 #define KVECTOR_SYSCALL 255
-#if __LIBC_DNX_RTOS_ADDRESS__ == 0
+#if (__LIBC_DNX_RTOS_ADDRESS__ == 0) || defined(__LIBC_APPSET_LINKED__)
 /*
- * Kernel address 0 means that appset is linked with kernel (POSIX simulator).
- * Syscall entry is resolved by linker.
+ * Kernel address 0 means that appset is linked with kernel (POSIX simulator),
+ * __LIBC_APPSET_LINKED__ is defined by the appset build in appset modes 1 and 2
+ * of the kernel (__OS_APPSET_MODE__). Syscall entry is resolved by linker.
  */
 extern int _dnx_syscall(_libc_syscall_t, va_list);
 #define dnx_syscall _dnx_syscall
@@ -93,7 +94,7 @@ typedef int (*syscall_func)(_libc_syscall_t, va_list);
  * @return Operation status (errno).
  */
 //==============================================================================
-int _libc_syscall(_libc_syscall_t syscall, ...)
+int(_libc_syscall)(_libc_syscall_t syscall, ...)
 {
         va_list args;
         va_start(args, syscall);
