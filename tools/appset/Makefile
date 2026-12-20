@@ -122,6 +122,7 @@ CFLAGS   = -c -MMD -MP \
            -Os \
            -std=c18 \
            -ffunction-sections \
+           -fdata-sections \
            -Wall \
            -Wextra \
            -Wparentheses \

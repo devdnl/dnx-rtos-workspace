@@ -35,10 +35,13 @@
 ==============================================================================*/
 #include <libc/include/time.h>
 #include <dnx/misc.h>
+#include "common.h"
 
 /*==============================================================================
   Local macros
 ==============================================================================*/
+/** buffer used to store converted time to string (context of the process) */
+#define _timestr (((_libc_app_ctx_t *)(_libc_appctx_get()))->_timestr)
 
 /*==============================================================================
   Local object types
@@ -55,8 +58,6 @@
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-/** buffer used to store converted time to string */
-extern char _libc_timestr[32];
 
 /*==============================================================================
   External objects
@@ -81,7 +82,7 @@ static char *_ctime_r(const time_t *timer, const struct tm *tm, char *buf)
 {
         if (timer || tm) {
                 if (buf == NULL) {
-                        buf = _libc_timestr;
+                        buf = _timestr;
                 }
 
                 struct tm t;
@@ -92,7 +93,7 @@ static char *_ctime_r(const time_t *timer, const struct tm *tm, char *buf)
                         localtime_r(timer, &t);
                 }
 
-                strftime(buf, sizeof(_libc_timestr), "%a %b %d %X %z %Y%n", &t);
+                strftime(buf, sizeof(_timestr), "%a %b %d %X %z %Y%n", &t);
 
                 return buf;
         } else {
