@@ -114,6 +114,32 @@ static int configure(const char *path, const char *config)
 
 //==============================================================================
 /**
+ * @brief  Check if module (driver) is available (kernel or drvset partition).
+ *
+ * @param  name         module name
+ *
+ * @return true if module exists, otherwise false.
+ */
+//==============================================================================
+static bool is_module_available(const char *name)
+{
+        if (name) {
+                size_t count = get_number_of_drivers();
+
+                for (size_t i = 0; i < count; i++) {
+                        const char *drv = get_driver_name(i);
+
+                        if (drv and (strcmp(drv, name) == 0)) {
+                                return true;
+                        }
+                }
+        }
+
+        return false;
+}
+
+//==============================================================================
+/**
  * @brief Program main function
  */
 //==============================================================================
@@ -199,6 +225,11 @@ int main(int argc, char *argv[])
                         } else {
                                 printf("Module '%s%d-%d' %sd.\n", modname, major, minor, action);
                         }
+
+                } else if (modname and not is_module_available(modname)) {
+                        fprintf(stderr,
+                                "Module '%s' is not available (not enabled in the kernel or drvset).\n",
+                                modname);
 
                 } else {
                         if (path) {
