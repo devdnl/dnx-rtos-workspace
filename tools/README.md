@@ -13,4 +13,11 @@ definition example `workspace_sync.toml`).
 Files are updated together with the workspace, so do not put scripts and
 tools of your project here: use `utils/` for them.
 
+`fwcrypt.py` creates encrypted and signed firmware files (any input file:
+AES-256-CTR, then Ed25519 signature of SHA-256 of header and cipher text),
+generates and exports keys (binary files, C header); the device side is the
+library `packages/dnx/libs/fwcrypt` (format in `fwcrypt.h`) and the program
+`fwcrypt`. Backend: Python module `cryptography` or the `openssl` program.
+Keys, usage on PC and device, format: `fwcrypt.md`.
+
 `hiltest.py` executes tests on a real board (flash, serial console), see `projects/hil/README.md`.

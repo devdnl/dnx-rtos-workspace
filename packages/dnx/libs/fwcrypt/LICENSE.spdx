@@ -1,0 +1,8 @@
+# fwcrypt.c, fwcrypt.h, ed25519.h: license of the workspace
+PackageName: TweetNaCl (Ed25519)
+PackageVersion: 20140427
+PackageDownloadLocation: https://tweetnacl.cr.yp.to/
+PackageLicenseDeclared: LicenseRef-PublicDomain
+PackageCopyrightText: Daniel J. Bernstein, Wesley Janssen, Tanja Lange, Peter Schwabe, Matthew Dempsky, Sjaak Smetsers
+PackageComment: field, group and scalar arithmetic of Ed25519 verification (public domain); SHA-512 rewritten, S < L check added
+FilesMatch: ed25519.c

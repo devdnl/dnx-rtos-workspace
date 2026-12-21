@@ -89,6 +89,8 @@
 #           - file tools (directory /host/tools, results compared with Python): find (tests, operators,
 #             -exec, -delete), sha256sum (and -c), head, tail (stdin, +N, -f with data appended by the
 #             host and CTRL+C), wc, mv (rename, overwrite, -n, other file system), ps and kill (TERM, KILL),
+#           - encrypted and signed firmware files of tools/fwcrypt.py (directory /host/fwcrypt) verified and
+#             decrypted by fwcrypt program (library fwcrypt, /dev/crypto), damaged files and other keys rejected,
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
@@ -1430,6 +1432,133 @@ class TestRunner:
 
     # hex editor hexed: edit in hex and ASCII columns, go to, undo, fill of marked range, search with
     # any byte, save (only changed bytes written, size kept); read-only mode does not change file
+    # encrypted and signed firmware files (tools/fwcrypt.py) verified and decrypted by fwcrypt program
+    # (fwcrypt library, /dev/crypto): sizes around I/O chunk, carry of 128-bit CTR counter, rejected files
+    def fwcrypt_tests(self, sim):
+        names = ("fwcrypt: verify and decrypt", "fwcrypt: rejected files")
+        if not any(self.selected(n) for n in names):
+            return
+
+        try:
+            import fwcrypt
+        except ImportError as e:
+            for n in names:
+                self.result(n, SKIP, "tools/fwcrypt.py: %s" % e)
+            return
+
+        ok, out = sim.run("fwcrypt", DEFAULT_TIMEOUT)
+        if ok and ("is unknown command" in out):
+            for n in names:
+                self.result(n, SKIP, "fwcrypt program is not in the appset")
+            return
+
+        base = os.path.join(self.args.hostfs_dir, "fwcrypt")
+        shutil.rmtree(base, ignore_errors=True)
+        os.makedirs(base)
+
+        try:
+            be = fwcrypt.backend(argparse.Namespace(backend="auto", passin=None))
+            keys = {}
+            for k in ("a", "b"):
+                aes, sign = os.path.join(base, k + ".aes"), os.path.join(base, k + ".pem")
+                fwcrypt.write_file(aes, os.urandom(fwcrypt.AES_KEY_SIZE))
+                fwcrypt.write_file(sign, be.generate_sign_key())
+                fwcrypt.write_file(os.path.join(base, k + ".pub"), be.public_from_private(sign))
+                keys[k] = (fwcrypt.load_aes_key(aes), sign)
+        except fwcrypt.FwError as e:
+            for n in names:
+                self.result(n, SKIP, str(e))
+            return
+
+        def pack(name, data, key="a", iv=None, fw_version=0):
+            img = fwcrypt.pack(be, data, keys[key][0], keys[key][1], fw_version, 0, iv)
+            fwcrypt.write_file(os.path.join(base, name), img)
+            return img
+
+        def run(cmd, timeout=FSTEST_TIMEOUT):
+            ok, out = sim.run(cmd, timeout)
+            if not ok:
+                self.recover(sim, "fwcrypt")
+                return -1, ""
+            _, status = sim.run("echo status=$?")
+            m = re.search(r"status=(\d+)", status)
+            return (int(m.group(1)) if m else -1), out
+
+        name = "fwcrypt: verify and decrypt"
+        if self.selected(name):
+            cases = [("empty", 0, None), ("one", 1, None), ("chunk", 2048, None), ("chunk1", 2049, None),
+                     ("big", 100003, None), ("wrap128", 5000, bytes.fromhex("ff" * 15 + "f0")),
+                     ("wrap64", 5000, bytes.fromhex("00" * 7 + "01" + "ff" * 7 + "fa"))]
+            err = None
+            for case, size, iv in cases:
+                data = os.urandom(size)
+                pack(case + ".dfw", data, iv=iv, fw_version=0x030C0001)
+                out_path = os.path.join(base, case + ".out")
+                status, out = run("fwcrypt decrypt -p /host/fwcrypt/a.pub -k /host/fwcrypt/a.aes "
+                                  "/host/fwcrypt/%s.dfw /host/fwcrypt/%s.out" % (case, case))
+                if status != 0 or "OK (%u bytes, fw version 0x030c0001)" % size not in out:
+                    err = "%s: status %s" % (case, status)
+                elif not os.path.isfile(out_path) or open(out_path, "rb").read() != data:
+                    err = "%s: decrypted data differ" % case
+                if err:
+                    break
+            if not err:
+                status, out = run("fwcrypt verify -p /host/fwcrypt/a.pub /host/fwcrypt/big.dfw")
+                if status != 0 or "OK (100003 bytes" not in out:
+                    err = "verify: status %s" % status
+            if not err:
+                status, out = run("fwcrypt info /host/fwcrypt/big.dfw")
+                if status != 0 or "0x030c0001" not in out or "AES-256-CTR" not in out:
+                    err = "info: status %s" % status
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS, "%u files" % len(cases))
+
+        name = "fwcrypt: rejected files"
+        if self.selected(name):
+            img = pack("good.dfw", os.urandom(10000))
+            payload_end = fwcrypt.HEADER_SIZE + 10000
+
+            def damaged(fname, offset):
+                b = bytearray(img)
+                b[offset] ^= 0x01
+                fwcrypt.write_file(os.path.join(base, fname), bytes(b))
+
+            damaged("payload.dfw", 5000)
+            damaged("header.dfw", 24)
+            damaged("sig.dfw", payload_end + 3)
+            fwcrypt.write_file(os.path.join(base, "short.dfw"), img[:-1])
+            fwcrypt.write_file(os.path.join(base, "plain.dfw"), b"not a firmware file" * 10)
+
+            # file, keys, expected message
+            checks = [("payload.dfw", "a", "a", "signature not valid"),
+                      ("header.dfw", "a", "a", "signature not valid"),
+                      ("sig.dfw", "a", "a", "signature not valid"),
+                      ("good.dfw", "b", "a", "signature not valid"),
+                      ("good.dfw", "a", "b", "other AES key"),
+                      ("short.dfw", "a", "a", "not a firmware file"),
+                      ("plain.dfw", "a", "a", "not a firmware file")]
+            err = None
+            for fname, pub, aes, msg in checks:
+                out_path = os.path.join(base, "rejected.out")
+                status, out = run("fwcrypt decrypt -p /host/fwcrypt/%s.pub -k /host/fwcrypt/%s.aes "
+                                  "/host/fwcrypt/%s /host/fwcrypt/rejected.out" % (pub, aes, fname))
+                if status != 1 or msg not in out:
+                    err = "%s (keys %s/%s): status %s, expected '%s'" % (fname, pub, aes, status, msg)
+                elif os.path.exists(out_path):
+                    err = "%s: output file not removed" % fname
+                if err:
+                    break
+            if not err:
+                status, out = run("fwcrypt verify -p /host/fwcrypt/a.pub /host/fwcrypt/payload.dfw")
+                if status != 1 or "signature not valid" not in out:
+                    err = "verify of damaged file: status %s" % status
+            if err:
+                self.result(name, FAIL, err)
+            else:
+                self.result(name, PASS, "%u files" % (len(checks) + 1))
+
     def hexed_test(self, sim):
         names = ("hexed: edit and save", "hexed: read-only")
         if not any(self.selected(n) for n in names):
@@ -2956,6 +3085,7 @@ class TestRunner:
         self.pipeline_test(sim)
         self.tar_tests(sim)
         self.tools_tests(sim)
+        self.fwcrypt_tests(sim)
         self.hexed_test(sim)
         self.ymodem_test(sim)
         self.tty_winsize_test(sim)

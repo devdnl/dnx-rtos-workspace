@@ -1,0 +1,6 @@
+# Makefile for GNU make
+
+CSRC_LIB   += $(LIB_ROOT_FWCRYPT)fwcrypt/fwcrypt.c
+CSRC_LIB   += $(LIB_ROOT_FWCRYPT)fwcrypt/ed25519.c
+CXXSRC_LIB +=
+HDRLOC_LIB += $(LIB_ROOT_FWCRYPT)fwcrypt

@@ -101,6 +101,9 @@ reference set of programs, e.g.:
   (`telnetd`, `ftpd`, `mqtt_broker` and `login` accept accounts of the
   `passwd`/`shadow` files managed by `passwd`, see `packages/dnx/libs/auth/auth.h`;
   lines of the default files can be created on PC by `tools/mkpasswd.py`),
+- firmware: `fwcrypt` (verifies and decrypts files encrypted and signed on PC by
+  `tools/fwcrypt.py`: AES-256-CTR, Ed25519 signature of the encrypted file;
+  library `packages/dnx/libs/fwcrypt` for own update programs and bootloaders),
 - users: `su`, `sudo`, `id`, `whoami`, `chown`, `chmod`, `passwd` (optional users and
   file permissions: kernel `__OS_ENABLE_PERMISSIONS__`, libc
   `__LIBC_PERMISSIONS_ENABLE__`),
@@ -830,6 +833,8 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `crypt: volume of cryptsetup` | LUKS1 volume formatted by libcryptsetup (aes-xts-plain64, ext2 created on the host) opened by passphrase of standard input, file read; `fstest` on it, checked by `e2fsck` after test (`tools/luks1.py`; skipped without libcryptsetup or libcrypto) |
 | `crypt: cbc-essiv volume of cryptsetup` | volume of libcryptsetup (aes-cbc-essiv:sha256, hash sha1, binary key file), data compared by MD5 |
 | `crypto: /dev/crypto` | `cryptotest`: CRYPTO driver by cryptodev API, known answers (FIPS-197, SP 800-38A, GCM test cases, RFC 2202/4231), errors of sessions, limit of sessions, multi-part hash, GCM tag check |
+| `fwcrypt: verify and decrypt` | files of `tools/fwcrypt.py` (sizes around I/O chunk, carry of 128-bit CTR counter) verified and decrypted by `fwcrypt` (`/dev/crypto`), data compared on the host |
+| `fwcrypt: rejected files` | damaged payload, header and signature, other signing or AES key, truncated and foreign files rejected, output file removed |
 | `fstest: romfs`  | `fstest -r` (read tests and read-only checks) on romfs image with reference data (`fstest_ref.py`, `mkfpkg.py`) |
 | `fstest: romfs compressed` | the same on image with compressed files and identical files stored once (`mkfpkg.py -c -l`), mounted with full check (`validate`) |
 | `fstest: romfs compr. encr.` | the same on compressed and encrypted image with 32 KiB blocks (`mkfpkg.py -c -l -e -b 32768`) |

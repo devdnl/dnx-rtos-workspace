@@ -379,7 +379,9 @@ Notes:
   constraints, fstest; LUKS1 volumes of Linux formatted and checked on the host
   by libcryptsetup and libcrypto through `tools/luks1.py`, skipped without
   them; the Docker image has the `cryptsetup` package), `/dev/crypto`
-  (`cryptotest`: cryptodev API of CRYPTO driver, known answers),
+  (`cryptotest`: cryptodev API of CRYPTO driver, known answers), `fwcrypt`
+  (`fwcrypt: *`: files of `tools/fwcrypt.py` verified and decrypted, damaged
+  files and other keys rejected),
   `udstest`, `hexed` (`hexed: *`: keys sent to the editor), `tar` (`tar: *`: archives of dnx read by Python `tarfile`,
   GNU/pax/two-member gzip archives of `tarfile` extracted by dnx, pipe, unsafe
   paths), file tools (`tools: *`: find, sha256sum, head/tail/wc, tail -f,
@@ -698,6 +700,15 @@ Programs must not depend on the kernel flag; use the libc flag or the
   appset by `libs/<lib>.mk` (`LIB_ROOT_<NAME> = $(PACKAGES)/dnx/libs/`,
   `include $(PACKAGES)/dnx/libs/<lib>/Makefile.in`). Changes of libraries affect
   all appsets that contain them.
+- `packages/dnx/libs/fwcrypt` verifies and decrypts firmware files of
+  `tools/fwcrypt.py` (format in `fwcrypt.h`: 64-byte header, AES-256-CTR
+  payload, Ed25519 signature of SHA-256 of header and cipher text). SHA-256
+  and AES use `/dev/crypto` (CRYPTO driver, hardware when present), Ed25519
+  verification is software (`ed25519.c`, from TweetNaCl, heap work area,
+  ~2 KiB stack). `fwcrypt_decrypt()` verifies the whole file before the first
+  output and hashes it again while decrypting; output may be used only when
+  it returns 0. Program `fwcrypt` (info/verify/decrypt, raw 32-byte key
+  files); simtest `fwcrypt: *`. Documentation: `tools/fwcrypt.md`.
 - Full-screen terminal programs (`nano`, `mc`, `dialog`, `tuidemo`) use
   `packages/dnx/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
   screen buffers with differential refresh (slow serial links), key decoder
