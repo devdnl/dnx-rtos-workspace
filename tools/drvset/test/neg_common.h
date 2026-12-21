@@ -15,15 +15,15 @@
                 UNUSED_ARG2(hdl, force);                                                                               \
                 return ESUCC;                                                                                          \
         }                                                                                                              \
-        API_MOD_WRITE(name, void *hdl, const u8_t *src, size_t count, fpos_t *fpos, size_t *wrcnt,                    \
-                struct vfs_fattr fattr)                                                                                \
+        API_MOD_WRITE(name, void *hdl, const u8_t *src, size_t count, fpos_t *fpos, size_t *wrcnt,                     \
+                enum vfs_wr_mode mode)                                                                                 \
         {                                                                                                              \
-                UNUSED_ARG6(hdl, src, count, fpos, wrcnt, fattr);                                                      \
+                UNUSED_ARG6(hdl, src, count, fpos, wrcnt, mode);                                                       \
                 return ENOTSUP;                                                                                        \
         }                                                                                                              \
-        API_MOD_READ(name, void *hdl, u8_t *dst, size_t count, fpos_t *fpos, size_t *rdcnt, struct vfs_fattr fattr)    \
+        API_MOD_READ(name, void *hdl, u8_t *dst, size_t count, fpos_t *fpos, size_t *rdcnt, enum vfs_rd_mode mode)     \
         {                                                                                                              \
-                UNUSED_ARG6(hdl, dst, count, fpos, rdcnt, fattr);                                                      \
+                UNUSED_ARG6(hdl, dst, count, fpos, rdcnt, mode);                                                       \
                 return ENOTSUP;                                                                                        \
         }                                                                                                              \
         API_MOD_IOCTL(name, void *hdl, int request, void *arg)                                                         \

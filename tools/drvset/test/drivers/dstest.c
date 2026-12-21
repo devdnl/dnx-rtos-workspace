@@ -75,16 +75,16 @@ Brief   Test drivers of drvset partition (tools/drvset/test/test.sh).
                 UNUSED_ARG2(hdl, force);                                                                               \
                 return ESUCC;                                                                                          \
         }                                                                                                              \
-        API_MOD_WRITE(name, void *hdl, const u8_t *src, size_t count, fpos_t *fpos, size_t *wrcnt,                    \
-                struct vfs_fattr fattr)                                                                                \
+        API_MOD_WRITE(name, void *hdl, const u8_t *src, size_t count, fpos_t *fpos, size_t *wrcnt,                     \
+                enum vfs_wr_mode mode)                                                                                 \
         {                                                                                                              \
-                UNUSED_ARG4(hdl, src, fpos, fattr);                                                                    \
+                UNUSED_ARG4(hdl, src, fpos, mode);                                                                     \
                 *wrcnt = count;                                                                                        \
                 return ESUCC;                                                                                          \
         }                                                                                                              \
-        API_MOD_READ(name, void *hdl, u8_t *dst, size_t count, fpos_t *fpos, size_t *rdcnt, struct vfs_fattr fattr)    \
+        API_MOD_READ(name, void *hdl, u8_t *dst, size_t count, fpos_t *fpos, size_t *rdcnt, enum vfs_rd_mode mode)     \
         {                                                                                                              \
-                UNUSED_ARG3(hdl, fpos, fattr);                                                                         \
+                UNUSED_ARG3(hdl, fpos, mode);                                                                          \
                 memset(dst, 0, count);                                                                                 \
                 *rdcnt = count;                                                                                        \
                 return ESUCC;                                                                                          \
