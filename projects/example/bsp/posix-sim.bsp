@@ -90,13 +90,6 @@
 		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="40";
 	};
-	["config/sim-kernel/arch/noarch/usbd_flags.h"]={
-		["__USBD_CDC_PORTS__"]="2";
-		["__USBD_CDC_RX_BUF_SIZE__"]="1024";
-		["__USBD_CDC_TX_BUF_SIZE__"]="1024";
-		["__USBD_HID_INTERFACES__"]="2";
-		["__USBD_HIGH_SPEED__"]="_YES_";
-	};
 	["config/sim-kernel/arch/posix/adc_flags.h"]={
 	};
 	["config/sim-kernel/arch/posix/cpu_flags.h"]={
@@ -426,6 +419,13 @@
 		["__UART_MAJOR8_TX_BUFFER_LEN__"]="1024";
 		["__UART_MAJOR9_RX_BUFFER_LEN__"]="1024";
 		["__UART_MAJOR9_TX_BUFFER_LEN__"]="1024";
+	};
+	["config/sim-kernel/arch/posix/usbd_flags.h"]={
+		["__USBD_CDC_PORTS__"]="2";
+		["__USBD_CDC_RX_BUF_SIZE__"]="1024";
+		["__USBD_CDC_TX_BUF_SIZE__"]="1024";
+		["__USBD_HID_INTERFACES__"]="2";
+		["__USBD_HIGH_SPEED__"]="_YES_";
 	};
 	["config/sim-kernel/arch/posix/wdg_flags.h"]={
 		["__WDG_DEVICE_LOCK_AT_OPEN__"]="_YES_";
