@@ -44,8 +44,8 @@
 		["__ENABLE_CAN__"]="_NO_";
 		["__ENABLE_CLK__"]="_YES_";
 		["__ENABLE_CRC__"]="_NO_";
-		["__ENABLE_CRYPT__"]="_NO_";
 		["__ENABLE_CRYPTO__"]="_NO_";
+		["__ENABLE_CRYPT__"]="_NO_";
 		["__ENABLE_DCI__"]="_NO_";
 		["__ENABLE_DHT11__"]="_NO_";
 		["__ENABLE_DMA__"]="_YES_";
@@ -89,6 +89,13 @@
 		["__TTY_NUMBER_OF_TERM__"]="4";
 		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="40";
+	};
+	["config/app-kernel/arch/noarch/usbd_flags.h"]={
+		["__USBD_CDC_PORTS__"]="1";
+		["__USBD_CDC_RX_BUF_SIZE__"]="1024";
+		["__USBD_CDC_TX_BUF_SIZE__"]="1024";
+		["__USBD_HID_INTERFACES__"]="1";
+		["__USBD_HIGH_SPEED__"]="_YES_";
 	};
 	["config/app-kernel/arch/stm32h7/adc_flags.h"]={
 	};
@@ -1712,8 +1719,8 @@
 		["__ENABLE_CAN__"]="_NO_";
 		["__ENABLE_CLK__"]="_YES_";
 		["__ENABLE_CRC__"]="_NO_";
-		["__ENABLE_CRYPT__"]="_NO_";
 		["__ENABLE_CRYPTO__"]="_NO_";
+		["__ENABLE_CRYPT__"]="_NO_";
 		["__ENABLE_DCI__"]="_NO_";
 		["__ENABLE_DHT11__"]="_NO_";
 		["__ENABLE_DMA__"]="_YES_";
@@ -1757,6 +1764,13 @@
 		["__TTY_NUMBER_OF_TERM__"]="4";
 		["__TTY_OUT_STREAM_LEN__"]="256";
 		["__TTY_TERM_ROWS__"]="40";
+	};
+	["config/btl-kernel/arch/noarch/usbd_flags.h"]={
+		["__USBD_CDC_PORTS__"]="1";
+		["__USBD_CDC_RX_BUF_SIZE__"]="1024";
+		["__USBD_CDC_TX_BUF_SIZE__"]="1024";
+		["__USBD_HID_INTERFACES__"]="1";
+		["__USBD_HIGH_SPEED__"]="_YES_";
 	};
 	["config/btl-kernel/arch/stm32h7/adc_flags.h"]={
 	};
@@ -3067,6 +3081,7 @@
 		["__ENABLE_FATFS__"]="_NO_";
 		["__ENABLE_FLATFS__"]="_YES_";
 		["__ENABLE_HOSTFS__"]="_NO_";
+		["__ENABLE_OWFS__"]="_NO_";
 		["__ENABLE_PROCFS__"]="_YES_";
 		["__ENABLE_RAMFS__"]="_YES_";
 		["__ENABLE_ROMFS__"]="_YES_";

@@ -48,7 +48,7 @@ Brief   Lua module dnx.proc: process management.
 ==============================================================================*/
 #define CMDLINE_LEN 256
 #define CWD_LEN     256
-#define MAX_THREADS 32
+#define MAX_THREADS UINT8_MAX /* thread IDs of kernel process: 0..254 */
 
 /*==============================================================================
   Local object types

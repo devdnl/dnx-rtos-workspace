@@ -102,6 +102,8 @@
 #             measurements of perf program, system calls with invalid arguments and random misuse
 #             (heavy test of perf, started by name),
 #           - inettest (TCP/IP, only with --tap option, TAP interface must be prepared),
+#           - USB device (USBD driver): enumeration, serial ports, HID and
+#             reconnection, the test is the USB host connected by USB/IP protocol (tools/usbip_host.py),
 #           - watchdog of the system (WDG driver, separate simulator): reset time out of range is
 #             not accepted, the watchdog which is not reset restarts the simulator,
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
@@ -2169,6 +2171,231 @@ class TestRunner:
                 if (" ms " in l) or l.startswith("test "):
                     print("    " + l)
 
+    # USB device (USBD driver): the test is the USB host connected by USB/IP protocol (usbip_host.py)
+    def usbd_test(self, sim):
+        names = ("usbd: enumeration", "usbd: serial port", "usbd: hid", "usbd: reconnection")
+        if not any(self.selected(n) for n in names):
+            return
+
+        import usbip_host
+        UsbError = usbip_host.UsbError
+
+        host = usbip_host.UsbipHost(self.usbip_port)
+        shutil.copy(os.path.join(self.args.root, "sim-env", "tests", "usbd.lua"), self.args.hostfs_dir)
+
+        def shell(cmd, expected=""):
+            ok, out = sim.run(cmd, DEFAULT_TIMEOUT)
+            if not ok or expected not in out or "rror" in out:
+                raise UsbError("%s: %r" % (cmd, out[-120:]))
+
+        # command executed at the same time as transfers of the host
+        def start(cmd):
+            pos = len(sim.out)
+            os.write(sim.fd, cmd.encode() + b"\r")
+            sim.read(1.0)
+            return pos
+
+        def finish(pos, expected, timeout=DEFAULT_TIMEOUT):
+            if not sim.wait_prompt(timeout, pos):
+                raise UsbError("program not finished")
+            if expected not in sim.out[pos:]:
+                raise UsbError("output %r" % sim.out[pos:][-120:])
+
+        def check(value, expected, what):
+            if value != expected:
+                raise UsbError("%s: %r, expected %r" % (what, value, expected))
+
+        def configure(config):
+            sim.run('modprobe -c /dev/usbd "%s"' % config)
+
+        def init():
+            shell('modprobe -i USBD 0 0 /dev/usbd -c "port=hs,cdc=2,hid0=mouse,hid1=raw,product=Test device,'
+                  'serial=SIM-1,power_ma=200"', "initialized")
+            for minor, node in ((1, "ttyACM0"), (2, "ttyACM1"), (17, "usbhid0"), (18, "usbhid1")):
+                shell("modprobe -i USBD 0 %u /dev/%s" % (minor, node), "initialized")
+
+        def enumeration():
+            check(host.devices(), [("1-1", "high", 0x1209, 0x0001, [2, 10, 2, 10, 3, 3])], "list of devices")
+            check(host.attach()["speed"], "high", "speed")
+            dev = host.descriptor(1, length=18)
+            check(dev, bytes.fromhex("12010002ef0201400912010000010102 0301".replace(" ", "")), "device descriptor")
+            check([host.string(i) for i in (1, 2, 3)], ["dnx RTOS", "Test device", "SIM-1"], "strings")
+
+            for dtype, bulk in ((2, 512), (7, 64)):
+                size = int.from_bytes(host.descriptor(dtype, length=9)[2:4], "little")
+                cfg = host.descriptor(dtype, length=size)
+                check(len(cfg), size, "length of configuration descriptor")
+                check((cfg[1], cfg[4], cfg[8]), (dtype, 6, 100), "configuration descriptor")
+                eps = [(d[2], d[3], int.from_bytes(d[4:6], "little"))
+                       for t, d in usbip_host.split_descriptors(cfg) if t == 5]
+                check(eps, [(0x81, 3, 8), (0x02, 2, bulk), (0x82, 2, bulk), (0x83, 3, 8), (0x04, 2, bulk),
+                            (0x84, 2, bulk), (0x85, 3, 64), (0x06, 3, 64), (0x86, 3, 64)], "endpoints")
+
+            check(len(host.descriptor(6, length=10)), 10, "device qualifier")
+
+            # string that does not exist: STALL, next request is correct
+            try:
+                host.string(77)
+                raise UsbError("not existing string is available")
+            except UsbError as e:
+                if e.status != usbip_host.EPIPE:
+                    raise
+            check(host.string(3), "SIM-1", "string after STALL")
+            host.set_configuration()
+            check(host.control(0x80, 8, length=1), b"\x01", "configuration")
+
+        # port is closed by the host: written data is lost, the program does not wait
+        def serial():
+            data = os.urandom(1000)
+            shell("cat /etc/passwd > /dev/ttyACM0")
+
+            line = (115200).to_bytes(4, "little") + bytes((0, 0, 8))
+            for itf in (0, 2):
+                host.control(0x21, 0x20, 0, itf, data=line)
+                check(host.control(0xA1, 0x21, 0, itf, 7), line, "line coding")
+                host.control(0x21, 0x22, 1, itf)  # DTR
+
+            # data written before the port was opened (last ones are kept in the buffer)
+            try:
+                while True:
+                    host.read(2, 4096, 0.5)
+            except UsbError:
+                pass
+
+            # two directions at the same time, on port 1
+            total = 200 * 1024
+            pos = start("lua /host/usbd.lua echo /dev/ttyACM1 %u" % total)
+            sent = received = b""
+            outs = []
+            while len(received) < total:
+                if len(sent) < total and (len(sent) - len(received)) < 16384:
+                    part = os.urandom(min(3000, total - len(sent)))
+                    sent += part
+                    outs.append((host.submit(4, False, len(part), part), len(part)))
+                received += host.read(4, 4096)
+            for seq, size in outs:
+                check(host.wait(seq), (0, size), "bulk OUT")
+            check(received == sent, True, "echo of data")
+            finish(pos, "USBD echo: %u bytes" % total)
+
+            # blocks equal to packet size: the last packet is sent without waiting for more data
+            sizes = (1, 511, 512, 513, 1024, 4096)
+            pos = start("lua /host/usbd.lua send /dev/ttyACM0 " + " ".join(map(str, sizes)))
+            received = b""
+            while len(received) < sum(sizes):
+                received += host.read(2, 16384)
+            check(received, b"".join(bytes((67 + i,)) * n for i, n in enumerate(sizes)), "blocks")
+            finish(pos, "USBD send: %u bytes" % sum(sizes))
+
+            # flow control: the program does not read, then data is not lost
+            seq = [host.submit(2, False, len(data), data) for _ in range(5)]
+            try:
+                host.wait(seq[-1], 0.5)
+                raise UsbError("device accepts data that is not read")
+            except socket.timeout:
+                pass
+            pos = start("lua /host/usbd.lua echo /dev/ttyACM0 5000")
+            received = b""
+            while len(received) < 5000:
+                received += host.read(2, 4096)
+            check(received == data * 5, True, "data after flow control")
+            for s in seq:
+                check(host.wait(s), (0, len(data)), "bulk OUT")
+            finish(pos, "USBD echo: 5000 bytes")
+
+        def hid():
+            desc = host.control(0x81, 6, 0x2200, 4, 255)
+            check((desc[:4], desc[-1:]), (bytes.fromhex("05010902"), b"\xc0"), "report descriptor of mouse")
+            seq = host.submit(5, True, 64)
+            pos = start("usbdevmouse /dev/usbhid0")
+            os.write(sim.fd, b"6\r")
+            check(host.wait(seq), (0, bytes((0, 10, 0, 0, 0))), "movement")
+            os.write(sim.fd, b"7\r")
+            check([host.read(5, 64) for _ in range(2)], [b"\x01" + bytes(4), bytes(5)], "button")
+            os.write(sim.fd, b"q\r")
+            finish(pos, "")
+
+            pos = start("lua /host/usbd.lua report /dev/usbhid1 3")
+            for _ in range(3):
+                report = os.urandom(64)
+                host.write(6, report)
+                check(host.read(6, 64), report[::-1], "report")
+            finish(pos, "USBD report: 192 bytes")
+
+        def reconnection():
+            # cable disconnected when the host does not read: waiting program is finished
+            pos = start("lua /host/usbd.lua send /dev/ttyACM0 50000")
+            if sim._prompt_ready(pos):
+                raise UsbError("program does not wait for the host")
+            host.close()
+            finish(pos, "USBD send: 50000 bytes")
+
+            # new configuration, device files are the same
+            configure("cdc=1,vid=0x1234,pid=0x5678")
+            info = host.attach()
+            check((info["vid"], info["pid"], info["speed"]), (0x1234, 0x5678, "full"), "new configuration")
+            size = int.from_bytes(host.descriptor(2, length=9)[2:4], "little")
+            check(size, 75, "size of configuration")
+            host.set_configuration()
+            host.control(0x21, 0x22, 1, 0)
+            pos = start("lua /host/usbd.lua echo /dev/ttyACM0 100")
+            host.write(2, b"x" * 100)
+            received = b""
+            while len(received) < 100:
+                received += host.read(2, 512)
+            check(received, b"x" * 100, "echo")
+            finish(pos, "USBD echo: 100 bytes")
+
+            # port HS limited to full speed: no descriptors of high speed device
+            host.close()
+            configure("port=hs,speed=full,cdc=1")
+            check(host.attach()["speed"], "full", "limited speed")
+            size = int.from_bytes(host.descriptor(2, length=9)[2:4], "little")
+            eps = [d[4] for t, d in usbip_host.split_descriptors(host.descriptor(2, length=size)) if t == 5]
+            check(eps, [8, 64, 64], "packet sizes at full speed")
+            try:
+                host.descriptor(6, length=10)
+                raise UsbError("device qualifier at limited speed")
+            except UsbError as e:
+                if e.status != usbip_host.EPIPE:
+                    raise
+            host.set_configuration()
+            host.control(0x21, 0x22, 1, 0)
+
+            # terminal of the system on the serial port
+            shell("modprobe -i TTY 9 0 /dev/tty90 -c input_file=/dev/ttyACM0,output_file=/dev/ttyACM0", "initialized")
+            shell("echo terminal > /dev/tty90")
+            received = b""
+            while b"terminal" not in received:
+                received += host.read(2, 512)
+            shell("modprobe -r TTY 9 0", "released")
+
+            # release in use of the host, correct order of functions
+            _, out = sim.run("modprobe -r USBD 0 0")
+            if "released" in out:
+                raise UsbError("device 0 released before functions")
+            for minor in (1, 2, 17, 18, 0):
+                shell("modprobe -r USBD 0 %u" % minor, "released")
+            try:
+                host.descriptor(1)
+                raise UsbError("device exists after release")
+            except (UsbError, OSError) as e:
+                if "exists" in str(e):
+                    raise
+            host.close()
+
+        name = names[0]
+        try:
+            init()
+            for name, step in zip(names, (enumeration, serial, hid, reconnection)):
+                t = time.time()
+                step()
+                self.result(name, PASS, "(%.1f s)" % (time.time() - t))
+        except (UsbError, OSError) as e:
+            self.result(name, FAIL, str(e))
+            host.close()
+            self.recover(sim, name)
+
     # board panel: the test connects to the panel socket like tools/simpanel.py, signals of board
     # boards/test.lua: P_OUT shows PA18, P_IN drives PA19, P_CTL sets P_VAL = 2 * P_CTL; LCD of LTDC
     # driver (frame sent to the panel) and touch of LCD read from FT5336 model by I2C driver; LCD "tft"
@@ -2570,6 +2797,12 @@ class TestRunner:
         # UART:1 is connected to the host pseudo terminal as serial device (configuration test)
         self.uart_master, self.uart_slave = os.openpty()
         argv += ["--uart", "1=%s" % os.ttyname(self.uart_slave)]
+
+        # USB device: free TCP port of USB/IP server
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.usbip_port = probe.getsockname()[1]
+        argv += ["--usbip", str(self.usbip_port)]
 
         os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
         with open(args.log, "w", buffering=1) as log:
@@ -3090,6 +3323,7 @@ class TestRunner:
         self.fwcrypt_tests(sim)
         self.hexed_test(sim)
         self.ymodem_test(sim)
+        self.usbd_test(sim)
         self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)

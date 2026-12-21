@@ -26,7 +26,9 @@
 
 import argparse
 import configparser
+import fcntl
 import ftplib
+import glob
 import io
 import os
 import re
@@ -38,6 +40,7 @@ import sys
 import termios
 import threading
 import time
+import tty
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "projects", "hil", "tests")
@@ -56,6 +59,8 @@ PERF_TIMEOUT = 900
 QUIET_TIME = 0.5
 
 TCP_RX_PORT, TCP_TX_PORT, UDP_PORT = 5000, 5001, 5002
+USB_TIMEOUT = 15        # seconds, enumeration and transfer
+USB_SERIAL = "DNX-HIL-USB"
 NET_TIMEOUT = 20        # seconds, socket of PC
 UDP_COUNT = 20          # datagrams
 UDP_SIZE = 1024         # buffer size of the nc program
@@ -360,6 +365,107 @@ class Runner:
             return
 
         self.test(name, "lua " + dst)
+
+    # USB device (USBD driver): virtual serial port of the board connected to this PC
+    def usb_test(self):
+        name = "usb: serial port"
+        if not self.selected(name):
+            return
+
+        if not self.feature("usb_device"):
+            self.result(name, SKIP, "feature 'usb_device' disabled")
+            return
+
+        if not self.console.upload(os.path.join(ROOT, "sim-env", "tests", "usbd.lua"), "/run/usbd.lua"):
+            self.result(name, FAIL, "upload failed")
+            self.recover()
+            return
+
+        port = self.cfg.get("features", "usb_port", fallback="fs")
+        setup = ("modprobe -i USBD 0 0 /dev/usbd -c port=%s,speed=%s,cdc=1,product=HIL,serial=%s" % (
+                     port, "full" if self.cfg.get("features", "usb_speed", fallback="") == "12" else "high",
+                     USB_SERIAL),
+                 "modprobe -i USBD 0 1 /dev/ttyACM0")
+        for cmd in setup:
+            ok, out = self.console.run(cmd)
+            if not ok or "initialized" not in out:
+                self.result(name, FAIL, "driver not initialized (see dmesg in the log)")
+                self.board_log("dmesg")
+                return
+
+        try:
+            self.result(name, PASS, self.usb_transfer())
+        except (AssertionError, OSError) as e:
+            self.result(name, FAIL, str(e))
+            self.board_log("dmesg")
+            self.recover()
+            return
+
+        for minor in (1, 0):
+            self.console.run("modprobe -r USBD 0 %d" % minor)
+
+    # serial port of the PC created for the board: (device, speed [Mbps])
+    @staticmethod
+    def usb_find():
+        for node in glob.glob("/sys/class/tty/ttyACM*"):
+            dev = os.path.dirname(os.path.realpath(os.path.join(node, "device")))
+            try:
+                with open(os.path.join(dev, "serial")) as f:
+                    if f.read().strip() != USB_SERIAL:
+                        continue
+                with open(os.path.join(dev, "speed")) as f:
+                    return "/dev/" + os.path.basename(node), f.read().strip()
+            except OSError:
+                pass
+        return None
+
+    def usb_transfer(self):
+        end = time.time() + USB_TIMEOUT
+        while not self.usb_find():
+            assert time.time() < end, "device not found by the PC (cable, connector of the port)"
+            self.console.read(0.1)
+
+        dev, speed = self.usb_find()
+        self.note("PC: %s, %s Mbps" % (dev, speed))
+        expected = self.cfg.get("features", "usb_speed", fallback="")
+        assert expected in ("", speed), "speed %s Mbps, expected %s Mbps" % (speed, expected)
+
+        while not os.access(dev, os.R_OK | os.W_OK):
+            assert time.time() < end, "no permission to %s" % dev
+            time.sleep(0.1)
+
+        fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, termios.TIOCEXCL)       # other programs (ModemManager) cannot use the port
+            tty.setraw(fd)
+            time.sleep(1)
+            termios.tcflush(fd, termios.TCIOFLUSH)
+
+            data = os.urandom(self.cfg.getint("features", "usb_size_kib", fallback=512) * 1024)
+            start = len(self.console.out)
+            self.console.write(("lua /run/usbd.lua echo /dev/ttyACM0 %d 4096\r" % len(data)).encode())
+            self.console.read(1)
+
+            sent, received = 0, bytearray()
+            t = last = time.time()
+            while len(received) < len(data):
+                r, w, _ = select.select([fd], [fd] if sent < len(data) else [], [], 1)
+                if r:
+                    received += os.read(fd, 65536)
+                    last = time.time()
+                if w:
+                    sent += os.write(fd, data[sent:sent + 4096])
+                self.console.read(0)
+                assert time.time() - last < USB_TIMEOUT, "sent %d, received %d of %d bytes" % (
+                    sent, len(received), len(data))
+            seconds = max(time.time() - t, 0.001)
+            assert self.console.wait_prompt(USB_TIMEOUT, start), "program of the board does not finish"
+            assert received == data, "data differ"
+        finally:
+            os.close(fd)
+
+        return "%s Mbps, echo %.0f KiB, %.0f KiB/s in both directions" % (
+            speed, len(data) / 1024, len(data) / 1024 / seconds)
 
     # output of board command in the log only (diagnostics)
     def board_log(self, cmd):
@@ -726,6 +832,7 @@ class Runner:
         self.socket_test("net: udp", self.udp_transfer)
         self.ftp_load()
         self.socket_test("net: restart", self.restart_transfer)
+        self.usb_test()
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
         self.initsys_test()     # last: board is restarted

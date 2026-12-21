@@ -113,7 +113,7 @@ reference set of programs, e.g.:
   (TCP/IP), `keytest` and `ttyread` (terminal), `perf` (performance
   measurements and stress tests, e.g. `perf -b stdio` compares buffered and
   unbuffered file streams),
-- examples: `usbdevmouse`.
+- examples: `usbdevmouse` (USB mouse, HID interface of the USBD driver).
 
 The `initd` program is started by the kernel as the first process and is
 responsible for initializing drivers, mounting file systems and starting the
@@ -654,6 +654,7 @@ started also outside the container. Program options:
 ```
 build/example/dnx-sim [--ram <KiB>] [--disk <n>=<file>[:ro]] [--hostfs <name>=<dir>]
               [--uart <n>=pty[:<link>]|<device>] [--tap <name>]
+              [--usbip [<ip>:]<port>]
               [--board <script> [--panel <socket>]] [--uptime <ms>]
 make run-sim SIM_OPTS="--hostfs host=."
 ```
@@ -684,6 +685,17 @@ make run-sim SIM_OPTS="--hostfs host=."
   transmitted data (also when PTY is not opened by any program); the
   simulator terminal is connected to `UART0` (`/dev/ttyS0`) by default,
   `--uart 0=pty` moves the system console to PTY,
+- `--usbip` makes the USB device of the system (`USBD` driver) available by the
+  USB/IP protocol (TCP, default address 127.0.0.1). Linux connects it as an
+  ordinary USB device, e.g. for simulator option `--usbip 3240`:
+
+  ```sh
+  modprobe -i USBD 0 0 /dev/usbd -c port=hs,cdc=1        # in the simulator
+  modprobe -i USBD 0 1 /dev/ttyACM0
+  sudo modprobe vhci-hcd                                 # on the host (package usbip)
+  sudo usbip attach -r 127.0.0.1 -b 1-1                  # creates /dev/ttyACM<n>
+  ```
+
 - `--tap` connects the `ETH` driver (`/dev/eth`) to the host TAP interface,
   `siminit` starts `netmgr` with `/etc/netmgr.conf` (static address
   192.168.77.2/24, gateway 192.168.77.1, file `romfs/app/netmgr.conf`;
@@ -844,6 +856,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `udstest`        | Unix domain sockets |
 | `dsh: pipeline`  | shell pipeline finishes when the writer ends (EOF of pipe) |
 | `libc: stdio`    | `stdiotest` (test appset): buffering of regular files, `setvbuf()` modes and user buffer, `fseek()`/`ftell()`, update mode, `ungetc()`, `fgets()`, big blocks, `fflush(NULL)`, flush at return from `main()` and `exit()`, EOF of closed pipe, `flockfile()` with threads |
+| `usbd`           | USB device: enumeration, serial ports, HID, reconnection (USB/IP) |
 | `inettest`       | TCP/IP (only with `--tap`) |
 | `uptime wrap: ...` | separate simulator started by `--uptime` 20 s before 2^32 ms: uptime after the wrap, network of the board (`net.lua`), `udstest`, `perf -s` executed after 32-bit millisecond counters wrap |
 | no crash/panic   | no APP CRASH or KERNEL PANIC during tests |

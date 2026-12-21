@@ -269,6 +269,10 @@ Notes:
   after 200 ms), the configuration is passed to the model
   (`dev:configure(cfg)`), data to the model by `dev:receive(data)`, from the
   model by `uart.send()`. Model of GPS: `sim-env/models/nmea_gps.lua`.
+- `--usbip [<ip>:]<port>` makes the USB device (`usbd/posix`, USBD driver)
+  available by the USB/IP protocol (TCP server in `host.c`, the bus is a service
+  thread of `usbd/posix/usbd_lld.c`); tests `usbd: ...` of `simtest.py` are the
+  USB host (`tools/usbip_host.py`), Linux attaches it by `usbip attach`.
 - `--tap <name>` connects `eth/posix` (`/dev/eth`, frames via
   `/dev/net/tun`, software MAC filter) to the host TAP interface; `siminit`
   starts `netmgr --daemon /etc/netmgr.conf` (ROMFS content `romfs/app`

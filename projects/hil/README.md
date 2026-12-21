@@ -107,6 +107,20 @@ is restarted after the test. Set `ftp_password` or `HIL_FTP_PASSWORD`.
 `net: restart` removes interface `inet` (`netmgr` adds it again and restarts the Ethernet driver)
 and repeats the TCP test. Restart of the driver after TX error is not tested.
 
+## USB device
+
+Enabled by `usb_device`: `usb: serial port` creates the virtual serial port of the board (`USBD`
+driver, minor 1), finds it on the PC (`/dev/ttyACM<n>` with serial number `DNX-HIL-USB`), checks speed
+of the bus (`usb_speed`, 12 also limits port `hs` to full speed) and compares data sent to the board and back (`usb_size_kib`). A second USB
+cable is needed, the connector of the ST-LINK is not used:
+
+| Board | `usb_port = fs` | `usb_port = hs` |
+|-------|-----------------|-----------------|
+| STM32H747I-DISC1 | - | CN1 (ULPI PHY) |
+| STM32F746G-DISCO | CN13 | CN12 (ULPI PHY) |
+
+The user needs access to `/dev/ttyACM<n>` (group `dialout` or an udev rule for VID 1209, PID 0001).
+
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 
 Pin numbers follow pin names of the BSP (`PMODn_*`); verify them with the board schematic.
