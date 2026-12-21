@@ -95,7 +95,8 @@
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
 #             shared descriptor of closed object), sockopttest (setsockopt()/getsockopt() of INET and UDS:
-#             timeouts, TCP options, SO_RCVBUF, multicast groups),
+#             timeouts, TCP options, SO_RCVBUF, multicast groups), rwmodetest (read modes of FIFO, write
+#             modes of UART),
 #           - perf stress tests (threads, heap with invalid arguments and boundary sizes,
 #             synchronization objects, processes), with --perf option also performance
 #             measurements of perf program, system calls with invalid arguments and random misuse
@@ -1062,7 +1063,7 @@ class TestRunner:
     def appset_test(self, sim):
         name = "appsets: testappset"
         if not any(self.selected(n) for n in (name, "libc: stdio", "kernel: descriptors", "kernel: socket options",
-                                              "appsetfs: mount/umount")):
+                                              "vfs: read/write modes", "appsetfs: mount/umount")):
             return
 
         ok, out = sim.run("appsettest", DEFAULT_TIMEOUT)
@@ -1075,6 +1076,7 @@ class TestRunner:
         self.summary_test(sim, "libc: stdio", "/tmp", "stdiotest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "kernel: descriptors", None, "desctest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "kernel: socket options", None, "sockopttest", DEFAULT_TIMEOUT)
+        self.summary_test(sim, "vfs: read/write modes", "/tmp", "rwmodetest", DEFAULT_TIMEOUT)
         self.appsetfs_mount_test(sim)
 
     # shell pipeline: reader gets EOF when writer finishes (grep was blocked on closed pipe)
