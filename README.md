@@ -253,6 +253,9 @@ Configuration of a project for a selected board is stored in a single BSP file
 - `stm32h747i-disc1.bsp` – STM32H747I-DISCO board,
 - `stm32h747i-disc1_with_btl.bsp` – STM32H747I-DISCO board with boot loader,
 - `Raspberry-Pi-Pico.bsp` – Raspberry Pi Pico (RP2040),
+- `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),
+  Ethernet (started by hand: `initctl start netmgr`, RAM is too small for network and shell),
+  microSD over SPI; programs linked with the kernel (appset mode 1, 256 KB flash),
 - `posix-sim.bsp` – POSIX simulator (`config/sim-*`).
 
 ### Workspace structure

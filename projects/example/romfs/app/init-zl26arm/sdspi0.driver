@@ -1,0 +1,6 @@
+# microSD card in SPI mode /dev/sdspi0
+description = SD card controller (SPI)
+module = SDSPI
+node = /dev/sdspi0
+config = spi_path=/dev/spi_sd
+after = spi_sd

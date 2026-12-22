@@ -1,0 +1,8 @@
+# network manager: configures network by /etc/netmgr.conf
+description = Network manager
+exec = netmgr --daemon /etc/netmgr.conf
+restart = on-failure
+after = eth
+# not started at boot: network with root shell does not fit in RAM (64 KB),
+# started by hand: initctl start netmgr
+enabled = no

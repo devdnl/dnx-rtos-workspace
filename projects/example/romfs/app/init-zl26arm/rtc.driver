@@ -1,0 +1,4 @@
+# real time clock /dev/rtc (LSI clock: not accurate, no 32 kHz crystal on the board)
+description = Real time clock
+module = RTC
+node = /dev/rtc

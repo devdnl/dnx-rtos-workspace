@@ -1,0 +1,7 @@
+# SPI1 device of the microSD card (chip select PA4), used by the card controller
+description = SPI of SD card
+module = SPI
+major = 0
+minor = 0
+node = /dev/spi_sd
+config = mode=0,clk_divider=1,cs_port=0,cs_pin=4

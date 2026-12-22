@@ -1,0 +1,6 @@
+# partitions of the SD card: whole card /dev/sd0, partitions /dev/sd0p1, ...
+description = SD card partitions
+module = PART
+node = /dev/sd0
+config = path=/dev/sdspi0,nodes=/dev/sd0
+after = sdspi0

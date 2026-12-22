@@ -1,0 +1,6 @@
+# first partition of the SD card (FAT) mounted in /mnt
+description = SD card FAT partition (/mnt)
+type = fatfs
+source = /dev/sd0p1
+target = /mnt
+after = sd0

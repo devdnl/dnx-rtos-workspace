@@ -2352,6 +2352,17 @@ class TestRunner:
             check(received, b"x" * 100, "echo")
             finish(pos, "USBD echo: 100 bytes")
 
+            # functions not enabled in the kernel configuration are skipped, other functions work
+            host.close()
+            configure("cdc=3,hid0=mouse,msc=5")
+            host.attach()
+            size = int.from_bytes(host.descriptor(2, length=9)[2:4], "little")
+            classes = [d[5] for t, d in usbip_host.split_descriptors(host.descriptor(2, length=size)) if t == 4]
+            check(classes, [2, 10, 2, 10, 3, 8], "interfaces of limited configuration")
+            ok, out = sim.run("dmesg", DEFAULT_TIMEOUT)
+            for text in ("USBD: cdc=3 requested, 2 serial ports", "USBD: msc=5 requested, 2 disks"):
+                check(ok and text in out, True, "warning " + text)
+
             # port HS limited to full speed: no descriptors of high speed device
             host.close()
             configure("port=hs,speed=full,cdc=1")

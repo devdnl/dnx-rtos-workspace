@@ -1432,7 +1432,7 @@ static void show_kernel_panic_info(void)
                 return;
         }
 
-        printf(VT100_FONT_COLOR_RED);
+        fputs("" VT100_FONT_COLOR_RED, stdout);
         printf("*** %s ***\n", (info.flags & KERNEL_PANIC_FLAG__KERNEL_PANIC) ? "KERNEL PANIC" : "APP CRASH");
         printf("  Cause  : %s (%d)\n", info.cause_str, info.cause);
         printf("  PID    : %u (%.*s)\n", (unsigned)info.pid, (int)sizeof(info.name), info.name);
