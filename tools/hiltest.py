@@ -440,14 +440,69 @@ class Runner:
         for minor in reversed([0] + [33 + i for i in range(done - 1)]):
             self.console.run("modprobe -r USBD 0 %d" % minor)
 
+    # USB host (USBH driver): pendrive connected to the board, data is read twice and compared,
+    # optional write test (data of the pendrive is restored)
+    def usb_host_test(self):
+        name = "usb: host disk"
+        if not self.selected(name):
+            return
+
+        if not self.feature("usb_host"):
+            self.result(name, SKIP, "feature 'usb_host' disabled")
+            return
+
+        if not self.console.upload(os.path.join(ROOT, "sim-env", "tests", "usbh.lua"), "/run/usbh.lua"):
+            self.result(name, FAIL, "upload failed")
+            self.recover()
+            return
+
+        port = self.cfg.get("features", "usb_host_port", fallback="hs")
+        tests = [("read", self.cfg.getint("features", "usb_host_kib", fallback=8192))]
+        write = self.cfg.getint("features", "usb_host_write_kib", fallback=0)
+        if write:
+            tests.append(("write", write))
+
+        done = []
+        try:
+            for minor, args in ((0, "/dev/usbh -c port=" + port), (33, "/dev/usbdisk0")):
+                ok, out = self.console.run("modprobe -i USBH 0 %d %s" % (minor, args))
+                assert ok and "initialized" in out, "driver not initialized (see dmesg in the log)"
+                done.insert(0, minor)
+
+            end = time.time() + USB_TIMEOUT
+            while True:
+                ok, out = self.console.run("dmesg")
+                m = re.findall(r"USBH: (.* \([0-9A-F]{4}:[0-9A-F]{4}\), (\w+) speed, disks: [1-9][0-9]*)", out)
+                if m:
+                    break
+                assert time.time() < end, "pendrive not found" + (
+                    ": detected, but not configured" if "USBH: device detected" in out else "")
+
+            info = [m[-1][0]]
+            for cmd, kib in tests:
+                ok, out = self.console.run("lua /run/usbh.lua %s /dev/usbdisk0 %d" % (cmd, kib), 60 + kib // 64)
+                r = re.search(r"USBH %s: OK, (.*)" % cmd, out)
+                assert ok and r, "%s: %s" % (cmd, out.strip()[-160:])
+                info.append("%s %s" % (cmd, r.group(1).strip()))
+            ok, out = self.console.run("dmesg")
+            assert "restart of the port" not in out, "port restarted (see dmesg in the log)"
+            self.result(name, PASS, "; ".join(info))
+        except AssertionError as e:
+            self.result(name, FAIL, str(e))
+            self.board_log("dmesg")
+
+        for minor in done:
+            self.console.run("modprobe -r USBH 0 %d" % minor)
+
     # disks of the board found by the PC: {LUN: (block device, speed [Mbps])}
     @staticmethod
     def usb_disks():
         disks = {}
         for node in glob.glob("/sys/block/sd*"):
             scsi = os.path.realpath(os.path.join(node, "device"))
+            # directory of USB device: SCSI device of new Linux kernels also has file "serial"
             dev = scsi
-            while dev != "/" and not os.path.exists(os.path.join(dev, "serial")):
+            while dev != "/" and not os.path.exists(os.path.join(dev, "idVendor")):
                 dev = os.path.dirname(dev)
             try:
                 with open(os.path.join(dev, "serial")) as f:
@@ -950,6 +1005,7 @@ class Runner:
         self.socket_test("net: restart", self.restart_transfer)
         self.usb_test()
         self.usb_msc_test()
+        self.usb_host_test()
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
         self.initsys_test()     # last: board is restarted

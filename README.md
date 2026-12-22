@@ -657,7 +657,7 @@ started also outside the container. Program options:
 ```
 build/example/dnx-sim [--ram <KiB>] [--disk <n>=<file>[:ro]] [--hostfs <name>=<dir>]
               [--uart <n>=pty[:<link>]|<device>] [--tap <name>]
-              [--usbip [<ip>:]<port>]
+              [--usbip [<ip>:]<port>] [--usbip-attach [<ip>:]<port>[/<busid>]]
               [--board <script> [--panel <socket>]] [--uptime <ms>]
 make run-sim SIM_OPTS="--hostfs host=."
 ```
@@ -697,6 +697,20 @@ make run-sim SIM_OPTS="--hostfs host=."
   modprobe -i USBD 0 1 /dev/ttyACM0
   sudo modprobe vhci-hcd                                 # on the host (package usbip)
   sudo usbip attach -r 127.0.0.1 -b 1-1                  # creates /dev/ttyACM<n>
+  ```
+
+- `--usbip-attach` connects a USB device to the USB host of the system (`USBH`
+  driver), the device is exported by a USB/IP server, e.g. a real pendrive of
+  Linux (bus ID from `usbip list -l`):
+
+  ```sh
+  sudo modprobe usbip-host && sudo usbipd -D            # on the host (package usbip)
+  sudo usbip bind -b 1-2                                # pendrive is not available for Linux
+  # simulator option: --usbip-attach 3240/1-2
+  modprobe -i USBH 0 0 /dev/usbh -c port=hs             # in the simulator
+  modprobe -i USBH 0 33 /dev/usbdisk0
+  modprobe -i PART 0 0 /dev/usb -c path=/dev/usbdisk0,nodes=/dev/usb
+  mount /dev/usb1 fatfs /mnt
   ```
 
 - `--tap` connects the `ETH` driver (`/dev/eth`) to the host TAP interface,
@@ -859,6 +873,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `udstest`        | Unix domain sockets |
 | `dsh: pipeline`  | shell pipeline finishes when the writer ends (EOF of pipe) |
 | `libc: stdio`    | `stdiotest` (test appset): buffering of regular files, `setvbuf()` modes and user buffer, `fseek()`/`ftell()`, update mode, `ungetc()`, `fgets()`, big blocks, `fflush(NULL)`, flush at return from `main()` and `exit()`, EOF of closed pipe, `flockfile()` with threads |
+| `usbh`           | USB host: pendrive (USB/IP), ext2 and FAT, errors, disconnection, partitions, card reader |
 | `usbd`           | USB device: enumeration, serial ports, HID, reconnection, disks (USB/IP) |
 | `inettest`       | TCP/IP (only with `--tap`) |
 | `uptime wrap: ...` | separate simulator started by `--uptime` 20 s before 2^32 ms: uptime after the wrap, network of the board (`net.lua`), `udstest`, `perf -s` executed after 32-bit millisecond counters wrap |

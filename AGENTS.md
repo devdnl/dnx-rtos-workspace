@@ -33,7 +33,7 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
     subdirs (`noarch/`, `stm32f4/`, …)
   - `src/fs/<name>/` file systems (ramfs, romfs, fatfs, ext4fs, eefs, flatfs,
     procfs, appsetfs, hostfs, owfs), `vfs.c`, `pipe.c`
-  - `src/net/` (inet, cannet, sipc, uds), `src/mm/`, `src/cpu/<arch>/`
+  - `src/net/` (inet, cannet, sipc, uds), `src/usb/` (TinyUSB, OTG), `src/mm/`, `src/cpu/<arch>/`
   - `src/include/` internal kernel headers (`drivers/driver.h`, `fs/fs.h`, …)
   - `config/` default kernel config (projects override it via `config/app-kernel`)
   - `tools/` configtool-cli (Lua), `mkfpkg.py`, `syncdir.py`, helper scripts
@@ -273,6 +273,10 @@ Notes:
   available by the USB/IP protocol (TCP server in `host.c`, the bus is a service
   thread of `usbd/posix/usbd_lld.c`); tests `usbd: ...` of `simtest.py` are the
   USB host (`tools/usbip_host.py`), Linux attaches it by `usbip attach`.
+- `--usbip-attach [<ip>:]<port>[/<busid>]` connects a device of the USB/IP server
+  to the USB host (`usbh/posix`, USBH driver, client in `host.c`): simulated
+  pendrive of tests `usbh: ...` (`tools/usbip_device.py`, faults of the device by
+  `fault()`) or a device of Linux exported by `usbipd`.
 - `--tap <name>` connects `eth/posix` (`/dev/eth`, frames via
   `/dev/net/tun`, software MAC filter) to the host TAP interface; `siminit`
   starts `netmgr --daemon /etc/netmgr.conf` (ROMFS content `romfs/app`

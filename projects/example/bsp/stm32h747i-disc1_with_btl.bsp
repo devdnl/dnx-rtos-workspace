@@ -1365,6 +1365,10 @@
 		["__USBD_MSC_BUF_SIZE__"]="32768";
 		["__USBD_MSC_LUNS__"]="1";
 	};
+	["config/app-kernel/arch/stm32h7/usbh_flags.h"]={
+		["__USBH_HIGH_SPEED__"]="_YES_";
+		["__USBH_MSC_DISKS__"]="1";
+	};
 	["config/app-kernel/config.h"]={
 	};
 	["config/app-kernel/custom_linker_script.h"]={
@@ -3041,6 +3045,10 @@
 		["__USBD_HIGH_SPEED__"]="_YES_";
 		["__USBD_MSC_BUF_SIZE__"]="32768";
 		["__USBD_MSC_LUNS__"]="1";
+	};
+	["config/btl-kernel/arch/stm32h7/usbh_flags.h"]={
+		["__USBH_HIGH_SPEED__"]="_YES_";
+		["__USBH_MSC_DISKS__"]="1";
 	};
 	["config/btl-kernel/config.h"]={
 	};

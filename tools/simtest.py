@@ -105,6 +105,11 @@
 #           - USB device (USBD driver): enumeration, serial ports, HID, reconnection, keyboard (usbdevkbd) and mass storage
 #             (disks: SCSI commands, write and read of host disk 9, read-only disk, eject, medium
 #             change), the test is the USB host connected by USB/IP protocol (tools/usbip_host.py),
+#           - USB host (USBH driver): disk of the simulated USB device (tools/usbip_device.py, option
+#             --usbip-attach): enumeration, read and write, fstest on ext2 checked by e2fsck, errors (medium
+#             error, write protection, failed transfers, no response), disconnection during write, exchange
+#             of mounted disk, partitions, card reader (disk without medium, blocks of 4096 bytes), disk of
+#             the USBD driver of the same simulator,
 #           - watchdog of the system (WDG driver, separate simulator): reset time out of range is
 #             not accepted, the watchdog which is not reset restarts the simulator,
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
@@ -326,6 +331,7 @@ CRYPT_DISK_SIZE = 16 * 1024 * 1024
 # disk of mass storage of USBD driver (HOSTDISK, random content)
 MSC_DISK = 9
 MSC_DISK_SIZE = 4 * 1024 * 1024
+USBH_DISK_SIZE = 8 * 1024 * 1024  # disk of USB host test (usbip_device.py)
 CRYPT_KEY1 = b"dnx-first-key"
 CRYPT_KEY2 = b"dnx second key\n"
 
@@ -975,6 +981,51 @@ def ym_receive(p, drop_ack=None):
                 continue
             p.write(bytes([YM_ACK]))
         files.append((name.decode(), data[:length]))
+
+
+# connections of local TCP port forwarded to other port (USB host connected with USB device)
+class TcpProxy:
+    def __init__(self, port, target):
+        self.target = target
+        self.socks = []
+        self.listener = socket.socket()
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(("127.0.0.1", port))
+        self.listener.listen(1)
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while True:
+            try:
+                a, _ = self.listener.accept()
+                b = socket.create_connection(("127.0.0.1", self.target))
+            except OSError:
+                return
+            self.socks += [a, b]
+            for src, dst in ((a, b), (b, a)):
+                src.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                threading.Thread(target=self._copy, args=(src, dst), daemon=True).start()
+
+    @staticmethod
+    def _copy(src, dst):
+        try:
+            while data := src.recv(65536):
+                dst.sendall(data)
+        except OSError:
+            pass
+        for s in (src, dst):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def stop(self):
+        for s in [self.listener] + self.socks:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            s.close()
 
 
 class TestRunner:
@@ -2176,6 +2227,406 @@ class TestRunner:
                 if (" ms " in l) or l.startswith("test "):
                     print("    " + l)
 
+    # USB host (USBH driver): disks are simulated by the USB/IP server (usbip_device.py)
+    def usbh_test(self, sim):
+        names = ("usbh: enumeration", "usbh: read and write", "usbh: ext2", "usbh: errors", "usbh: disconnection",
+                 "usbh: partitions", "usbh: card reader", "usbh: usbd disk")
+        if not any(self.selected(n) for n in names):
+            return
+
+        import usbip_device as usb
+
+        class UsbError(Exception):
+            pass
+
+        hostfs = self.args.hostfs_dir
+        size = USBH_DISK_SIZE
+
+        def shell(cmd, expected="", timeout=DEFAULT_TIMEOUT):
+            ok, out = sim.run(cmd, timeout)
+            if not ok or expected not in out or (not expected and re.search(r"No such|Usage|rror|failed", out)):
+                raise UsbError("%s: %r" % (cmd, out[-200:]))
+            return out
+
+        def check(value, expected, what):
+            if value != expected:
+                raise UsbError("%s: %r, expected %r" % (what, value, expected))
+
+        def connect(luns, **args):
+            dev = usb.UsbipDevice(luns, **args)
+            dev.start(self.usbh_port)
+            return dev
+
+        # wait for message in the kernel log written after the last call of mark()
+        def mark():
+            shell("dmesg -C")
+
+        def wait_log(text, timeout=10):
+            end = time.time() + timeout
+            log = ""
+            while text not in log:
+                if time.time() > end:
+                    raise UsbError("no message %r: %r" % (text, log[-200:]))
+                time.sleep(0.2)
+                log = sim.run("dmesg")[1]
+            return log
+
+        # file written by the host, copied to the disk; disk copied to the file of the host
+        def dd_write(data, seek=0, disk="/dev/usbdisk0", bs=SECTOR_SIZE * 64, expected=None):
+            with open(os.path.join(hostfs, "usbh.bin"), "wb") as f:
+                f.write(data)
+            return shell("dd if=/host/usbh.bin of=%s bs=%u count=%u seek=%u" % (
+                disk, bs, (len(data) + bs - 1) // bs, seek), expected or "%u bytes copied" % len(data), 90)
+
+        def dd_read(count, skip=0, disk="/dev/usbdisk0", bs=SECTOR_SIZE * 64):
+            path = os.path.join(hostfs, "usbh.bin")
+            if os.path.exists(path):
+                os.remove(path)
+            shell("dd if=%s of=/host/usbh.bin bs=%u count=%u skip=%u" % (disk, bs, count, skip),
+                  "%u bytes copied" % (count * bs), 90)
+            with open(path, "rb") as f:
+                return f.read()
+
+        self.usbh_device = None
+
+        def enumeration():
+            # the port and the disk are initialized without device
+            shell('modprobe -i USBH 0 0 /dev/usbh -c "port=hs"', "initialized")
+            shell("modprobe -i USBH 0 33 /dev/usbdisk0", "initialized")
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "No medium found")
+            mark()
+            dev = self.usbh_device = connect([usb.Lun(bytearray(os.urandom(size)))])
+            wait_log("USBH: Kingston DataTraveler 3.0 (0951:1666), high speed, disks: 1")
+            shell("storinit /dev/usbdisk0")
+            check(dev.errors, [], "errors of the host")
+
+        def read_write():
+            dev = self.usbh_device
+            data = os.urandom(3 * 1024 * 1024)
+            t = time.time()
+            dd_write(data)
+            wr_time = time.time() - t
+            check(bytes(dev.luns[0].data[:len(data)]) == data, True, "written data")
+            t = time.time()
+            check(dd_read(len(data) // 32768) == data, True, "read data")
+            rd_time = time.time() - t
+
+            # requests bigger than one command and not aligned to blocks
+            check(dd_read(4, bs=200000) == bytes(dev.luns[0].data[:800000]), True, "read of big blocks")
+            dev.luns[0].data[0:4096] = bytes(4096)
+            dd_write(b"x" * 1000, bs=1000)
+            check(bytes(dev.luns[0].data[:1200]), b"x" * 1000 + bytes(200), "write of part of block")
+
+            # test of hiltest.py
+            data = bytes(dev.luns[0].data)
+            for cmd, kib in (("read", 2048), ("write", 256)):
+                shell("lua /host/sim-env/usbh.lua %s /dev/usbdisk0 %u" % (cmd, kib), "USBH %s: OK" % cmd, 60)
+            check(bytes(dev.luns[0].data) == data, True, "data after write test")
+
+            # end of the disk
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=10 skip=%u" % (size - 1024), "1024 bytes copied")
+            check(dev.errors, [], "errors of the host")
+            return "write %.1f MiB/s, read %.1f MiB/s" % (3 / wr_time, 3 / rd_time)
+
+        def ext2():
+            dev = self.usbh_device
+            shell("mkext -i /dev/usbdisk0", timeout=60)
+            sim.run("mkdir /mnt")
+            shell("mkdir /mnt/usb")
+            shell("mount /dev/usbdisk0 ext4fs /mnt/usb")
+            ok, out = sim.run("cd /mnt/usb; fstest; cd /", FSTEST_TIMEOUT)
+            m = SUMMARY.search(out)
+            if not ok or not m or int(m.group(3)) or not int(m.group(2)):
+                raise UsbError("fstest: %r" % out[-200:])
+            shell("umount /mnt/usb")
+            check(dev.errors, [], "errors of the host")
+
+            e2fsck = find_tool("e2fsck")
+            if e2fsck:
+                path = os.path.join(hostfs, "usbh.img")
+                with open(path, "wb") as f:
+                    f.write(dev.luns[0].data)
+                r = subprocess.run([e2fsck, "-fn", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                os.remove(path)
+                check(r.returncode, 0, "e2fsck: " + r.stdout[-200:])
+            return "fstest passed: " + m.group(2)
+
+        def errors():
+            dev = self.usbh_device
+            lun = dev.luns[0]
+            lun.data[:] = os.urandom(size)
+
+            def read_ok(what):
+                check(dd_read(8) == bytes(lun.data[:8 * 32768]), True, what)
+
+            # failed transfers are repeated
+            for kind in ("phase", "tag"):
+                resets = dev.resets
+                dev.fault(0x28, kind)
+                read_ok("read after fault " + kind)
+                check(dev.resets, resets + 1, "resets after fault " + kind)
+                data = os.urandom(65536)
+                dev.fault(0x2A, kind)
+                dd_write(data)
+                check(bytes(lun.data[:len(data)]) == data, True, "write after fault " + kind)
+
+            # temporary errors reported by the disk
+            dev.fault(0x28, "sense", 2, usb.NOT_READY)
+            read_ok("read of disk not ready")
+            dev.fault(0x28, "sense", 1, (6, 0x29, 0))
+            read_ok("read after unit attention")
+
+            # permanent errors: without repetition, the disk still works
+            for sense, text in ((usb.MEDIUM_ERROR, "I/O error"), (usb.OUT_OF_RANGE, "I/O error")):
+                dev.fault(0x28, "stall", 1, sense)
+                shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", text)
+            read_ok("read after medium error")
+
+            lun.read_only = True
+            data = bytes(lun.data)
+            dd_write(bytes(512), expected="ead-only")
+            check(bytes(lun.data) == data, True, "data of protected disk")
+            lun.read_only = False
+
+            # no response: the port is restarted, the same disk is used
+            connections = dev.connections
+            mark()
+            dev.fault(0x28, "hang")
+            read_ok("read after restart of the port")
+            check(dev.connections, connections + 1, "restart of the port")
+            wait_log("restart of the port")
+            data = os.urandom(65536)
+            dev.fault(0x2A, "hang")
+            dd_write(data)
+            check(bytes(lun.data[:len(data)]) == data, True, "write after restart of the port")
+
+            # medium changed: files opened before cannot be used
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "512 bytes copied")
+            dev.fault(0x28, "sense", 1, usb.MEDIUM_CHANGED)
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "No medium found")
+            read_ok("read of changed medium")
+            check(dev.errors, [], "errors of the host")
+
+        def disconnection():
+            dev = self.usbh_device
+            shell("mkext -i /dev/usbdisk0", timeout=60)
+            shell("mount /dev/usbdisk0 ext4fs /mnt/usb")
+            shell("cp /etc/passwd /mnt/usb/file1; sync")
+
+            # during write
+            mark()
+            dev.fault(0x2A, "disconnect")
+            sim.run("dd if=/dev/zero of=/mnt/usb/file2 bs=4096 count=100; sync", 60)
+            wait_log("USBH: device disconnected")
+
+            # other disk (and the same model): not touched by mounted file system
+            data = os.urandom(size)
+            dev = self.usbh_device = connect([usb.Lun(bytearray(data))], strings=("Kingston", "DataTraveler 3.0", "2"))
+            wait_log("disks: 1")
+            sim.run("dd if=/dev/zero of=/mnt/usb/file3 bs=4096 count=10; sync", 60)
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "No medium found")
+            shell("umount /mnt/usb", timeout=60)
+            check(bytes(dev.luns[0].data) == data, True, "data of the next disk")
+            check(0x2A in dev.log, False, "write to the next disk")
+            check(dd_read(4) == data[:4 * 32768], True, "read of the next disk")
+
+            # FAT file system: disk disconnected with open data
+            mkfs = find_tool("mkfs.fat", "mkfs.vfat")
+            if mkfs:
+                path = os.path.join(hostfs, "usbh.img")
+                with open(path, "wb") as f:
+                    f.truncate(size)
+                subprocess.run([mkfs, path], check=True, stdout=subprocess.DEVNULL)
+                with open(path, "rb") as f:
+                    dev.luns[0].data[:] = f.read()
+                os.remove(path)
+                data = bytes(dev.luns[0].data)
+                shell("mount /dev/usbdisk0 fatfs /mnt/usb")
+                shell("cp /etc/passwd /mnt/usb/file1; sync")
+                check(b"FILE1" in dev.luns[0].data, True, "file in FAT")
+                data = bytes(dev.luns[0].data)
+                mark()
+                dev.stop()
+                wait_log("USBH: device disconnected")
+                dev.start()
+                wait_log("disks: 1")
+                sim.run("cp /etc/passwd /mnt/usb/file2; sync", 60)
+                shell("umount /mnt/usb", timeout=60)
+                check(bytes(dev.luns[0].data) == data, True, "data of disk connected again")
+                shell("mount /dev/usbdisk0 fatfs /mnt/usb")
+                shell("cat /mnt/usb/file1", "root")
+                shell("umount /mnt/usb", timeout=60)
+
+            # disconnection without use
+            mark()
+            dev.stop()
+            wait_log("USBH: device disconnected")
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "No medium found")
+            dev.start()
+            wait_log("disks: 1")
+            check(dd_read(4) == data[:4 * 32768], True, "read after connection")
+            check(dev.errors, [], "errors of the host")
+
+        def partitions():
+            def disk(parts, seed):
+                data = bytearray(bytes((seed,)) * size)
+                data[0:SECTOR_SIZE] = bytes(SECTOR_SIZE)
+                for i, (start, count) in enumerate(parts):
+                    data[446 + 16 * i:462 + 16 * i] = mbr_entry(0x83, start, count)
+                    data[start * SECTOR_SIZE:start * SECTOR_SIZE + 4] = b"P%u-%c" % (i + 1, seed)
+                data[510:512] = b"\x55\xaa"
+                return data
+
+            self.usbh_device.stop()
+            dev = self.usbh_device = connect([usb.Lun(disk(((64, 2048), (4096, 4096)), 0x41))])
+            mark()
+            shell('modprobe -i PART 20 0 /dev/usb -c "path=/dev/usbdisk0,nodes=/dev/usb"', "initialized")
+            shell("storinit /dev/usb")
+            check(dd_read(1, disk="/dev/usb2", bs=512)[:4], b"P2-A", "partition 2")
+
+            def disconnect():
+                mark()
+                self.usbh_device.stop()
+                wait_log("USBH: device disconnected")
+
+            def exchange(data):
+                disconnect()
+                self.usbh_device = connect([usb.Lun(data)])
+                wait_log("disks: 1")
+                return self.usbh_device
+
+            # exchange of not used disk: other geometry is read by the first open
+            dev = exchange(disk(((128, 1024), (8192, 1024)), 0x42))
+            for i in (1, 2):
+                check(dd_read(1, disk="/dev/usb%u" % i, bs=512)[:4], b"P%u-B" % i, "partition %u of new disk" % i)
+
+            # the second partition is missing, the third one is new: nodes are updated by storinit
+            dev = exchange(disk(((256, 1024),), 0x43))
+            check(dd_read(1, disk="/dev/usb1", bs=512)[:4], b"P1-C", "partition 1 of the third disk")
+            shell("dd if=/dev/usb2 of=/dev/null bs=512 count=1", "No such device or address")
+            dev = exchange(disk(((64, 64), (128, 64), (192, 64)), 0x44))
+            shell("storinit /dev/usb")
+            check(dd_read(1, disk="/dev/usb3", bs=512)[:4], b"P3-D", "partition 3 of the fourth disk")
+            disconnect()
+            shell("dd if=/dev/usb1 of=/dev/null bs=512 count=1", "No medium found")
+            shell("modprobe -r PART 20 0", "released")
+            shell("rm /dev/usb")
+
+            # partition selected by number, initialized without disk
+            shell("modprobe -i PART 20 1 /dev/usb1 -c path=/dev/usbdisk0,part=1", "initialized")
+            shell("dd if=/dev/usb1 of=/dev/null bs=512 count=1", "No medium found")
+            mkfs = find_tool("mkfs.fat", "mkfs.vfat")
+            if mkfs:
+                def fat_disk(start, seed):
+                    path = os.path.join(hostfs, "usbh.img")
+                    with open(path, "wb") as f:
+                        f.truncate(size - start * SECTOR_SIZE)
+                    subprocess.run([mkfs, path], check=True, stdout=subprocess.DEVNULL)
+                    data = disk(((start, size // SECTOR_SIZE - start),), seed)
+                    with open(path, "rb") as f:
+                        data[start * SECTOR_SIZE:] = f.read()
+                    os.remove(path)
+                    return data
+
+                # disk connected after initialization, removed when it is mounted, the same disk connected again
+                mark()
+                dev = self.usbh_device = connect([usb.Lun(fat_disk(64, 0x45))])
+                wait_log("disks: 1")
+                shell("mount /dev/usb1 fatfs /mnt/usb")
+                shell("cp /etc/passwd /mnt/usb/file1; sync")
+                disconnect()
+                mark()
+                dev.start()
+                wait_log("disks: 1")
+                sim.run("ls /mnt/usb", 60)
+                shell("umount /mnt/usb", timeout=60)
+                shell("mount /dev/usb1 fatfs /mnt/usb")
+                shell("cat /mnt/usb/file1", "root")
+
+                # other disk connected when the file system is mounted: nothing is written to it
+                other = bytes(fat_disk(2048, 0x46))
+                dev = exchange(bytearray(other))
+                sim.run("cp /etc/passwd /mnt/usb/file2; sync", 60)
+                shell("umount /mnt/usb", timeout=60)
+                check(bytes(dev.luns[0].data) == other, True, "data of other disk")
+                shell("mount /dev/usb1 fatfs /mnt/usb")
+                shell("cp /etc/passwd /mnt/usb/file3; sync")
+                shell("cat /mnt/usb/file3", "root")
+                shell("umount /mnt/usb", timeout=60)
+                check(b"FILE3" in dev.luns[0].data, True, "file of other disk")
+
+            # partition is opened and closed when it is read by other process
+            shell("modprobe -i PART 20 2 /dev/usb2 -c path=/dev/usbdisk0,part=1", "initialized")
+            shell("dd if=/dev/usb1 of=/dev/null bs=512 count=10000 > /run/dd.log &")
+            t = time.time()
+            for _ in range(10):
+                shell("dd if=/dev/usb1 of=/dev/null bs=512 count=1", "512 bytes copied")
+            check(time.time() - t < 20, True, "time of concurrent access")
+            for _ in range(60):
+                if "bytes copied" in sim.run("cat /run/dd.log")[1]:
+                    break
+                time.sleep(0.5)
+            check("5120000 bytes copied" in sim.run("cat /run/dd.log")[1], True, "read in background")
+            for minor in (1, 2):
+                shell("modprobe -r PART 20 %u" % minor, "released")
+                shell("rm /dev/usb%u" % minor)
+            check(dev.errors, [], "errors of the host")
+
+        # slot 0 is empty, medium in slot 1 has blocks of 4096 bytes
+        def card_reader():
+            shell("modprobe -i USBH 0 34 /dev/usbdisk1", "initialized")
+            self.usbh_device.stop()
+            mark()
+            data = os.urandom(size)
+            dev = self.usbh_device = connect([usb.Lun(None), usb.Lun(bytearray(data), 4096)], pid=0x0002,
+                                             strings=("", "Card reader", ""), speed="full")
+            wait_log("USBH:  Card reader (0951:0002), full speed, disks: 2")
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=512 count=1", "No medium found")
+            check(dd_read(5, disk="/dev/usbdisk1", bs=1000) == data[:5000], True, "read of disk 1")
+            text = os.urandom(5000)
+            dd_write(text, disk="/dev/usbdisk1", bs=1000)
+            check(bytes(dev.luns[1].data[:8192]) == text + data[5000:8192], True, "write of disk 1")
+
+            # medium inserted to slot 0
+            dev.luns[0].data = bytearray(data)
+            dev.luns[0].attention = usb.MEDIUM_CHANGED
+            check(dd_read(4) == data[:4 * 32768], True, "read of inserted medium")
+            check(dev.errors, [], "errors of the host")
+            dev.stop()
+
+        # USB host and USB device of the same simulator, connected by proxy
+        def usbd_disk():
+            mark()
+            shell("modprobe -i HOSTDISK %u 0 /dev/loopdisk" % MSC_DISK, "initialized")
+            shell('modprobe -i USBD 0 0 -c "port=hs,msc=1,product=Loop"', "initialized")
+            shell("modprobe -i USBD 0 33 -c file=/dev/loopdisk", "initialized")
+            proxy = TcpProxy(self.usbh_port, self.usbip_port)
+            try:
+                wait_log("USBH: dnx RTOS Loop (1209:0001), high speed, disks: 1")
+                data = os.urandom(1024 * 1024)
+                dd_write(data)
+                check(dd_read(32) == data, True, "data")
+                with open(self.args.msc_disk, "rb") as f:
+                    check(f.read(len(data)) == data, True, "data in disk file")
+            finally:
+                proxy.stop()
+            for cmd in ("USBD 0 33", "USBD 0 0", "HOSTDISK %u 0" % MSC_DISK, "USBH 0 34", "USBH 0 33", "USBH 0 0"):
+                shell("modprobe -r " + cmd, "released")
+
+        name = names[0]
+        try:
+            for name, step in zip(names, (enumeration, read_write, ext2, errors, disconnection, partitions, card_reader,
+                                          usbd_disk)):
+                t = time.time()
+                info = step()
+                self.result(name, PASS, "(%.1f s)%s" % (time.time() - t, ", " + info if info else ""))
+        except (UsbError, OSError) as e:
+            self.result(name, FAIL, str(e))
+            self.recover(sim, name)
+        finally:
+            if self.usbh_device:
+                self.usbh_device.stop()
+
     # USB device (USBD driver): the test is the USB host connected by USB/IP protocol (usbip_host.py)
     def usbd_test(self, sim):
         names = ("usbd: enumeration", "usbd: serial port", "usbd: hid", "usbd: reconnection", "usbd: keyboard",
@@ -2973,6 +3424,12 @@ class TestRunner:
             self.usbip_port = probe.getsockname()[1]
         argv += ["--usbip", str(self.usbip_port)]
 
+        # USB host: free TCP port, server is started by the test
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.usbh_port = probe.getsockname()[1]
+        argv += ["--usbip-attach", str(self.usbh_port)]
+
         os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
         with open(args.log, "w", buffering=1) as log:
             log.write("$ %s\n" % " ".join(argv))
@@ -3493,6 +3950,7 @@ class TestRunner:
         self.hexed_test(sim)
         self.ymodem_test(sim)
         self.usbd_test(sim)
+        self.usbh_test(sim)
         self.tty_winsize_test(sim)
 
         # other appset linked with simulator (make test-sim links sim-env/testappset)

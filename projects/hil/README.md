@@ -135,6 +135,19 @@ serial port, the disks only by an udev rule), e.g. `/etc/udev/rules.d/99-dnx-usb
 stops automatic mounting of the disks. Then `sudo udevadm control --reload-rules` and reconnect the
 cable.
 
+## USB host
+
+`usb: host disk` (feature `usb_host`) uses a pendrive connected to the board: STM32H747I-DISC1, connector
+CN1 with an OTG adapter (micro-AB, ID pin to ground). It is the connector of the USB device tests, so set
+`usb_device = no` for this run. LED LD7 shows that the board supplies the pendrive, LD5 overcurrent.
+
+The test initializes the `USBH` driver (minor 0 and disk 33), waits for the pendrive, reads the first
+`usb_host_kib` KiB twice and compares both reads. With `usb_host_write_kib` data after the first 32 KiB is
+replaced by random data, read back and restored (a break of the test destroys data of the pendrive).
+The test fails when the driver had to restart the port.
+
+    tools/hiltest.py projects/hil/stm32h747i-disc1.ini "usb: host"
+
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 
 Pin numbers follow pin names of the BSP (`PMODn_*`); verify them with the board schematic.
