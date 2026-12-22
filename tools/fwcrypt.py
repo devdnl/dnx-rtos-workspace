@@ -6,7 +6,7 @@
 #
 #          Payload is encrypted by AES-256-CTR (random initial counter block), then header and cipher
 #          text are signed by Ed25519 (encrypt-then-sign, signature of SHA-256 of the signed part).
-#          Documentation (keys, PC and device usage): tools/fwcrypt.md, format: packages/dnx/libs/fwcrypt/fwcrypt.h.
+#          Documentation (keys, PC and device usage): guide/fwcrypt.md, format: packages/dnx/libs/fwcrypt/fwcrypt.h.
 #
 #          Commands:
 #            genkey   generate AES-256 key (32 random bytes) and Ed25519 key pair (PEM)

@@ -18,6 +18,6 @@ AES-256-CTR, then Ed25519 signature of SHA-256 of header and cipher text),
 generates and exports keys (binary files, C header); the device side is the
 library `packages/dnx/libs/fwcrypt` (format in `fwcrypt.h`) and the program
 `fwcrypt`. Backend: Python module `cryptography` or the `openssl` program.
-Keys, usage on PC and device, format: `fwcrypt.md`.
+Keys, usage on PC and device, format: `guide/fwcrypt.md`.
 
 `hiltest.py` executes tests on a real board (flash, serial console), see `projects/hil/README.md`.

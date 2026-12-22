@@ -61,6 +61,9 @@ src = "packages/dnx"                  # packages of dnx RTOS (own packages of th
                                       # other sources in packages/)
 
 [[sync]]
+src = "guide"
+
+[[sync]]
 src = "sim-env"
 exclude = ["boards/myboard.lua"]      # own board of the simulator
 

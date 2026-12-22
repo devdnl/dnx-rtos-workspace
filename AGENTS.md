@@ -114,6 +114,11 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   and board panel (`simpanel.py`). Scripts of the user project go to `utils/`,
   not here (`tools/README.md`).
 - `utils/` — scripts and tools of the user project.
+- `guide/` — user guides of features spanning the kernel, programs and PC tools
+  (`crypt.md`: LUKS1 volumes, `fwcrypt.md`: encrypted firmware files; index
+  `guide/README.md`). New guides of this kind go here (listed in the index);
+  documentation of one directory stays in its `README.md`, of a driver in its
+  `*_ioctl.h`.
 - `build/` — output (git-ignored): images and build directories of appsets and
   romfs of projects (`build/<project>/<config name>/`). Never edit or commit.
 
@@ -716,7 +721,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   ~2 KiB stack). `fwcrypt_decrypt()` verifies the whole file before the first
   output and hashes it again while decrypting; output may be used only when
   it returns 0. Program `fwcrypt` (info/verify/decrypt, raw 32-byte key
-  files); simtest `fwcrypt: *`. Documentation: `tools/fwcrypt.md`.
+  files); simtest `fwcrypt: *`. Documentation: `guide/fwcrypt.md`.
 - Full-screen terminal programs (`nano`, `mc`, `dialog`, `tuidemo`) use
   `packages/dnx/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
   screen buffers with differential refresh (slow serial links), key decoder

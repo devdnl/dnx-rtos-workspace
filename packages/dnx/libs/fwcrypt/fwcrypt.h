@@ -5,7 +5,7 @@ Author  Daniel Zorychta
 
 Brief   Encrypted and signed firmware files: verification and decryption by
         /dev/crypto (CRYPTO driver). Files are created by tools/fwcrypt.py,
-        documentation: tools/fwcrypt.md.
+        documentation: guide/fwcrypt.md.
 
         MIT License
 

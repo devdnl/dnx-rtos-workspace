@@ -90,7 +90,7 @@ reference set of programs, e.g.:
   -n 0:: -c 2:data /dev/sd0`), `cryptsetup` (encrypted volumes LUKS1 of CRYPT
   driver, actions and options of Linux cryptsetup, e.g. `cryptsetup open
   /dev/sd0p2 data` and `mount /dev/mapper/data ...`; `cryptsetup benchmark`
-  shows functions done by hardware), `storinit`
+  shows functions done by hardware; guide: `guide/crypt.md`), `storinit`
   (storage initialization), `iostat` (block device statistics), `fsbench`
   (file system performance of directory, e.g. `fsbench -D /dev/sda1 /mnt`),
 - system tools: `initd`, `siminit`, `top`, `free`, `memmon`, `dmesg`, `lsmod`,
@@ -259,6 +259,8 @@ Configuration of a project for a selected board is stored in a single BSP file
 - `posix-sim.bsp` – POSIX simulator (`config/sim-*`).
 
 ### Workspace structure
+- `guide` – user guides of features spanning the kernel, programs and PC tools
+  (encrypted volumes, encrypted firmware files; see `guide/README.md`),
 - `packages/dnx/apps` – programs of dnx RTOS shared between appsets and projects,
 - `packages/dnx/libs` – libraries of dnx RTOS shared between appsets and projects,
 - `packages/<source>` – own packages of projects (`apps/`, `libs/`),
