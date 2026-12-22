@@ -7,7 +7,8 @@
 
          The class is a minimal client of the USB/IP protocol which works without
          kernel modules (vhci-hcd) and root permissions: it attaches the device
-         and executes control, bulk and interrupt transfers.
+         and executes control, bulk and interrupt transfers. Class MscHost sends
+         SCSI commands to the mass storage (bulk-only transport).
 
 @note    MIT License
 
@@ -158,6 +159,10 @@ class UsbipHost:
         if status or count != len(data):
             raise UsbError("endpoint %u OUT: status %d, %u of %u bytes" % (ep, status, count, len(data)), status)
 
+    # clear STALL of endpoint (address with direction bit)
+    def clear_halt(self, ep_addr):
+        self.control(0x02, 1, 0, ep_addr)
+
     def read(self, ep, length, timeout=None):
         seq = self.submit(ep, True, length)
         try:
@@ -169,6 +174,74 @@ class UsbipHost:
         if status:
             raise UsbError("endpoint %u IN: status %d" % (ep, status), status)
         return data
+
+
+# mass storage (bulk-only transport, SCSI commands), endpoints are numbers without direction bit
+class MscHost:
+    def __init__(self, host, ep_out, ep_in, itf=0):
+        self.host, self.ep_out, self.ep_in, self.itf = host, ep_out, ep_in, itf
+        self.tag = 0
+
+    def max_lun(self):
+        return self.host.control(0xA1, 0xFE, 0, self.itf, 1)[0]
+
+    # command: (status of CSW, data), data stage stalled by the device is finished by clear halt
+    def command(self, lun, cdb, length=0, data_in=True, data=b"", timeout=None):
+        self.tag += 1
+        if not data_in:
+            length = len(data)
+        cbw = struct.pack("<IIIBBB", 0x43425355, self.tag, length, 0x80 if data_in else 0, lun, len(cdb))
+        self.host.write(self.ep_out, cbw + cdb.ljust(16, b"\0"), timeout)
+        result = b""
+        if length:
+            try:
+                if data_in:
+                    result = self.host.read(self.ep_in, length, timeout)
+                else:
+                    self.host.write(self.ep_out, data, timeout)
+            except UsbError as e:
+                if e.status != EPIPE:
+                    raise
+                self.host.clear_halt((0x80 | self.ep_in) if data_in else self.ep_out)
+        try:
+            csw = self.host.read(self.ep_in, 13, timeout)
+        except UsbError as e:
+            if e.status != EPIPE:
+                raise
+            self.host.clear_halt(0x80 | self.ep_in)
+            csw = self.host.read(self.ep_in, 13, timeout)
+        sig, tag, _, status = struct.unpack("<IIIB", csw)
+        if sig != 0x53425355 or tag != self.tag:
+            raise UsbError("incorrect status of command %02X" % cdb[0])
+        return status, result
+
+    def sense(self, lun):
+        _, data = self.command(lun, bytes((0x03, 0, 0, 0, 18, 0)), 18)
+        return data[2] & 0x0F, data[12], data[13]
+
+    def test_unit_ready(self, lun):
+        return self.command(lun, bytes(6))[0] == 0
+
+    def inquiry(self, lun):
+        return self.command(lun, bytes((0x12, 0, 0, 0, 36, 0)), 36)[1]
+
+    def capacity(self, lun):
+        status, data = self.command(lun, bytes((0x25,)) + bytes(9), 8)
+        if status:
+            return None
+        last, size = struct.unpack(">II", data)
+        return last + 1, size
+
+    def read10(self, lun, lba, blocks, block_size=512, timeout=None):
+        cdb = struct.pack(">BBIBHB", 0x28, 0, lba, 0, blocks, 0)
+        return self.command(lun, cdb, blocks * block_size, timeout=timeout)
+
+    def write10(self, lun, lba, data, block_size=512, timeout=None):
+        cdb = struct.pack(">BBIBHB", 0x2A, 0, lba, 0, len(data) // block_size, 0)
+        return self.command(lun, cdb, data_in=False, data=data, timeout=timeout)[0]
+
+    def eject(self, lun):
+        return self.command(lun, bytes((0x1B, 0, 0, 0, 0x02, 0)))[0]
 
 
 # descriptors of configuration: [(type, data)]

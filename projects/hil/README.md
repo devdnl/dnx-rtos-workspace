@@ -119,7 +119,21 @@ cable is needed, the connector of the ST-LINK is not used:
 | STM32H747I-DISC1 | - | CN1 (ULPI PHY) |
 | STM32F746G-DISCO | CN13 | CN12 (ULPI PHY) |
 
-The user needs access to `/dev/ttyACM<n>` (group `dialout` or an udev rule for VID 1209, PID 0001).
+`usb: mass storage` gives disks of the board to the PC (minors 33..): disk 0 is the ROMFS image
+(`/dev/romfs`, compared with `romfs.bin` of the build), disk 1 is the SD card (`/dev/sd0`, feature
+`sdcard`, the first `usb_msc_kib` KiB are read and the speed is measured). Both disks are read-only.
+Then disk 0 is detached and the PC must see removed medium. Number of disks in the kernel
+configuration (`__USBD_MSC_LUNS__`) must be at least 2.
+
+The user needs access to `/dev/ttyACM<n>` and to the disks `/dev/sd<x>` (group `dialout` for the
+serial port, the disks only by an udev rule), e.g. `/etc/udev/rules.d/99-dnx-usbd.rules`:
+
+    SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", GROUP="plugdev", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+    SUBSYSTEM=="block", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", GROUP="plugdev", MODE="0660", ENV{UDISKS_IGNORE}="1"
+
+`ID_MM_DEVICE_IGNORE` stops ModemManager (AT commands sent to the serial port), `UDISKS_IGNORE`
+stops automatic mounting of the disks. Then `sudo udevadm control --reload-rules` and reconnect the
+cable.
 
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 

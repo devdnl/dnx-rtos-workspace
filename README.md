@@ -856,7 +856,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `udstest`        | Unix domain sockets |
 | `dsh: pipeline`  | shell pipeline finishes when the writer ends (EOF of pipe) |
 | `libc: stdio`    | `stdiotest` (test appset): buffering of regular files, `setvbuf()` modes and user buffer, `fseek()`/`ftell()`, update mode, `ungetc()`, `fgets()`, big blocks, `fflush(NULL)`, flush at return from `main()` and `exit()`, EOF of closed pipe, `flockfile()` with threads |
-| `usbd`           | USB device: enumeration, serial ports, HID, reconnection (USB/IP) |
+| `usbd`           | USB device: enumeration, serial ports, HID, reconnection, disks (USB/IP) |
 | `inettest`       | TCP/IP (only with `--tap`) |
 | `uptime wrap: ...` | separate simulator started by `--uptime` 20 s before 2^32 ms: uptime after the wrap, network of the board (`net.lua`), `udstest`, `perf -s` executed after 32-bit millisecond counters wrap |
 | no crash/panic   | no APP CRASH or KERNEL PANIC during tests |

@@ -404,6 +404,122 @@ class Runner:
         for minor in (1, 0):
             self.console.run("modprobe -r USBD 0 %d" % minor)
 
+    # USB device: disks of mass storage read by this PC, disk 0 is ROMFS image of the board (compared
+    # with the built image), disk 1 is SD card (feature sdcard, read only); then disk 0 is detached
+    def usb_msc_test(self):
+        name = "usb: mass storage"
+        if not self.selected(name):
+            return
+
+        if not self.feature("usb_device"):
+            self.result(name, SKIP, "feature 'usb_device' disabled")
+            return
+
+        disks = ["/dev/romfs"] + (["/dev/sd0"] if self.feature("sdcard") else [])
+        port = self.cfg.get("features", "usb_port", fallback="fs")
+        speed = "full" if self.cfg.get("features", "usb_speed", fallback="") == "12" else "high"
+        # device 0 without node: /dev/usbd can exist (created by the serial port test)
+        setup = ["modprobe -i USBD 0 0 -c port=%s,speed=%s,msc=%d,product=HIL,serial=%s" % (
+                     port, speed, len(disks), USB_SERIAL)]
+        setup += ["modprobe -i USBD 0 %d /dev/usbmsc%d -c file=%s,ro=1" % (33 + i, i, d) for i, d in enumerate(disks)]
+        done = 0
+        for cmd in setup:
+            ok, out = self.console.run(cmd)
+            if not ok or "initialized" not in out:
+                self.result(name, FAIL, "driver not initialized (see dmesg in the log)")
+                self.board_log("dmesg")
+                break
+            done += 1
+        else:
+            try:
+                self.result(name, PASS, self.usb_msc_read(len(disks)))
+            except (AssertionError, OSError) as e:
+                self.result(name, FAIL, str(e))
+                self.board_log("dmesg")
+
+        for minor in reversed([0] + [33 + i for i in range(done - 1)]):
+            self.console.run("modprobe -r USBD 0 %d" % minor)
+
+    # disks of the board found by the PC: {LUN: (block device, speed [Mbps])}
+    @staticmethod
+    def usb_disks():
+        disks = {}
+        for node in glob.glob("/sys/block/sd*"):
+            scsi = os.path.realpath(os.path.join(node, "device"))
+            dev = scsi
+            while dev != "/" and not os.path.exists(os.path.join(dev, "serial")):
+                dev = os.path.dirname(dev)
+            try:
+                with open(os.path.join(dev, "serial")) as f:
+                    if f.read().strip() != USB_SERIAL:
+                        continue
+                with open(os.path.join(dev, "speed")) as f:
+                    disks[int(os.path.basename(scsi).split(":")[-1])] = ("/dev/" + os.path.basename(node),
+                                                                         f.read().strip())
+            except (OSError, ValueError):
+                pass
+        return disks
+
+    # size of disk of the PC in bytes (0: no medium or disk removed)
+    @staticmethod
+    def disk_size(dev):
+        try:
+            with open("/sys/block/%s/size" % os.path.basename(dev)) as f:
+                return int(f.read()) * 512
+        except (OSError, ValueError):
+            return 0
+
+    def usb_msc_read(self, count):
+        end = time.time() + USB_TIMEOUT
+        while True:
+            disks = self.usb_disks()
+            if len(disks) >= count and all(self.disk_size(d) for d, _ in disks.values()):
+                break
+            assert time.time() < end, "disks not found by the PC (%d of %d)" % (len(disks), count)
+            self.console.read(0.2)
+
+        self.note("PC: %s, %s Mbps" % (", ".join(disks[i][0] for i in sorted(disks)), disks[0][1]))
+        for dev, _ in disks.values():
+            assert os.access(dev, os.R_OK), "no permission to %s (udev rule, see projects/hil/README.md)" % dev
+
+        # ROMFS image: the same as the built one
+        images = glob.glob(os.path.join(self.build_dir, os.path.dirname(self.cfg.get("board", "hex")), "*-romfs",
+                                        "romfs.bin"))
+        with open(disks[0][0], "rb", buffering=0) as f:
+            data = f.read(self.disk_size(disks[0][0]))
+        info = ["romfs %.0f KiB" % (len(data) / 1024)]
+        if len(images) == 1:
+            image = images[0]
+            with open(image, "rb") as f:
+                ref = f.read()
+            assert data[:len(ref)] == ref, "data of disk 0 differ from %s" % os.path.relpath(image, ROOT)
+            info[0] += " (image the same)"
+
+        # SD card: speed of read
+        if count > 1:
+            size = min(self.disk_size(disks[1][0]), self.cfg.getint("features", "usb_msc_kib", fallback=8192) * 1024)
+            fd = os.open(disks[1][0], os.O_RDONLY)
+            try:
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)  # data of the previous test is not cached
+                t, n = time.time(), 0
+                while n < size:
+                    part = os.read(fd, min(1024 * 1024, size - n))
+                    assert part, "end of disk 1 at %d bytes" % n
+                    n += len(part)
+                info.append("SD card %.0f KiB/s" % (n / 1024 / max(time.time() - t, 0.001)))
+            finally:
+                os.close(fd)
+
+        # disk 0 detached: the PC sees removed medium
+        ok, out = self.console.run("modprobe -c /dev/usbmsc0 file=")
+        assert ok and "configured" in out, "disk 0 not detached"
+        end = time.time() + USB_TIMEOUT
+        while self.disk_size(disks[0][0]):
+            assert time.time() < end, "the PC does not see removed medium of disk 0"
+            self.console.read(0.2)
+
+        return ", ".join(info) + ", medium removed"
+
     # serial port of the PC created for the board: (device, speed [Mbps])
     @staticmethod
     def usb_find():
@@ -833,6 +949,7 @@ class Runner:
         self.ftp_load()
         self.socket_test("net: restart", self.restart_transfer)
         self.usb_test()
+        self.usb_msc_test()
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
         self.initsys_test()     # last: board is restarted

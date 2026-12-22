@@ -102,8 +102,9 @@
 #             measurements of perf program, system calls with invalid arguments and random misuse
 #             (heavy test of perf, started by name),
 #           - inettest (TCP/IP, only with --tap option, TAP interface must be prepared),
-#           - USB device (USBD driver): enumeration, serial ports, HID and
-#             reconnection, the test is the USB host connected by USB/IP protocol (tools/usbip_host.py),
+#           - USB device (USBD driver): enumeration, serial ports, HID, reconnection, keyboard (usbdevkbd) and mass storage
+#             (disks: SCSI commands, write and read of host disk 9, read-only disk, eject, medium
+#             change), the test is the USB host connected by USB/IP protocol (tools/usbip_host.py),
 #           - watchdog of the system (WDG driver, separate simulator): reset time out of range is
 #             not accepted, the watchdog which is not reset restarts the simulator,
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
@@ -321,6 +322,10 @@ ROMFS_LINKS = {}  # number of links in images, by index of ROMFS_IMAGES
 # of key slots in /tmp of the simulator (key slot 0 destroyed by the test)
 CRYPT_DISK = 8
 CRYPT_DISK_SIZE = 16 * 1024 * 1024
+
+# disk of mass storage of USBD driver (HOSTDISK, random content)
+MSC_DISK = 9
+MSC_DISK_SIZE = 4 * 1024 * 1024
 CRYPT_KEY1 = b"dnx-first-key"
 CRYPT_KEY2 = b"dnx second key\n"
 
@@ -2173,7 +2178,8 @@ class TestRunner:
 
     # USB device (USBD driver): the test is the USB host connected by USB/IP protocol (usbip_host.py)
     def usbd_test(self, sim):
-        names = ("usbd: enumeration", "usbd: serial port", "usbd: hid", "usbd: reconnection")
+        names = ("usbd: enumeration", "usbd: serial port", "usbd: hid", "usbd: reconnection", "usbd: keyboard",
+                 "usbd: mass storage")
         if not any(self.selected(n) for n in names):
             return
 
@@ -2384,13 +2390,159 @@ class TestRunner:
                     raise
             host.close()
 
+        # keyboard: text typed by usbdevkbd (Caps Lock of the host is corrected), keys of the terminal
+        def keyboard():
+            us = {0x2C: " ", 0x28: "\n", 0x2B: "\t"}
+            for i in range(26):
+                us[0x04 + i] = chr(ord("a") + i)
+            for i, c in enumerate("1234567890"):
+                us[0x1E + i] = c
+            for k, c in zip(range(0x2D, 0x39), "-=[]\\#;'`,./"):
+                us[k] = c
+            shifted = dict(zip("1234567890-=[]\\;'`,./", '!@#$%^&*()_+{}|:"~<>?'))
+
+            # text of the host from reports (pressed keys), caps: Caps Lock of the host
+            def decode(reports, caps):
+                text = ""
+                for r in reports[::2]:
+                    c = us[r[2]]
+                    shift = bool(r[0] & 0x22)
+                    if c.isalpha():
+                        c = c.upper() if shift != caps else c
+                    elif shift:
+                        c = shifted[c]
+                    text += c
+                return text
+
+            shell('modprobe -i USBD 0 0 -c "port=hs,hid0=keyboard,product=Keyboard"', "initialized")
+            shell("modprobe -i USBD 0 17", "initialized")  # node /dev/usbhid0 exists
+            host.attach()
+            itf = [d for t, d in usbip_host.split_descriptors(host.descriptor(2, length=64)) if t == 4][0]
+            check((itf[5], itf[6], itf[7]), (3, 1, 1), "boot keyboard")
+            host.set_configuration()
+            check(host.control(0x81, 6, 0x2200, 0, 255)[:4], bytes.fromhex("05010906"), "report descriptor")
+
+            for caps in (False, True):
+                host.control(0x21, 0x09, 0x0200, 0, data=bytes((0x02 if caps else 0,)))  # LEDs
+                text = "Hello, dnx RTOS! [x=1; y=\"$~\"]"
+                pos = start("usbdevkbd -s '%s'" % text)
+                reports = [host.read(1, 8) for _ in range(2 * len(text))]
+                finish(pos, "")
+                check(reports[1::2], [bytes(8)] * len(text), "released keys")
+                check(decode(reports, caps), text, "typed text (Caps Lock %s)" % caps)
+            check(reports[:2], [bytes((0, 0, 0x0B)) + bytes(5), bytes(8)], "letter H with Caps Lock")
+
+            # keys of the terminal: letter, Up, Ctrl+C, Alt+F; LED shown
+            pos = start("usbdevkbd")
+            for key, report in ((b"z", (0x02, 0x1D)), (b"\x1b[A", (0, 0x52)), (b"\x03", (0x01, 0x06)),
+                                (b"\x1bf", (0x04 | 0x02, 0x09))):
+                os.write(sim.fd, key)
+                check([host.read(1, 8) for _ in range(2)], [bytes((report[0], 0, report[1])) + bytes(5), bytes(8)],
+                      "key %r" % key)
+            host.control(0x21, 0x09, 0x0200, 0, data=b"\x01")
+            sim.read(0.5)
+            os.write(sim.fd, b"\x18")
+            finish(pos, "LEDs: Num Lock")
+            if "LEDs: Caps Lock" not in sim.out[pos:]:
+                raise UsbError("LEDs not shown: %r" % sim.out[pos:][-120:])
+
+            for minor in (17, 0):
+                shell("modprobe -r USBD 0 %u" % minor, "released")
+            host.close()
+
+        # disks: disk 0 read and written by the host, disk 1 without medium, then the same file read-only
+        def mass_storage():
+            shell("modprobe -i HOSTDISK %u 0 /dev/mscdisk" % MSC_DISK, "initialized")
+            # node /dev/usbd exists (created by the first initialization)
+            shell('modprobe -i USBD 0 0 -c "port=hs,msc=2,product=Disk test"', "initialized")
+            shell("modprobe -i USBD 0 33 /dev/usbmsc0 -c file=/dev/mscdisk", "initialized")
+            shell("modprobe -i USBD 0 34 /dev/usbmsc1", "initialized")
+
+            host.attach()
+            size = int.from_bytes(host.descriptor(2, length=9)[2:4], "little")
+            descs = usbip_host.split_descriptors(host.descriptor(2, length=size))
+            itf = [d for t, d in descs if t == 4][0]
+            check((itf[5], itf[6], itf[7]), (8, 6, 0x50), "interface of mass storage")
+            eps = [(d[2], d[3], int.from_bytes(d[4:6], "little")) for t, d in descs if t == 5]
+            check(eps, [(0x01, 2, 512), (0x81, 2, 512)], "endpoints")
+            host.set_configuration()
+
+            msc = usbip_host.MscHost(host, 1, 1)
+            check(msc.max_lun(), 1, "max LUN")
+            inq = msc.inquiry(0)
+            check((inq[1] & 0x80, inq[8:16], inq[16:32]), (0x80, b"dnx RTOS", b"Disk test".ljust(16)), "inquiry")
+
+            # new medium is reported once
+            check(msc.test_unit_ready(0), False, "unit attention")
+            check(msc.sense(0), (6, 0x28, 0), "sense of medium change")
+            check(msc.test_unit_ready(0), True, "disk ready")
+            blocks = MSC_DISK_SIZE // SECTOR_SIZE
+            check(msc.capacity(0), (blocks, SECTOR_SIZE), "capacity")
+            check(msc.test_unit_ready(1), False, "disk without medium")
+            check(msc.sense(1), (2, 0x3A, 0), "sense of disk without medium")
+            check(msc.capacity(1), None, "capacity without medium")
+            msc.sense(1)  # sense of the last error (the host reads it after each error)
+
+            # write and read (blocks of 64 KiB)
+            data = os.urandom(1024 * 1024)
+            lba, chunk = 100, 128
+            t = time.time()
+            for i in range(0, len(data), chunk * SECTOR_SIZE):
+                check(msc.write10(0, lba + i // SECTOR_SIZE, data[i:i + chunk * SECTOR_SIZE]), 0, "write")
+            wr_time = time.time() - t
+            t = time.time()
+            received = b"".join(msc.read10(0, lba + n, chunk)[1] for n in range(0, len(data) // SECTOR_SIZE, chunk))
+            rd_time = time.time() - t
+            check(received == data, True, "read data")
+            check(msc.command(0, bytes((0x35,)) + bytes(9))[0], 0, "synchronize cache")
+
+            # errors: blocks out of disk, unknown command; the disk is still ready
+            check(msc.read10(0, blocks - 2, 4)[0], 1, "read out of disk")
+            check(msc.sense(0)[0] != 0, True, "sense of read out of disk")
+            check(msc.command(0, bytes((0xF0,)) + bytes(5))[0], 1, "unknown command")
+            check(msc.sense(0), (5, 0x20, 0), "sense of unknown command")
+            check(msc.test_unit_ready(0), True, "disk ready after errors")
+
+            # the same file read-only on disk 1
+            shell("modprobe -c /dev/usbmsc1 file=/dev/mscdisk,ro=1", "configured")
+            check(msc.test_unit_ready(1), False, "unit attention of disk 1")
+            check(msc.test_unit_ready(1), True, "disk 1 ready")
+            check(msc.read10(1, lba, 256)[1], data[:256 * SECTOR_SIZE], "read of disk 1")
+            check(msc.command(1, bytes((0x1A, 0, 0x3F, 0, 4, 0)), 4)[1][2] & 0x80, 0x80, "write protection")
+            check(msc.write10(1, lba, bytes(SECTOR_SIZE)), 1, "write of read-only disk")
+            check(msc.sense(1), (7, 0x27, 0), "sense of read-only disk")
+            check(msc.read10(1, lba, 1)[1], data[:SECTOR_SIZE], "data of read-only disk")
+
+            # eject by the host closes the file (data is in the host file)
+            check(msc.eject(0), 0, "eject")
+            check(msc.test_unit_ready(0), False, "ejected disk")
+            check(msc.sense(0), (2, 0x3A, 0), "sense of ejected disk")
+            with open(self.args.msc_disk, "rb") as f:
+                f.seek(lba * SECTOR_SIZE)
+                check(f.read(len(data)) == data, True, "data in disk file")
+
+            # attach again, detach by empty file
+            shell("modprobe -c /dev/usbmsc0 file=/dev/mscdisk", "configured")
+            check([msc.test_unit_ready(0) for _ in range(2)], [False, True], "disk attached again")
+            shell("modprobe -c /dev/usbmsc1 file=", "configured")
+            check(msc.test_unit_ready(1), False, "detached disk")
+            check(msc.sense(1), (2, 0x3A, 0), "sense of detached disk")
+
+            _, out = sim.run("modprobe -r USBD 0 0")
+            if "released" in out:
+                raise UsbError("device 0 released before disks")
+            for cmd in ("USBD 0 34", "USBD 0 33", "USBD 0 0", "HOSTDISK %u 0" % MSC_DISK):
+                shell("modprobe -r " + cmd, "released")
+            host.close()
+            return "write %.1f MiB/s, read %.1f MiB/s" % (1 / wr_time, 1 / rd_time)
+
         name = names[0]
         try:
             init()
-            for name, step in zip(names, (enumeration, serial, hid, reconnection)):
+            for name, step in zip(names, (enumeration, serial, hid, reconnection, keyboard, mass_storage)):
                 t = time.time()
-                step()
-                self.result(name, PASS, "(%.1f s)" % (time.time() - t))
+                info = step()
+                self.result(name, PASS, "(%.1f s)%s" % (time.time() - t, ", " + info if info else ""))
         except (UsbError, OSError) as e:
             self.result(name, FAIL, str(e))
             host.close()
@@ -2744,6 +2896,11 @@ class TestRunner:
         with open(sdmmc_disk, "wb") as f:
             f.truncate(SDMMC_DISK_SIZE)
 
+        msc_disk = os.path.join(tmpdir, "msc.img")
+        with open(msc_disk, "wb") as f:
+            f.write(os.urandom(MSC_DISK_SIZE))
+        args.msc_disk = msc_disk
+
         crypt_disk = os.path.join(tmpdir, "crypt.img")
         with open(crypt_disk, "wb") as f:
             f.truncate(CRYPT_DISK_SIZE)
@@ -2784,6 +2941,7 @@ class TestRunner:
         argv += ["--disk", "%u=%s" % (MKEXT_DISK, mkext_disk)]
         argv += ["--disk", "%u=%s" % (SDMMC_DISK, sdmmc_disk)]
         argv += ["--disk", "%u=%s" % (CRYPT_DISK, crypt_disk)]
+        argv += ["--disk", "%u=%s" % (MSC_DISK, msc_disk)]
         if romfs:
             argv += ["--disk", "3=%s:ro" % romfs]
         if args.tap:
