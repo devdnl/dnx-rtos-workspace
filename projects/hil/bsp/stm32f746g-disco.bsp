@@ -1588,7 +1588,9 @@
 		["__OS_SLEEP_ON_IDLE__"]="_NO_";
 		["__OS_STREAM_BUFFER_LENGTH__"]="128";
 		["__OS_SYSTEM_CACHE_SYNC_PERIOD__"]="30";
-		["__OS_SYSTEM_LOG_SIZE__"]="32768";
+		["__OS_SYSTEM_LOG_REGION_SIZE__"]="65536";
+		["__OS_SYSTEM_LOG_REGION__"]="\"SDRAM\"";
+		["__OS_SYSTEM_LOG_SIZE__"]="4096";
 		["__OS_SYSTEM_MSG_COLS__"]="80";
 		["__OS_SYSTEM_MSG_ENABLE__"]="_YES_";
 		["__OS_SYSTEM_PROG__"]="\"dsh -e\"";

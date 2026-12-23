@@ -974,6 +974,8 @@
 		["__OS_SLEEP_ON_IDLE__"]="_NO_";
 		["__OS_STREAM_BUFFER_LENGTH__"]="128";
 		["__OS_SYSTEM_CACHE_SYNC_PERIOD__"]="30";
+		["__OS_SYSTEM_LOG_REGION_SIZE__"]="65536";
+		["__OS_SYSTEM_LOG_REGION__"]="\"\"";
 		["__OS_SYSTEM_LOG_SIZE__"]="1024";
 		["__OS_SYSTEM_MSG_COLS__"]="80";
 		["__OS_SYSTEM_MSG_ENABLE__"]="_YES_";
