@@ -65,7 +65,7 @@ extern "C" {
  *
  * Stack size of program main thread (PROGRAM_PARAMS()) and threads
  * (thread_attr_t::stack_size) in bytes: stack used by the code of the thread
- * only, stack of interrupts and kernel (system configuration) is added by the
+ * only, space for context and kernel (system configuration) is added by the
  * kernel. Stack sizes of programs can be changed by project configuration
  * without changes of the program code (__PROGRAMS_STACK_LIST__).
  */
@@ -222,7 +222,7 @@ typedef struct {
  * The type represent thread attributes that configures thread settings.
  */
 typedef struct {
-        size_t stack_size;  //!< stack size [B] (STACK_SIZE_*), stack of interrupts and kernel is added
+        size_t stack_size;  //!< stack size [B] (STACK_SIZE_*), space for context and kernel is added
         i16_t priority;     //!< thread priority
         bool detached;      //!< independent thread (without join possibility)
 } thread_attr_t;

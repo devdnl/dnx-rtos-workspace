@@ -662,7 +662,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   check the caller themselves, like `sudo`) are extended forms. Stack sizes
   (`PROGRAM_PARAMS()`, `thread_attr_t::stack_size`, `STACK_SIZE_256` ...
   `STACK_SIZE_32K`, `STACK_SIZE_CUSTOM(bytes)`) are in bytes and cover only the
-  code of the thread: the kernel adds stack of interrupts and syscalls;
+  code of the thread: the kernel adds space for context and syscalls;
   `process_stat()`/`thread_stat()` report whole stacks in bytes. After a
   change of program macros or the program table rebuild appsets from clean
   build directories.

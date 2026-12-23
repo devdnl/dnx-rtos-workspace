@@ -1122,7 +1122,7 @@ class TestRunner:
         self.result(name, PASS, "%u packages" % packages)
 
     def stack_depth_test(self, sim):
-        # stacktest: main thread 2 KiB, other thread 4 KiB + stack of interrupts and kernel (the same
+        # stacktest: main thread 2 KiB, other thread 4 KiB + space for context and kernel (the same
         # for both threads); make test-sim builds appsets with stacktest=-50%
         name = "appsets: stack depth"
         if not self.selected(name):

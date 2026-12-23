@@ -68,12 +68,6 @@ __CPU_NAME__=POSIX
 #define __CPU_SRAM_NAME__ "SRAM"
 
 #/*--
-# this:AddWidget("Editline", true, "Init stack RAM region name")
-# this:SetToolTip('Default: "SRAM". Preffered RAM lists refer to this name.')
-#--*/
-#define __CPU_INIT_STACK_RAM_NAME__ "SRAM"
-
-#/*--
 # this:AddWidget("Editline", false, "Preffered application RAM")
 # this:SetToolTip('Default: "SRAM"')
 #--*/
@@ -119,7 +113,7 @@ __CPU_EXTRA_LDFLAGS__=-static
 #define _CPU_IRQ_RTOS_KERNEL_PRIORITY_  (0)
 #define _CPU_IRQ_RTOS_APICALL_PRIORITY_ (0)
 #define _CPU_IRQ_SAFE_PRIORITY_         (0)
-#define __CPU_DEFAULT_IRQ_PRIORITY__    (0)
+#define __CPU_DEFAULT_IRQ_PRIORITY__ (0)
 #define ARCH_posix
 #/*
 CPUCONFIG_AFLAGS=-m32 -fno-pie

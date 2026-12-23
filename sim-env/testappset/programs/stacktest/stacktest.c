@@ -63,7 +63,7 @@ PROGRAM_PARAMS(stacktest, STACK_SIZE_2K);
 
 //==============================================================================
 /**
- * @brief  Get stack size of the calling thread (with stack of interrupts and
+ * @brief  Get stack size of the calling thread (with space for context and
  *         kernel).
  *
  * @return Stack size [B], 0 on error.

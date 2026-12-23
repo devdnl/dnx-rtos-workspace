@@ -42,8 +42,8 @@ All programs of the appset are built except programs listed in
 
 Stack sizes are given in bytes (`STACK_SIZE_*` of `stdio.h`: `256`, `512`, `768`, `1K`,
 `1K5`, `2K`, `3K`, `4K`, `6K`, `8K`, `12K`, `16K`, `32K`, `STACK_SIZE_CUSTOM(bytes)`): the
-stack used by the code of the thread only. Stack of interrupts (`__OS_IRQ_STACK_DEPTH__`) and
-kernel (`__OS_IO_STACK_DEPTH__`) is added by the kernel. `top` shows sizes and usage of whole
+stack used by the code of the thread only. Space for the thread context
+(constant of the CPU) and stack of the kernel (`__OS_IO_STACK_DEPTH__`) are added by the kernel. `top` shows sizes and usage of whole
 stacks in bytes.
 
 Stack size of programs is set by `__PROGRAMS_STACK_LIST__` of the same file, without
@@ -64,7 +64,7 @@ kernel and drivers are not changed.
 
 Relative values are applied by the kernel to the size requested in the program code
 (`PROGRAM_PARAMS()`, `thread_create()`, also threads created by libraries). The result is at least
-`__OS_TASK_MIN_STACK_DEPTH__` levels; stack of interrupts and kernel is added later and is not
+`__OS_TASK_MIN_STACK_DEPTH__` levels; space for context and kernel is added later and is not
 changed. Programs outside the list keep their
 defaults. A program that is not in the appset causes only a warning, an incorrect value stops the
 build. Stack usage of programs is shown by `top`.
