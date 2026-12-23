@@ -5,8 +5,9 @@
   instance /dev/disk5 with nodes /dev/disk5p<n> and /dev/disk5-<name>): new GPT,
   partitions, names, types, delete, refused write of mounted disk, damaged
   primary GPT (backup GPT used by driver, repaired by fdisk), damaged
-  protective MBR (GPT used by driver, repaired by fdisk), MBR and release of
-  disk instance with partition nodes.
+  protective MBR (GPT used by driver, repaired by fdisk), MBR, disk without
+  partition table (partition 1 is the whole disk) and release of disk instance
+  with partition nodes.
 ------------------------------------------------------------------------------]]
 
 local T = require("testlib")
@@ -56,6 +57,7 @@ test("fdisk: disk without partition table", function()
     T.modprobe("HOSTDISK", 5, 0, RAW)
     T.modprobe("PART", 5, 0, DISK, "path=" .. RAW .. ",nodes=" .. DISK)
     expect(size(DISK) == 8 * 1024 * 1024, "disk size")
+    expect(size(DISK .. "p1") == size(DISK) and not exists(DISK .. "p2"), "partition 1 is the whole disk")
     local out = run("fdisk " .. DISK)
     expect(out:find("no partition table"), out)
     local ok
@@ -147,6 +149,63 @@ test("fdisk: MBR", function()
     expect(size(DISK .. "p1") == 1024 * 1024 and size(DISK .. "p2") > 0, "partitions")
     expect(not exists(DISK .. "-store"), "name nodes removed")
     expect(read(RAW, 446 + 4, 1) == "\xda", "MBR type")
+end)
+
+-- the first sectors of disk are replaced, partitions are read again
+local function partitions(sectors)
+    local f = assert(io.open(RAW, "r+b"))
+    f:write(sectors .. string.rep("\0", 34 * 512 - #sectors))
+    f:close()
+    run("storinit " .. DISK)
+    return exists(DISK .. "p1") and size(DISK .. "p1"), exists(DISK .. "p2") and size(DISK .. "p2")
+end
+
+local function sector(head, entries)
+    return head .. string.rep("\0", 446 - #head) .. entries .. string.rep("\0", 64 - #entries) .. "\x55\xaa"
+end
+
+local function entry(status, type, first, count)
+    return string.pack("<BBBBBBBBI4I4", status, 0, 0, 0, type, 0, 0, 0, first, count)
+end
+
+test("disk without partition table: partition 1", function()
+    local whole = size(DISK)
+    local fat = "\xeb\x3c\x90MSDOS5.0" .. string.pack("<I2BI2BI2I2B", 512, 4, 1, 2, 512, 16384, 0xf8)
+
+    local function check(sectors, p1, p2, info)
+        local s1, s2 = partitions(sectors)
+        expect(s1 == p1 and s2 == p2, ("%s: %s %s"):format(info, s1, s2))
+    end
+
+    check("", whole, false, "empty disk")
+    check(sector(fat, ""), whole, false, "FAT")
+    check(sector(fat, "Disk error\xff\r\nPress any key to restart\r\n"), whole, false, "FAT with text")
+    check(sector(fat, entry(0, 0x41, 0xfffffff0, 7)), whole, false, "FAT with code")
+    check(sector("\xeb\x76\x90EXFAT   ", ""), whole, false, "exFAT")
+    check(sector("\xeb\x52\x90NTFS    ", ""), whole, false, "NTFS")
+    check(sector("", ""), false, false, "MBR without partitions")
+    check(sector(fat, entry(0x80, 0x0c, 64, 128) .. entry(0, 0x83, 256, 64)), 128 * 512, 64 * 512, "MBR with BPB")
+    check(sector("", entry(0, 0x83, 64, 128)), 128 * 512, false, "MBR")
+end)
+
+test("damaged GPT is not disk without partition table", function()
+    run("fdisk -g -f -n 0:: " .. DISK)
+    -- both headers damaged, valid protective MBR
+    local f = assert(io.open(RAW, "r+b"))
+    f:seek("set", 512)
+    f:write(string.rep("\0", 512))
+    f:seek("end", -512)
+    f:write(string.rep("\0", 512))
+    f:close()
+    local ok = T.run("storinit " .. DISK)
+    expect(not ok and not exists(DISK .. "p1"), "no partitions")
+end)
+
+test("backup GPT of the former content is not used", function()
+    run("fdisk -g -f -n 0::+1M -n 0::+1M " .. DISK)
+    expect(exists(DISK .. "p2"), "GPT")
+    local p1, p2 = partitions("")
+    expect(p1 == size(DISK) and not p2, "whole disk")
 end)
 
 test("release of disk", function()

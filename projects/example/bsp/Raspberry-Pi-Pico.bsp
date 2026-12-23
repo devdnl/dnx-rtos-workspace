@@ -380,6 +380,9 @@
 		["__UART_UART0_IRQ_PRIORITY__"]="__CPU_DEFAULT_IRQ_PRIORITY__";
 		["__UART_UART1_IRQ_PRIORITY__"]="__CPU_DEFAULT_IRQ_PRIORITY__";
 	};
+	["config/app-kernel/arch/rpcm0/usbh_flags.h"]={
+		["__USBH_MSC_DISKS__"]="1";
+	};
 	["config/app-kernel/config.h"]={
 	};
 	["config/app-kernel/custom_linker_script.h"]={

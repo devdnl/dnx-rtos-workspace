@@ -670,8 +670,8 @@ make run-sim SIM_OPTS="--hostfs host=."
   disks 1..3 are initialized by `siminit` (raw device `/dev/hostdiskN`) as
   `/dev/sda`..`/dev/sdc` (`PART` disk), GPT or MBR partitions as
   `/dev/sdX1`.., named GPT partitions as `/dev/sdX-<name>`, FAT and ext4
-  file systems are mounted in `/mnt/sdXn` (or `/mnt/sdX` when disk has no
-  partitions), e.g. `--disk 1=sd.img`; other file systems can be mounted
+  file systems are mounted in `/mnt/sdXn` (disk without
+  partition table: `/mnt/sdX1`), e.g. `--disk 1=sd.img`; other file systems can be mounted
   manually, e.g. `mount /dev/sdb1 flatfs /mnt/flatfs`; disks 4..7 are not
   initialized by `siminit`, the driver can emulate hardware constraints of
   block devices, e.g. `modprobe -i HOSTDISK 4 0 /dev/blk -c
@@ -858,7 +858,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `fstest: ext4 (mkext)` | `fstest` on the last area of `mkext` test (ext4, journal, 4 KiB blocks), checked by `e2fsck` |
 | `blkdev: constraints` | block layer on host disk with emulated constraints (block size 512 B, buffer alignment 32 B): unaligned requests, bounce buffers (`sim-env/tests/blkdev.lua`) |
 | `fstest: ext2 on blkdev` | `fstest` on ext2 file system of that disk, checked by `e2fsck` after test |
-| `part: GPT, MBR, fdisk` | partition nodes of GPT disk (`/dev/sdb1`, `/dev/sdb-<name>`), `fdisk` on empty disk 5: GPT, names, delete, mounted partition, damaged primary GPT (backup GPT), damaged protective MBR, MBR, release of disk (`sim-env/tests/part.lua`) |
+| `part: GPT, MBR, fdisk` | partition nodes of GPT disk (`/dev/sdb1`, `/dev/sdb-<name>`), `fdisk` on empty disk 5: GPT, names, delete, mounted partition, damaged primary GPT (backup GPT), damaged protective MBR, MBR, disk without partition table (partition 1 is the whole disk), release of disk (`sim-env/tests/part.lua`) |
 | `crypt: luks1` | CRYPT driver and `cryptsetup` on host disk 8 with emulated constraints: format, wrong keys, key slots (added with measured iterations, destroyed), key file of configuration string, unaligned I/O, mounted volume not closed, benchmark (`sim-env/tests/crypt.lua`) |
 | `fstest: ext2 on crypt` | `fstest` on ext2 in that volume; after the tests the volume is checked by libcryptsetup (`crypt: dnx volume in cryptsetup`: key slots, decrypted data checked by `e2fsck`) |
 | `crypt: volume of cryptsetup` | LUKS1 volume formatted by libcryptsetup (aes-xts-plain64, ext2 created on the host) opened by passphrase of standard input, file read; `fstest` on it, checked by `e2fsck` after test (`tools/luks1.py`; skipped without libcryptsetup or libcrypto) |

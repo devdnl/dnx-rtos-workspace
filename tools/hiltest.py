@@ -456,7 +456,10 @@ class Runner:
             self.recover()
             return
 
-        port = self.cfg.get("features", "usb_host_port", fallback="hs")
+        config = "port=" + self.cfg.get("features", "usb_host_port", fallback="hs")
+        extra = self.cfg.get("features", "usb_host_config", fallback="").strip()
+        if extra:
+            config += "," + extra
         tests = [("read", self.cfg.getint("features", "usb_host_kib", fallback=8192))]
         write = self.cfg.getint("features", "usb_host_write_kib", fallback=0)
         if write:
@@ -464,7 +467,7 @@ class Runner:
 
         done = []
         try:
-            for minor, args in ((0, "/dev/usbh -c port=" + port), (33, "/dev/usbdisk0")):
+            for minor, args in ((0, "/dev/usbh -c " + config), (33, "/dev/usbdisk0")):
                 ok, out = self.console.run("modprobe -i USBH 0 %d %s" % (minor, args))
                 assert ok and "initialized" in out, "driver not initialized (see dmesg in the log)"
                 done.insert(0, minor)

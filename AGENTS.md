@@ -459,8 +459,8 @@ Notes:
   `kernel/AGENTS.md`); then commit the submodule pointer in the workspace.
 - `siminit` connects `--disk 1..3` (raw `/dev/hostdiskN`) as `PART` disks
   `/dev/sda..sdc` with partition nodes from GPT/MBR (`/dev/sdXn`, named GPT
-  partitions `/dev/sdX-<name>`) and mounts FAT/ext4 in `/mnt/sdXn` (or whole
-  disk in `/mnt/sdX`). Test disk `sdb` is GPT (`write_gpt()` of `simtest.py`),
+  partitions `/dev/sdX-<name>`) and mounts FAT/ext4 in `/mnt/sdXn` (disk
+  without partition table: whole disk in `/mnt/sdX1`). Test disk `sdb` is GPT (`write_gpt()` of `simtest.py`),
   `sda` is MBR, disk 5 is empty (`part.lua`: `fdisk`), disk 6 is divided
   into areas for `mkext` (`MKEXT_AREAS` of `simtest.py`), disk 7 is the card
   of SDMMC 0 (`host_disk=7`), disk 8 is the encrypted volume of `crypt.lua`

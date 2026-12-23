@@ -133,13 +133,21 @@ serial port, the disks only by an udev rule), e.g. `/etc/udev/rules.d/99-dnx-usb
 
 `ID_MM_DEVICE_IGNORE` stops ModemManager (AT commands sent to the serial port), `UDISKS_IGNORE`
 stops automatic mounting of the disks. Then `sudo udevadm control --reload-rules` and reconnect the
-cable.
+cable. The desktop does not show disks of the board (vendor 1209, product 0001) at all when
+`UDISKS_IGNORE` is set: remove this rule to use the board as an ordinary pendrive.
 
 ## USB host
 
-`usb: host disk` (feature `usb_host`) uses a pendrive connected to the board: STM32H747I-DISC1, connector
-CN1 with an OTG adapter (micro-AB, ID pin to ground). It is the connector of the USB device tests, so set
-`usb_device = no` for this run. LED LD7 shows that the board supplies the pendrive, LD5 overcurrent.
+`usb: host disk` (feature `usb_host`) uses a pendrive connected to the board by an OTG adapter (micro-AB,
+ID pin to ground):
+
+| Board | `usb_host_port = fs` | `usb_host_port = hs` |
+|-------|----------------------|----------------------|
+| STM32H747I-DISC1 | - | CN1 (LED LD7: the board supplies the pendrive, LD5: overcurrent) |
+| STM32F746G-DISCO | CN13, `usb_host_config = vbus_port=3,vbus_pin=5,vbus_low=1` | CN12 |
+
+The host and the device tests cannot use the same connector in one run (set `usb_device = no`).
+`usb_host_config` are additional keys of the driver configuration.
 
 The test initializes the `USBH` driver (minor 0 and disk 33), waits for the pendrive, reads the first
 `usb_host_kib` KiB twice and compares both reads. With `usb_host_write_kib` data after the first 32 KiB is

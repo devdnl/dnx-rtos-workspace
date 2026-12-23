@@ -248,8 +248,9 @@ static bool mount_device(const char *dev, const char *mnt)
  *        option (raw device /dev/hostdiskN). Disk /dev/sdX and its partitions
  *        are created according to the partition table (GPT or MBR): /dev/sdX1..,
  *        named GPT partitions /dev/sdX-<name>. Partitions are mounted in the
- *        /mnt/sdX1.. folders. If disk has not partitions then entire disk is
- *        mounted in the /mnt/sdX folder.
+ *        /mnt/sdX1.. folders. Disk without partition table has
+ *        partition 1 on the entire disk. If no partition can be mounted then
+ *        entire disk is mounted in the /mnt/sdX folder.
  *
  * @param disk          host disk number
  */

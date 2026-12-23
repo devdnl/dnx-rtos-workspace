@@ -2555,6 +2555,22 @@ class TestRunner:
                 shell("umount /mnt/usb", timeout=60)
                 check(b"FILE3" in dev.luns[0].data, True, "file of other disk")
 
+            # disks without partition table: partition 1 is the whole disk
+            for fs, names in (("fatfs", ("mkfs.fat", "mkfs.vfat")), ("ext4fs", ("mkfs.ext4",))):
+                mkfs = find_tool(*names)
+                if mkfs:
+                    path = os.path.join(hostfs, "usbh.img")
+                    with open(path, "wb") as f:
+                        f.truncate(size)
+                    subprocess.run([mkfs, path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    with open(path, "rb") as f:
+                        exchange(bytearray(f.read()))
+                    os.remove(path)
+                    shell("mount /dev/usb1 %s /mnt/usb" % fs)
+                    shell("cp /etc/passwd /mnt/usb/whole; sync")
+                    shell("cat /mnt/usb/whole", "root")
+                    shell("umount /mnt/usb", timeout=60)
+
             # partition is opened and closed when it is read by other process
             shell("modprobe -i PART 20 2 /dev/usb2 -c path=/dev/usbdisk0,part=1", "initialized")
             shell("dd if=/dev/usb1 of=/dev/null bs=512 count=10000 > /run/dd.log &")
