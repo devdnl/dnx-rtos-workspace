@@ -280,7 +280,7 @@ Notes:
   USB host (`tools/usbip_host.py`), Linux attaches it by `usbip attach`.
 - `--usbip-attach [<ip>:]<port>[/<busid>]` connects a device of the USB/IP server
   to the USB host (`usbh/posix`, USBH driver, client in `host.c`): simulated
-  pendrive of tests `usbh: ...` (`tools/usbip_device.py`, faults of the device by
+  pendrive, serial adapters, keyboards and mice of tests `usbh: ...` (`tools/usbip_device.py`, faults of the device by
   `fault()`) or a device of Linux exported by `usbipd`.
 - `--tap <name>` connects `eth/posix` (`/dev/eth`, frames via
   `/dev/net/tun`, software MAC filter) to the host TAP interface; `siminit`

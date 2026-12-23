@@ -8,7 +8,11 @@
 
          UsbipDevice is a minimal server of the USB/IP protocol with one device:
          mass storage (bulk-only transport, SCSI commands) on data in memory.
-         Class works in own threads, the device is connected when the server is
+         UsbipFunctions is a device with serial ports (SerialPort: CDC-ACM and
+         adapters FTDI, CP210x, CH340, PL2303, received data is sent back) and HID
+         interfaces (HidInterface: reports are sent by the test), XboxPad: gamepad
+         with Xbox 360 protocol.
+         Classes work in own threads, the device is connected when the server is
          started and disconnected when it is stopped. Faults of the device are
          set by the test (method fault).
 
@@ -67,8 +71,9 @@ class Lun:
 
 class UsbipDevice:
     def __init__(self, luns, vid=0x0951, pid=0x1666, strings=("Kingston", "DataTraveler 3.0", "E0D55EA5"),
-                 speed="high"):
+                 speed="high", release=0x0100):
         self.luns = luns
+        self.release = release
         self.vid, self.pid, self.strings, self.speed = vid, pid, strings, speed
         self.faults = []  # [(command, kind, count)]
         self.log = []     # executed commands (operation codes)
@@ -76,6 +81,8 @@ class UsbipDevice:
         self.resets = 0   # bulk-only resets
         self.errors = []  # protocol errors of the host
         self.lock = threading.Lock()
+        self.send_lock = threading.RLock()
+        self.pending = {}  # requests of IN endpoints without response: endpoint -> [(sequence number, length)]
         self.listener = None
         self.sock = None
         self.thread = None
@@ -132,12 +139,11 @@ class UsbipDevice:
     def _descriptor(self, dtype, index):
         bulk = 512 if self.speed == "high" else 64
         if dtype == 1:
-            return struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, self.vid, self.pid, 0x0100,
+            return struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, self.vid, self.pid, self.release,
                                *(i + 1 if s else 0 for i, s in enumerate(self.strings)), 1)
         if dtype == 2:
-            body = struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 2, 8, 6, 0x50, 0)
-            body += struct.pack("<BBBBHB", 7, 5, 0x81, 2, bulk, 0) + struct.pack("<BBBBHB", 7, 5, 0x02, 2, bulk, 0)
-            return struct.pack("<BBHBBBBB", 9, 2, 9 + len(body), 1, 1, 0, 0x80, 100) + body
+            count, body = self._interfaces(bulk)
+            return struct.pack("<BBHBBBBB", 9, 2, 9 + len(body), count, 1, 0, 0x80, 100) + body
         if dtype == 3:
             if index == 0:
                 return bytes((4, 3, 9, 4))
@@ -146,8 +152,13 @@ class UsbipDevice:
                 return bytes((2 + len(text), 3)) + text
         return None
 
+    # number and descriptors of interfaces
+    def _interfaces(self, bulk):
+        return 1, (struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 2, 8, 6, 0x50, 0) +
+                   struct.pack("<BBBBHB", 7, 5, 0x81, 2, bulk, 0) + struct.pack("<BBBBHB", 7, 5, 0x02, 2, bulk, 0))
+
     # control request: (status, data)
-    def _control(self, setup, _data):
+    def _control(self, setup, data):
         rtype, request, value, index, length = struct.unpack("<BBHHH", setup)
         if (rtype, request) == (0x80, 6):
             desc = self._descriptor(value >> 8, value & 0xFF)
@@ -160,6 +171,9 @@ class UsbipDevice:
         if (rtype, request) == (0x02, 1):
             self.stalled.discard(index)
             return 0, b""
+        return self._class_request(rtype, request, value, index, length, data)
+
+    def _class_request(self, rtype, request, _value, _index, _length, _data):
         if (rtype, request) == (0xA1, 0xFE):
             return 0, bytes((len(self.luns) - 1,))
         if (rtype, request) == (0x21, 0xFF):
@@ -265,8 +279,8 @@ class UsbipDevice:
         lun.sense = INVALID_COMMAND
         return False
 
-    # transfer of bulk endpoint: (status, data), None: no response
-    def _bulk(self, is_in, length, data):
+    # transfer of bulk or interrupt endpoint: (status, data), None: no response
+    def _transfer(self, _ep, is_in, length, data):
         if self.hung:
             return None
         if not is_in:
@@ -329,6 +343,18 @@ class UsbipDevice:
             data += part
         return data
 
+    # state after connection to the host
+    def _connected(self):
+        self.hung = False
+        self._bot_reset()
+        for lun in self.luns:
+            lun.sense = NO_SENSE
+            lun.attention = MEDIUM_CHANGED if lun.data is not None else None
+
+    def _reply(self, sock, seq, status, count, data=b""):
+        with self.send_lock:
+            sock.sendall(struct.pack(">IIIIIiI20x", 3, seq, 0, 0, 0, status, count) + data)
+
     def _session(self, sock):
         _, code, _ = struct.unpack(">HHI", self._recv(sock, 8))
         busid = self._recv(sock, 32).rstrip(b"\0")
@@ -338,15 +364,13 @@ class UsbipDevice:
 
         self.connections += 1
         self.stalled = set()
-        self.hung = False
-        self._bot_reset()
-        for lun in self.luns:
-            lun.sense = NO_SENSE
-            lun.attention = MEDIUM_CHANGED if lun.data is not None else None
+        with self.send_lock:
+            self.pending = {}
+        self._connected()
 
         sock.sendall(struct.pack(">HHI", 0x0111, 3, 0) +
                      struct.pack(">256s32sIIIHHHBBBBBB", b"/sys/devices/test", b"1-1", 1, 7,
-                                 {"low": 1, "full": 2, "high": 3}[self.speed], self.vid, self.pid, 0x100, 0, 0, 0, 0,
+                                 {"low": 1, "full": 2, "high": 3}[self.speed], self.vid, self.pid, self.release, 0, 0, 0, 0,
                                  1, 1))
 
         while True:
@@ -355,12 +379,264 @@ class UsbipDevice:
             if devid != 0x00010007:
                 self.errors.append("device ID %08X" % devid)
             if cmd == 2:
-                sock.sendall(struct.pack(">IIIIIi24x", 4, seq, 0, 0, 0, ECONNRESET))
+                unlinked = struct.unpack(">I", hdr[20:24])[0]
+                with self.send_lock:
+                    for requests in self.pending.values():
+                        requests[:] = [r for r in requests if r[0] != unlinked]
+                    sock.sendall(struct.pack(">IIIIIi24x", 4, seq, 0, 0, 0, ECONNRESET))
                 continue
             data = b"" if is_in else self._recv(sock, length)
-            result = self._control(hdr[40:48], data) if ep == 0 else self._bulk(bool(is_in), length, data)
-            if result is None:
-                continue
-            status, reply = result
-            count = len(reply) if is_in else (length if status == 0 else 0)
-            sock.sendall(struct.pack(">IIIIIiI20x", 3, seq, 0, 0, 0, status, count) + reply)
+            with self.send_lock:
+                result = self._control(hdr[40:48], data) if ep == 0 else self._transfer(ep, bool(is_in), length, data)
+                if result is None:
+                    if is_in:
+                        self.pending.setdefault(ep, []).append((seq, length))
+                    continue
+                status, reply = result
+                self._reply(sock, seq, status, len(reply) if is_in else (length if status == 0 else 0), reply)
+
+
+# serial port, kind: acm, ftdi, cp210x, ch34x, pl2303
+class SerialPort:
+    IDS = {"acm": (0x0483, 0x5740, 0x0200), "ftdi": (0x0403, 0x6001, 0x0600), "cp210x": (0x10C4, 0xEA60, 0x0100),
+           "ch34x": (0x1A86, 0x7523, 0x0264), "pl2303": (0x067B, 0x23A3, 0x0100)}
+
+    def __init__(self, kind):
+        self.kind = kind
+        self.settings = {}  # last values set by the host: baud, format, lines
+        self.requests = 0   # number of requests which change settings
+        self.echo = True
+        self.received = bytearray()
+        self.queue = bytearray()
+
+    def open(self, itf, ep):
+        self.itf, self.ep = itf, ep
+        self.settings, self.queue = {}, bytearray()
+
+    def interfaces(self):
+        return 2 if self.kind == "acm" else 1
+
+    def descriptors(self, bulk):
+        notif = struct.pack("<BBBBHB", 7, 5, 0x80 | (self.ep + 1), 3, 8, 16)
+        data = (struct.pack("<BBBBHB", 7, 5, self.ep, 2, bulk, 0) +
+                struct.pack("<BBBBHB", 7, 5, 0x80 | self.ep, 2, bulk, 0))
+        if self.kind == "acm":
+            return (struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 1, 2, 2, 0, 0) + bytes((5, 0x24, 0, 0x10, 1)) +
+                    bytes((5, 0x24, 1, 0, self.itf + 1)) + bytes((4, 0x24, 2, 6)) +
+                    bytes((5, 0x24, 6, self.itf, self.itf + 1)) + notif +
+                    struct.pack("<BBBBBBBBB", 9, 4, self.itf + 1, 0, 2, 10, 0, 0, 0) + data)
+        if self.kind == "ch34x":
+            return struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 3, 0xFF, 1, 2, 0) + data + notif
+        if self.kind == "pl2303":
+            return struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 3, 0xFF, 0, 0, 0) + notif + data
+        return struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 2, 0xFF, 0xFF if self.kind == "ftdi" else 0,
+                           0xFF if self.kind == "ftdi" else 0, 0) + data
+
+    def _set(self, **values):
+        self.settings.update(values)
+        self.requests += 1
+        return 0, b""
+
+    # (status, data), None: request of other function
+    def request(self, rtype, request, value, index, length, data):
+        if self.kind == "acm" and rtype == 0x21 and index == self.itf:
+            if request == 0x20:
+                baud, stop, parity, bits = struct.unpack("<IBBB", data)
+                return self._set(baud=baud, format=(bits, parity, stop))
+            if request == 0x22:
+                return self._set(lines=value & 3)
+        if self.kind == "pl2303":
+            if (rtype, request) == (0x21, 0x20):
+                baud, stop, parity, bits = struct.unpack("<IBBB", data)
+                return self._set(baud=baud, format=(bits, parity, stop))
+            if (rtype, request) == (0x21, 0x22):
+                return self._set(lines=value & 3)
+            if rtype in (0x40, 0xC0):
+                return 0, bytes(length) if rtype == 0xC0 else b""
+        if self.kind == "ftdi" and rtype == 0x40:
+            if request == 3:  # 3 MHz clock, divisor with fraction
+                fraction = (0, 4, 2, 1, 3, 5, 6, 7)[(value >> 14) | ((index & 1) << 2)]
+                return self._set(baud=round(3000000 / ((value & 0x3FFF) + fraction / 8)))
+            if request == 4:
+                return self._set(format=(value & 0xFF, (value >> 8) & 7, (value >> 11) & 3))
+            if request == 1:
+                return self._set(lines=value & 3)
+            return 0, b""
+        if self.kind == "cp210x" and rtype == 0x41:
+            if request == 0x1E:
+                return self._set(baud=struct.unpack("<I", data)[0])
+            if request == 3:
+                return self._set(format=(value >> 8, (value >> 4) & 15, value & 15))
+            if request == 7:
+                return self._set(lines=value & 3)
+            return 0, b""
+        if self.kind == "ch34x":
+            if (rtype, request) == (0xC0, 0x5F):
+                return 0, b"\x31\x00"[:length]
+            if (rtype, request) == (0x40, 0x9A) and value == 0x1312:
+                clock = (11719, 93750, 750000, 6000000)[index & 3]
+                return self._set(baud=round(clock / (256 - (index >> 8))))
+            if (rtype, request) == (0x40, 0x9A) and value == 0x2518:
+                parity = {0x00: 0, 0x08: 1, 0x18: 2, 0x28: 3, 0x38: 4}[index & 0x38]
+                return self._set(format=((index & 3) + 5, parity, 2 if index & 4 else 0))
+            if (rtype, request) == (0x40, 0xA4):
+                return self._set(lines=((~value >> 5) & 1) | ((~value >> 5) & 2))
+            if rtype == 0x40:
+                return 0, b""
+        return None
+
+    # data for IN request, None: nothing to send
+    def data_in(self, length):
+        if not self.queue:
+            return None
+        if self.kind == "ftdi":
+            length = min(length, 64) - 2
+        part = bytes(self.queue[:length])
+        del self.queue[:length]
+        return (b"\x01\x60" if self.kind == "ftdi" else b"") + part
+
+    def data_out(self, data):
+        self.received += data
+        if self.echo:
+            self.queue += data
+
+
+# HID interface, protocol: 0 none, 1 boot keyboard, 2 boot mouse
+class HidInterface:
+    def __init__(self, report_descriptor, protocol=0, packet=8, descriptor_available=True):
+        self.report_descriptor, self.protocol, self.packet = report_descriptor, protocol, packet
+        self.descriptor_available = descriptor_available
+        self.leds = None
+        self.boot = False
+        self.queue = []
+
+    def open(self, itf, ep):
+        self.itf, self.ep = itf, ep
+        self.leds, self.boot, self.queue = None, False, []
+
+    def interfaces(self):
+        return 1
+
+    def descriptors(self, _bulk):
+        return (struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 1, 3, 1 if self.protocol else 0, self.protocol, 0) +
+                struct.pack("<BBHBBBH", 9, 0x21, 0x0111, 0, 1, 0x22, len(self.report_descriptor)) +
+                struct.pack("<BBBBHB", 7, 5, 0x80 | self.ep, 3, self.packet, 10))
+
+    def request(self, rtype, request, value, index, length, data):
+        if index != self.itf:
+            return None
+        if (rtype, request, value) == (0x81, 6, 0x2200):
+            return (0, self.report_descriptor[:length]) if self.descriptor_available else (EPIPE, b"")
+        if (rtype, request) == (0x21, 0x0A):  # SET_IDLE: optional
+            return EPIPE, b""
+        if (rtype, request) == (0x21, 0x0B):
+            self.boot = value == 0
+            return 0, b""
+        if (rtype, request) == (0x21, 0x09) and value >> 8 == 2:
+            self.leds = data
+            return 0, b""
+        return None
+
+    def data_in(self, _length):
+        return self.queue.pop(0) if self.queue else None
+
+    def data_out(self, _data):
+        pass
+
+
+# gamepad with Xbox 360 protocol, reports are sent after the start request
+class XboxPad:
+    def __init__(self):
+        self.started = False
+        self.commands = []
+        self.queue = []
+
+    def open(self, itf, ep):
+        self.itf, self.ep = itf, ep
+        self.started, self.commands, self.queue = False, [], []
+
+    def interfaces(self):
+        return 2
+
+    def descriptors(self, _bulk):
+        def endpoint(ep, interval):
+            return struct.pack("<BBBBHB", 7, 5, ep, 3, 32, interval)
+
+        return (struct.pack("<BBBBBBBBB", 9, 4, self.itf, 0, 2, 0xFF, 0x5D, 1, 0) +
+                bytes.fromhex("1121000101258114000000001302080000") +
+                endpoint(0x80 | self.ep, 4) + endpoint(self.ep, 8) +
+                struct.pack("<BBBBBBBBB", 9, 4, self.itf + 1, 0, 1, 0xFF, 0x5D, 2, 0) +  # chatpad
+                bytes.fromhex("092100010122820700") + endpoint(0x80 | (self.ep + 1), 16))
+
+    def request(self, rtype, request, value, index, length, _data):
+        if (rtype, request, value, index) == (0xC1, 1, 0x0100, 0):
+            self.started = True
+            return 0, bytes(length)
+        return None
+
+    def data_in(self, _length):
+        return self.queue.pop(0) if self.queue and self.started else None
+
+    def data_out(self, data):
+        self.commands.append(data)
+
+
+class UsbipFunctions(UsbipDevice):
+    def __init__(self, functions, strings=("dnx RTOS", "Test device", "1"), **args):
+        super().__init__([], strings=strings, **args)
+        self.functions = functions
+
+    def _connected(self):
+        self.hung = False
+        itf, ep = 0, 1
+        for f in self.functions:
+            f.open(itf, ep)
+            itf += f.interfaces()
+            ep += 2
+
+    def _interfaces(self, bulk):
+        itf, ep, body = 0, 1, b""
+        for f in self.functions:
+            f.itf, f.ep = itf, ep
+            body += f.descriptors(bulk)
+            itf += f.interfaces()
+            ep += 2
+        return itf, body
+
+    def _class_request(self, rtype, request, value, index, length, data):
+        for f in self.functions:
+            result = f.request(rtype, request, value, index, length, data)
+            if result is not None:
+                return result
+        self.errors.append("request %02X %02X value %04X index %04X" % (rtype, request, value, index))
+        return EPIPE, b""
+
+    def _transfer(self, ep, is_in, length, data):
+        for f in self.functions:
+            if f.ep == ep:
+                if is_in:
+                    reply = f.data_in(length)
+                    return None if reply is None else (0, reply)
+                f.data_out(data)
+                self._send_pending(f)
+                return 0, b""
+        return None  # notifications
+
+    def _send_pending(self, f):
+        with self.send_lock:
+            requests = self.pending.get(f.ep, [])
+            while requests:
+                reply = f.data_in(requests[0][1])
+                if reply is None:
+                    break
+                self._reply(self.sock, requests.pop(0)[0], 0, len(reply), reply)
+
+    # report of HID interface, data of serial port
+    def send(self, function, *data):
+        with self.send_lock:
+            for d in data:
+                if isinstance(function.queue, list):
+                    function.queue.append(bytes(d))
+                else:
+                    function.queue += d
+            self._send_pending(function)

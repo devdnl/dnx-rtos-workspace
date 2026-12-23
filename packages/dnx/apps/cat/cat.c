@@ -37,6 +37,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <dnx/misc.h>
 #include <ctype.h>
@@ -178,6 +179,13 @@ static void read_file(const char *filename)
         errno = 0;
         FILE *file = fopen(filename, "r");
 
+        /* devices (e.g. serial port): received data is shown at once, not when the buffer is full */
+        struct stat st;
+        if (file and (fstat(fileno(file), &st) == 0) and S_ISCHR(st.st_mode)) {
+                ioctl(fileno(file), IOCTL_VFS__NON_STRICT_RD_MODE);
+                setvbuf(file, NULL, _IONBF, 0);
+        }
+
         while (file) {
                 char *str = global->buffer;
 
@@ -208,6 +216,8 @@ static void read_file(const char *filename)
 
                                 n -= len;
                         }
+
+                        fflush(stdout);
                 }
         }
 

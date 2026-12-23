@@ -60,7 +60,7 @@ import sys
 
 # binary interface (kernel/src/include/drivers/drvset.h, kernel/ksymtab.h, kernel/kvectors.h)
 DRVSET_MAGIC = 0x53565244
-DRVSET_HEADER_VERSION = 1
+DRVSET_HEADER_VERSION = 2
 DRVSET_HEADER = '<IHHIIIIIIIIIIIIIIII'  # 72 bytes
 DRVSET_FIELDS = ('magic', 'header_version', 'ksymtab_version', 'ksymtab_count', 'image_size', 'data_load',
                  'data_start', 'data_end', 'bss_start', 'bss_end', 'modules', 'modules_count', 'irq_table',

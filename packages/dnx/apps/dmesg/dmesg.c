@@ -38,6 +38,7 @@ Brief   System log reader
 #include <stdint.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <string.h>
 #include <dnx/misc.h>
 #include <dnx/os.h>
 #include <sys/ioctl.h>
@@ -85,31 +86,37 @@ PROGRAM_PARAMS(dmesg, STACK_SIZE_1K);
 int main(int argc, char *argv[])
 {
         bool clear = false;
-        bool loop = false;
+        bool print = true;
+        bool follow = false;
 
         for (int i = 1; i < argc; i++) {
-                if (isstreq(argv[i], "-h") || isstreq(argv[i], "--help")) {
+                if (isstreq(argv[i], "-h") or isstreq(argv[i], "--help")) {
                         printf("Usage: %s [options]\n\n", argv[0]);
                         puts("Options:");
-                        puts("  -C, --clear     log clear");
-                        puts("  -h, --help      this help");
-                        puts("  -l,             loop");
-                        return EXIT_FAILURE;
+                        puts("  -C, --clear       clear log (only root)");
+                        puts("  -c, --read-clear  print and clear log (only root)");
+                        puts("  -h, --help        this help");
+                        puts("  -w, --follow      wait for new messages (Ctrl+C - exit)");
+                        return EXIT_SUCCESS;
                 }
 
-                if (isstreq(argv[i], "-C") || isstreq(argv[i], "--help")) {
+                if (isstreq(argv[i], "-C") or isstreq(argv[i], "--clear")) {
                         clear = true;
-                }
+                        print = false;
 
-                if (isstreq(argv[i], "-l")) {
-                        loop = true;
+                } else if (isstreq(argv[i], "-c") or isstreq(argv[i], "--read-clear")) {
+                        clear = true;
+
+                } else if (isstreq(argv[i], "-w") or isstreq(argv[i], "--follow")) {
+                        follow = true;
+
+                } else {
+                        fprintf(stderr, "%s: unknown option '%s'\n", argv[0], argv[i]);
+                        return EXIT_FAILURE;
                 }
         }
 
-        if (clear) {
-                syslog_clear();
-
-        } else {
+        if (print) {
                 struct timeval t = {0, 0};
 
                 ioctl(fileno(stdin), IOCTL_VFS__NON_BLOCKING_RD_MODE);
@@ -121,18 +128,26 @@ int main(int argc, char *argv[])
                                 printf("[%llu.%06lu] %s\n", t.tv_sec, t.tv_usec, str);
                         }
 
-                        if (loop) {
+                        if (follow) {
                                 clearerr(stdin);
                                 int c = getchar();
                                 if (c == ETX) {
-                                        loop = false;
+                                        follow = false;
                                 } else {
                                         msleep(100);
                                 }
                         }
-                } while (loop);
+                } while (follow);
 
                 ioctl(fileno(stdin), IOCTL_VFS__DEFAULT_RD_MODE);
+        }
+
+        if (clear) {
+                int err = syslog_clear();
+                if (err) {
+                        fprintf(stderr, "%s: log is not cleared: %s\n", argv[0], strerror(err));
+                        return EXIT_FAILURE;
+                }
         }
 
         return EXIT_SUCCESS;

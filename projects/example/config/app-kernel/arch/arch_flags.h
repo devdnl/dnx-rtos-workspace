@@ -1237,9 +1237,9 @@ __ENABLE_URANDOM__=_YES_
 #     this:SetFlagValue("__ENABLE_USBD__", "_NO_")
 # end
 #--*/
-#define __ENABLE_USBD__ _YES_
+#define __ENABLE_USBD__ _NO_
 #/*
-__ENABLE_USBD__=_YES_
+__ENABLE_USBD__=_NO_
 #*/
 
 #/*--

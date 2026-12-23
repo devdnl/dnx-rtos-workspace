@@ -475,8 +475,8 @@ class Runner:
             end = time.time() + USB_TIMEOUT
             while True:
                 ok, out = self.console.run("dmesg")
-                m = re.findall(r"USBH: (.* \([0-9A-F]{4}:[0-9A-F]{4}\), (\w+) speed, disks: [1-9][0-9]*)", out)
-                if m:
+                m = re.findall(r"USBH: (.* \([0-9A-F]{4}:[0-9A-F]{4}\), (\w+) speed)", out)
+                if m and re.search(r"USBH: disks: [1-9]", out):
                     break
                 assert time.time() < end, "pendrive not found" + (
                     ": detected, but not configured" if "USBH: device detected" in out else "")

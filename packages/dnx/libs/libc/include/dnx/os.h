@@ -708,7 +708,9 @@ static inline size_t syslog_read(char *str, size_t len, const struct timeval *fr
 /**
  * @brief Function clear system log.
  *
- * The function syslog_clear() clears system log messages.
+ * The function syslog_clear() clears system log messages (only root).
+ *
+ * @return One of errno value (EPERM: the user is not root).
  *
  * @b Example
  * @code
@@ -723,9 +725,9 @@ static inline size_t syslog_read(char *str, size_t len, const struct timeval *fr
    @endcode
  */
 //==============================================================================
-static inline void syslog_clear(void)
+static inline int syslog_clear(void)
 {
-        _libc_syscall(_LIBC_SYS_SYSLOGCLEAR);
+        return _libc_syscall(_LIBC_SYS_SYSLOGCLEAR);
 }
 
 //==============================================================================

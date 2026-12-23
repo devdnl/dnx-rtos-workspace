@@ -382,7 +382,11 @@
 		["__UART_UART1_IRQ_PRIORITY__"]="__CPU_DEFAULT_IRQ_PRIORITY__";
 	};
 	["config/app-kernel/arch/rpcm0/usbh_flags.h"]={
+		["__USBH_HID_INTERFACES__"]="0";
 		["__USBH_MSC_DISKS__"]="1";
+		["__USBH_SERIAL_PORTS__"]="0";
+		["__USBH_SERIAL_RX_BUF_SIZE__"]="256";
+		["__USBH_SERIAL_TX_BUF_SIZE__"]="256";
 	};
 	["config/app-kernel/config.h"]={
 	};

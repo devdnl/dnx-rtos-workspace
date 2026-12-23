@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"breakout candump cansend canstat chmod chown crond crontab cryptotest cryptsetup date dd dialog dmatest dstd ed ethstat fdisk find flashtool fsbench fstest ftpd fwcrypt gpioget gpioset grep gzip head hexdump hexed httpsrv i2cdetect i2cget i2cset id inettest initd invaders iostat keytest kill licenses logger login logread lua luac mc md5sum mdnsd memmon memtest mkeefs mkext mkfifo mkflatfs mknod more mqtt_broker mqtt_pub mqtt_sub mv nano nc owscan passwd perf ps rb sb sha256sum shutdown siminit snake sntpd spitool storinit su sudo sync syslogd tail tar tcl telnetd tetris time tmux top touch ttyread tuidemo tuyactl udstest uname uptime usbdevkbd usbdevmouse wc whoami\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"breakout candump cansend canstat chmod chown crond crontab cryptotest cryptsetup date dd dialog dmatest dstd ed ethstat fdisk find flashtool fsbench fstest ftpd fwcrypt gpioget gpioset grep gzip head hexdump hexed httpsrv i2cdetect i2cget i2cset id inettest initd invaders iostat keytest kill licenses logger login logread lua luac mc md5sum mdnsd memmon memtest mkeefs mkext mkfifo mkflatfs mknod more mqtt_broker mqtt_pub mqtt_sub mv nano nc owscan passwd perf ps rb sb sha256sum shutdown siminit snake sntpd spitool storinit su sudo sync syslogd tail tar tcl telnetd tetris time tmux top touch ttyread tuidemo tuyactl udstest uname uptime usbdevkbd usbdevmouse usbinput wc whoami\"";
 		["__PROGRAMS_STACK_LIST__"]="\"\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
@@ -683,7 +683,11 @@
 		["__USBD_MSC_LUNS__"]="0";
 	};
 	["config/app-kernel/arch/stm32f1/usbh_flags.h"]={
+		["__USBH_HID_INTERFACES__"]="0";
 		["__USBH_MSC_DISKS__"]="1";
+		["__USBH_SERIAL_PORTS__"]="0";
+		["__USBH_SERIAL_RX_BUF_SIZE__"]="256";
+		["__USBH_SERIAL_TX_BUF_SIZE__"]="256";
 	};
 	["config/app-kernel/arch/stm32f1/wdg_flags.h"]={
 		["__WDG_CLK_DIVIDER__"]="256";

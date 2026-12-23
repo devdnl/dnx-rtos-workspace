@@ -1367,8 +1367,12 @@
 		["__USBD_MSC_LUNS__"]="1";
 	};
 	["config/app-kernel/arch/stm32h7/usbh_flags.h"]={
+		["__USBH_HID_INTERFACES__"]="0";
 		["__USBH_HIGH_SPEED__"]="_YES_";
 		["__USBH_MSC_DISKS__"]="1";
+		["__USBH_SERIAL_PORTS__"]="0";
+		["__USBH_SERIAL_RX_BUF_SIZE__"]="1024";
+		["__USBH_SERIAL_TX_BUF_SIZE__"]="1024";
 	};
 	["config/app-kernel/config.h"]={
 	};
