@@ -9,6 +9,7 @@ it (e.g. `tools/appset/README.md`), documentation of a driver is in its
 |---|---|
 | [crypt.md](crypt.md) | Encrypted volumes LUKS1 (CRYPT driver, `cryptsetup`): preparing a volume on Linux or on the device, keys, opening at start, header backup |
 | [fwcrypt.md](fwcrypt.md) | Encrypted and signed firmware files (`tools/fwcrypt.py`, library and program `fwcrypt`): keys, usage on PC and device, file format |
+| [usb.md](usb.md) | USB host (`USBH`: pendrives, serial adapters, keyboards, mice, gamepads) and device (`USBD`: serial port, HID, disks): configuration, examples, problems |
 
 Other documentation of the workspace:
 
