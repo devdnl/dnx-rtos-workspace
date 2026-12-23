@@ -92,7 +92,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(top, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(top, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions
@@ -163,18 +163,18 @@ static int print_process(int lines)
                 global->pstat.queue_count + global->pstat.semaphores_count + global->pstat.socket_count;
 
         // width of columns before command (without color sequences)
-        int width = snprintf(NULL, 0, "%3d %5u %2d %7u %5d %4d %s %5u %2d %3d ", global->pstat.pid,
+        int width = snprintf(NULL, 0, "%3d %5u %2d %7u %6u %4d %s %5u %2d %3d ", global->pstat.pid,
                 (uint)global->pstat.uid, global->pstat.priority, (uint)global->pstat.memory_usage,
-                global->pstat.stack_size, stack_max_usage_percent, cpu_load_str,
+                (uint)global->pstat.stack_size, stack_max_usage_percent, cpu_load_str,
                 global->pstat.syscalls_per_sec, global->pstat.threads_count, resources);
 
         int cmd_max = max(global->cols - 1 - width, 1);
         const char *cmd = global->pstat.cmdline_buf;
         int printed = 0;
 
-        printf("%s%3d %5u %2d %7u %5d %s%4d%s %s %5u %2d %3d ", fmtbegin, global->pstat.pid,
+        printf("%s%3d %5u %2d %7u %6u %s%4d%s %s %5u %2d %3d ", fmtbegin, global->pstat.pid,
                 (uint)global->pstat.uid, global->pstat.priority, (uint)global->pstat.memory_usage,
-                global->pstat.stack_size, stack_color, stack_max_usage_percent, VT100_RESET_ATTRIBUTES,
+                (uint)global->pstat.stack_size, stack_color, stack_max_usage_percent, VT100_RESET_ATTRIBUTES,
                 cpu_load_str, global->pstat.syscalls_per_sec, global->pstat.threads_count, resources);
 
         // command: one line (truncated) or lines of full command under column CMD
@@ -233,8 +233,8 @@ static int print_threads(int lines)
                                 stack_color = VT100_FONT_COLOR_YELLOW;
                         }
 
-                        printf("          %2d         %5d %s%4d%s %3d.%d %5u %2d" VT100_ERASE_LINE_END "\n",
-                                stat.priority, stat.stack_size, stack_color, stack_max_usage_percent,
+                        printf("          %2d         %6u %s%4d%s %3d.%d %5u %2d" VT100_ERASE_LINE_END "\n",
+                                stat.priority, (uint)stat.stack_size, stack_color, stack_max_usage_percent,
                                 VT100_RESET_ATTRIBUTES, stat.CPU_load / 10, stat.CPU_load % 10,
                                 stat.syscalls_per_sec, stat.tid);
                         printed++;
@@ -286,8 +286,8 @@ static void print_screen(const char *name)
         printf(VT100_ERASE_LINE_END "\n");
 
         printf(VT100_FONT_COLOR_BLACK VT100_BACK_COLOR_WHITE
-                "PID   UID PR   MEMBS STSLV %%STU  %%CPU  SCPS TH RES CMD%*s" VT100_RESET_ATTRIBUTES "\n",
-                max(global->cols - 1 - 54, 0), "");
+                "PID   UID PR   MEMBS  STKSZ %%STU  %%CPU  SCPS TH RES CMD%*s" VT100_RESET_ATTRIBUTES "\n",
+                max(global->cols - 1 - 55, 0), "");
 
         // number of processes, first shown process is limited to the end of list
         global->pstat.cmdline_buf = global->cmdline;

@@ -53,12 +53,18 @@ help ::
 # appset of the single application mode test (one program: minitest)
 SIM_MINI_APPSET_DIR ?= $(PROJECT_DIR)/appset/mini
 
+# stack depth of programs in test-sim (__PROGRAMS_STACK_LIST__ of appset configurations is
+# overridden): values of the simulator configuration and program stacktest of the test appset
+SIM_TEST_STACK_LIST ?= $(strip $(shell sed -n 's/^__PROGRAMS_STACK_LIST__="\(.*\)"/\1/p' \
+                       $(call config_dir,$(SIM_APPSET_CONFIG))/programs/programs_flags.h) stacktest=-50%)
+
 # the simulator is built by make called again (the test appset added to SIM_APPSETS, appset rules
 # are created when the Makefile is read)
 .PHONY : test-sim
 test-sim :
 	@$(MAKE) --no-print-directory -f $(THIS_MAKEFILE) build-sim build-sim-drvset \
-	         SIM_APPSETS="$(strip $(SIM_APPSETS) sim-env/testappset)"
+	         SIM_APPSETS="$(strip $(SIM_APPSETS) sim-env/testappset)" \
+	         __PROGRAMS_STACK_LIST__="$(SIM_TEST_STACK_LIST)"
 	@$(call check_drvset, $(SIM_DRVSET_DIR), $(SIM_KERNEL_CONFIG), $(SIM_DRVSET_CONFIG), sim-drvset, $(TARGET_DIR_NAME)/dnx-sim)
 	@$(PYTHON3) tools/simtest.py --sim $(TARGET_DIR_NAME)/dnx-sim --rom $(TARGET_DIR_NAME)/$(SIM_ROMFS_CONFIG).bin\
 	 --drvset $(TARGET_DIR_NAME)/sim-drvset.bin --log $(TARGET_DIR_NAME)/simtest.log $(SIMTEST_OPTS)

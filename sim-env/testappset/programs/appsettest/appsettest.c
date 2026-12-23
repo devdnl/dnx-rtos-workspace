@@ -114,7 +114,7 @@ static const test_t TESTS[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(appsettest, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(appsettest, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions
@@ -211,7 +211,7 @@ static int thread_func(void *arg)
 static const char *test_thread(void)
 {
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };

@@ -105,7 +105,7 @@ static const code_t LEVEL[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(logger, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(logger, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

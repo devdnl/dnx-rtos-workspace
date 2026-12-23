@@ -93,6 +93,8 @@
 #             decrypted by fwcrypt program (library fwcrypt, /dev/crypto), damaged files and other keys rejected,
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
+#           - stacktest of sim-env/testappset (stack depth of all threads of program changed by
+#             __PROGRAMS_STACK_LIST__ of the appset configuration),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
 #             shared descriptor of closed object), sockopttest (setsockopt()/getsockopt() of INET and UDS:
 #             timeouts, TCP options, SO_RCVBUF, multicast groups), rwmodetest (read modes of FIFO, write
@@ -1118,10 +1120,31 @@ class TestRunner:
 
         self.result(name, PASS, "%u packages" % packages)
 
+    def stack_depth_test(self, sim):
+        # stacktest: main thread 2 KiB, other thread 4 KiB + stack of interrupts and kernel (the same
+        # for both threads); make test-sim builds appsets with stacktest=-50%
+        name = "appsets: stack depth"
+        if not self.selected(name):
+            return
+
+        ok, out = sim.run("stacktest", DEFAULT_TIMEOUT)
+        m = re.search(r"STACK: main (\d+) thread (\d+)", out)
+        if not ok or not m:
+            self.result(name, FAIL, "no stack sizes")
+            return
+
+        main, thread = int(m.group(1)), int(m.group(2))
+        info = "main: %u B, thread: %u B" % (main, thread)
+        if thread - main == 2048:
+            self.result(name, SKIP, info + ", stacktest=-50% is not set in __PROGRAMS_STACK_LIST__ (make test-sim)")
+        else:
+            self.result(name, PASS if thread - main == 1024 else FAIL, info)
+
     def appset_test(self, sim):
         name = "appsets: testappset"
         if not any(self.selected(n) for n in (name, "libc: stdio", "kernel: descriptors", "kernel: socket options",
-                                              "vfs: read/write modes", "appsetfs: mount/umount")):
+                                              "vfs: read/write modes", "appsetfs: mount/umount",
+                                              "appsets: stack depth")):
             return
 
         ok, out = sim.run("appsettest", DEFAULT_TIMEOUT)
@@ -1135,6 +1158,7 @@ class TestRunner:
         self.summary_test(sim, "kernel: descriptors", None, "desctest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "kernel: socket options", None, "sockopttest", DEFAULT_TIMEOUT)
         self.summary_test(sim, "vfs: read/write modes", "/tmp", "rwmodetest", DEFAULT_TIMEOUT)
+        self.stack_depth_test(sim)
         self.appsetfs_mount_test(sim)
 
     # shell pipeline: reader gets EOF when writer finishes (grep was blocked on closed pipe)

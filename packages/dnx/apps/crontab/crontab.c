@@ -87,7 +87,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS_FLAGS(crontab, STACK_DEPTH_LOW, NULL, PROGRAM_FLAG_PRIVILEGED);
+PROGRAM_PARAMS_FLAGS(crontab, STACK_SIZE_1K, NULL, PROGRAM_FLAG_PRIVILEGED);
 
 /*==============================================================================
   Function definitions

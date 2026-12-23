@@ -154,7 +154,7 @@ static const uint16_t LINE_SCORE[5] = {0, 100, 300, 500, 800};
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(tetris, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(tetris, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

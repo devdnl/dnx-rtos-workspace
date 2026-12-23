@@ -83,7 +83,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Function definitions
 ==============================================================================*/
-PROGRAM_PARAMS(minitest, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(minitest, STACK_SIZE_2K);
 
 //==============================================================================
 /**
@@ -188,7 +188,7 @@ int main(int argc, char *argv[])
 
         // threads, mutex and global variables
         global->mtx = mutex_new(MUTEX_TYPE_NORMAL);
-        thread_attr_t attr = {.stack_depth = STACK_DEPTH_LOW, .priority = PRIORITY_NORMAL, .detached = false};
+        thread_attr_t attr = {.stack_size = STACK_SIZE_1K, .priority = PRIORITY_NORMAL, .detached = false};
         tid_t tid[THREADS];
         for (int i = 0; i < THREADS; i++) {
                 tid[i] = thread_create(worker, &attr, NULL);

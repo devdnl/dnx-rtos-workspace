@@ -66,7 +66,7 @@ GLOBAL_VARIABLES_SECTION {
   Exported object definitions
 ==============================================================================*/
 /* privileged program: effective IDs of root, real IDs of calling user */
-PROGRAM_PARAMS_FLAGS(sudo, STACK_DEPTH_LOW, NULL, PROGRAM_FLAG_PRIVILEGED);
+PROGRAM_PARAMS_FLAGS(sudo, STACK_SIZE_1K, NULL, PROGRAM_FLAG_PRIVILEGED);
 
 /*==============================================================================
   Function definitions

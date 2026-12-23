@@ -126,7 +126,7 @@ static const test_t TESTS[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(stdiotest, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(stdiotest, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions
@@ -813,7 +813,7 @@ static const char *test_threads(void)
 
         static const char CHARS[2] = {'1', '2'};
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };

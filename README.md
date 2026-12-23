@@ -134,6 +134,8 @@ with `Makefile.in` (`initd`, `siminit`, `bootloader`, `PROG_ROOT_<NAME>` is
 set by the build). All programs of the appset are built except programs listed
 in `__PROGRAMS_EXCLUDE_LIST__` of the appset configuration
 (`config/<appset>/programs/programs_flags.h` of the project).
+Stack depth of programs (main thread or all threads) is changed by
+`__PROGRAMS_STACK_LIST__` of the same file, see [tools/appset/README.md](tools/appset/README.md).
 
 Packages are added to and removed from an appset by
 the appset editor `tools/appset/appsetedit.lua` (TUI by the `dialog` program),
@@ -145,7 +147,7 @@ The program name (command) is the name of the `.mk` file or of the program
 directory and can contain `.` and `-` (e.g. `mkfs.eefs`). The program source
 declares it by `PROGRAM_PARAMS(<identifier>, ...)`, where the identifier is
 the name with other characters than letters, digits and `_` replaced by `_`
-(`PROGRAM_PARAMS(mkfs_eefs, STACK_DEPTH_LOW);`).
+(`PROGRAM_PARAMS(mkfs_eefs, STACK_SIZE_1K);`).
 
 The appset directory contains only programs and libraries. All appsets are
 built by the common build base `tools/appset` (Makefile, default

@@ -210,14 +210,21 @@ extern "C" {
 #define S_IFBLK  0060000
 #define S_IFSOCK 0070000
 
-#define STACK_DEPTH_MINIMAL    (64)
-#define STACK_DEPTH_VERY_LOW   (2 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_LOW        (4 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_MEDIUM     (8 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_LARGE      (16 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_VERY_LARGE (32 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_HUGE       (64 * STACK_DEPTH_MINIMAL)
-#define STACK_DEPTH_VERY_HUGE  (128 * STACK_DEPTH_MINIMAL)
+/* stack sizes [B] (see dnx/thread.h) */
+#define STACK_SIZE_256           256
+#define STACK_SIZE_512           512
+#define STACK_SIZE_768           768
+#define STACK_SIZE_1K            1024
+#define STACK_SIZE_1K5           1536
+#define STACK_SIZE_2K            2048
+#define STACK_SIZE_3K            3072
+#define STACK_SIZE_4K            4096
+#define STACK_SIZE_6K            6144
+#define STACK_SIZE_8K            8192
+#define STACK_SIZE_12K           12288
+#define STACK_SIZE_16K           16384
+#define STACK_SIZE_32K           32768
+#define STACK_SIZE_CUSTOM(bytes) (bytes)
 
 #define _GVAR_STRUCT_NAME              global_variables
 #define GLOBAL_VARIABLES_SECTION       struct _GVAR_STRUCT_NAME
@@ -268,10 +275,10 @@ inline void operator delete[](void *ptr, size_t) noexcept
 /* program flags (PROGRAM_PARAMS_FLAGS()) */
 #define PROGRAM_FLAG_PRIVILEGED (1 << 0) /* program runs as root (effective IDs 0), real IDs of caller */
 
-#define PROGRAM_PARAMS_FLAGS(_name_, stack_depth, preffered_app_ram, flags)                            \
+#define PROGRAM_PARAMS_FLAGS(_name_, stack_size, preffered_app_ram, flags)                             \
         static int __main(int argc, char *argv[]);                                                     \
         _PROGMAN_CXX const size_t __builtin_app_##_name_##_gs__ = sizeof(struct _GVAR_STRUCT_NAME);    \
-        _PROGMAN_CXX const size_t __builtin_app_##_name_##_ss__ = stack_depth;                         \
+        _PROGMAN_CXX const size_t __builtin_app_##_name_##_ss__ = stack_size;                          \
         _PROGMAN_CXX const char *const *const __builtin_app_##_name_##_pref_ram__ = preffered_app_ram; \
         _PROGMAN_CXX const uint32_t __builtin_app_##_name_##_flags__ = flags;                          \
         _PROGMAN_CXX int __builtin_app_##_name_##_main(int argc, char *argv[])                         \
@@ -279,10 +286,10 @@ inline void operator delete[](void *ptr, size_t) noexcept
                 return __main(argc, argv);                                                             \
         }
 
-#define PROGRAM_PARAMS(_name_, stack_depth) PROGRAM_PARAMS_FLAGS(_name_, stack_depth, NULL, 0)
+#define PROGRAM_PARAMS(_name_, stack_size) PROGRAM_PARAMS_FLAGS(_name_, stack_size, NULL, 0)
 
-#define PROGRAM_PARAMS_EXTENDED(_name_, stack_depth, preffered_app_ram) \
-        PROGRAM_PARAMS_FLAGS(_name_, stack_depth, preffered_app_ram, 0)
+#define PROGRAM_PARAMS_EXTENDED(_name_, stack_size, preffered_app_ram) \
+        PROGRAM_PARAMS_FLAGS(_name_, stack_size, preffered_app_ram, 0)
 
 #define stdin      (((_libc_app_ctx_t *)(_libc_appctx_get()))->_stdin)
 #define stdout     (((_libc_app_ctx_t *)(_libc_appctx_get()))->_stdout)

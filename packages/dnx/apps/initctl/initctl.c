@@ -50,7 +50,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(initctl, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(initctl, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

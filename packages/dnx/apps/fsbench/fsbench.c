@@ -105,7 +105,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(fsbench, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(fsbench, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

@@ -170,7 +170,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(ftpd, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(ftpd, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions
@@ -1818,7 +1818,7 @@ int main(int argc, char *argv[])
                                                                 thread_attr_t attr;
                                                                 attr.detached = true;
                                                                 attr.priority = 0;
-                                                                attr.stack_depth = STACK_DEPTH_MEDIUM;
+                                                                attr.stack_size = STACK_SIZE_2K;
 
                                                                 // prepare slot before thread start
                                                                 t->socket = new_socket;

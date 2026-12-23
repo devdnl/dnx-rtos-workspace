@@ -66,7 +66,7 @@ static const char *wrong_time_fm = "Wrong time format!";
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(date, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(date, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

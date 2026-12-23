@@ -109,7 +109,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(crond, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(crond, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

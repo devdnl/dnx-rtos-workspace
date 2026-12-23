@@ -58,7 +58,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(mknod, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(mknod, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

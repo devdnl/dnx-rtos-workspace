@@ -84,7 +84,7 @@ int thrd_create(thrd_t *thr, thrd_start_t func, void *arg)
 {
         if (thr && func) {
                 thread_attr_t ATTR = {
-                        .stack_depth = STACK_DEPTH_LOW,
+                        .stack_size = STACK_SIZE_1K,
                         .priority    = PRIORITY_NORMAL,
                         .detached    = false,
                 };

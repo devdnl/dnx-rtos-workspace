@@ -104,7 +104,7 @@ static const char *const FKEY_LABEL[10] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(tuidemo, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(tuidemo, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

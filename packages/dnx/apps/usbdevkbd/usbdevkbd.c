@@ -205,7 +205,7 @@ static const key_seq_t KEY_SEQ[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(usbdevkbd, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(usbdevkbd, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

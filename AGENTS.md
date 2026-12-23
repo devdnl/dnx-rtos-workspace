@@ -517,6 +517,10 @@ both C preprocessor and make**. Rules:
   kernel's default and is not used by the workspace build.
 - Program selection: `__PROGRAMS_EXCLUDE_LIST__` in
   `config/*-appset/programs/programs_flags.h`.
+- Stack size of programs: `__PROGRAMS_STACK_LIST__` in the same file (`dsh=1K5`: main
+  thread, `httpsrv=-50%`, `ftpd=+512` (bytes): all threads of the program, `*=-25%`: all
+  programs without own entry, applied by the kernel,
+  `get_stack_size()` in `process.c`), see `tools/appset/README.md`.
 
 ## Coding style
 
@@ -647,7 +651,7 @@ Programs must not depend on the kernel flag; use the libc flag or the
   all programs found in `programs/` except `__PROGRAMS_EXCLUDE_LIST__`.
   Sources are compiled with absolute paths, `__FILE__` is relative to the
   workspace (`-ffile-prefix-map`).
-- Declare the program with `PROGRAM_PARAMS(<name>, STACK_DEPTH_…);` and an
+- Declare the program with `PROGRAM_PARAMS(<name>, STACK_SIZE_…);` and an
   ordinary `int main(int argc, char *argv[])`. The program name (command) is
   the `.mk`/directory name and may contain `.` and `-` (`mkfs.eefs`); the
   `PROGRAM_PARAMS` identifier is the name with other characters than letters,
@@ -655,7 +659,11 @@ Programs must not depend on the kernel flag; use the libc flag or the
   `PROGRAM_PARAMS_EXTENDED(<name>, stack, preferred RAM)` and
   `PROGRAM_PARAMS_FLAGS(<name>, stack, preferred RAM, flags)` (flag
   `PROGRAM_FLAG_PRIVILEGED`: program runs as root, only for programs that
-  check the caller themselves, like `sudo`) are extended forms. After a
+  check the caller themselves, like `sudo`) are extended forms. Stack sizes
+  (`PROGRAM_PARAMS()`, `thread_attr_t::stack_size`, `STACK_SIZE_256` ...
+  `STACK_SIZE_32K`, `STACK_SIZE_CUSTOM(bytes)`) are in bytes and cover only the
+  code of the thread: the kernel adds stack of interrupts and syscalls;
+  `process_stat()`/`thread_stat()` report whole stacks in bytes. After a
   change of program macros or the program table rebuild appsets from clean
   build directories.
 - **No global or static variables in programs and libraries.** Each program

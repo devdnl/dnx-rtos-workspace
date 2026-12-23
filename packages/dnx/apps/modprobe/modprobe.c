@@ -63,7 +63,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(modprobe, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(modprobe, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

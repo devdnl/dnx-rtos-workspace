@@ -101,7 +101,7 @@ static const multipartparser_callbacks multipart_cbs = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(httpsrv, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(httpsrv, STACK_SIZE_4K);
 
 static const char *config_param = "--config=";
 
@@ -314,7 +314,7 @@ int main(int argc, char *argv[])
                         thread->tid = thread_create(handle_http,
                                 &(thread_attr_t) {
                                         .detached = false,
-                                        .stack_depth = STACK_DEPTH_LARGE,
+                                        .stack_size = STACK_SIZE_4K,
                                         .priority = PRIORITY_NORMAL,
                                 },
                                 thread);

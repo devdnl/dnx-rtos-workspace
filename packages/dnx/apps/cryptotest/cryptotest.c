@@ -312,7 +312,7 @@ static const u8_t ECB_PT[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(cryptotest, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(cryptotest, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

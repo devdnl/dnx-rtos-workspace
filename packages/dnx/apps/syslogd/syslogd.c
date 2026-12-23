@@ -136,7 +136,7 @@ static const char *const LEVEL[] = {"emerg", "alert", "crit", "err", "warning", 
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(syslogd, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(syslogd, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

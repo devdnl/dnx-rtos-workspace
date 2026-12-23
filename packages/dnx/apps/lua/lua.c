@@ -43,7 +43,7 @@ GLOBAL_VARIABLES_SECTION {
         int history_count;
         int history_pos;
 };
-PROGRAM_PARAMS(lua, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(lua, STACK_SIZE_4K);
 
 
 

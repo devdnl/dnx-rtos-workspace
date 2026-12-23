@@ -46,7 +46,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(dot_test_prog, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(dot_test_prog, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

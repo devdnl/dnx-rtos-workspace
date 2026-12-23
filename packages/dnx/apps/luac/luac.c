@@ -49,7 +49,7 @@ GLOBAL_VARIABLES_SECTION {
         char wrbuf[8192];
         size_t wrbuf_sz;
 };
-PROGRAM_PARAMS(luac, STACK_DEPTH_VERY_LARGE);
+PROGRAM_PARAMS(luac, STACK_SIZE_8K);
 
 static void fatal(const char* message)
 {

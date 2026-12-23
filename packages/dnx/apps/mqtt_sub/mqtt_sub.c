@@ -71,7 +71,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(mqtt_sub, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(mqtt_sub, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

@@ -500,7 +500,7 @@ static const char *config_param = "--config=";
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(mqtt_broker, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(mqtt_broker, STACK_SIZE_2K);
 
 /*==============================================================================
   External objects

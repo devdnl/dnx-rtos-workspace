@@ -54,6 +54,15 @@
 __PROGRAMS_EXCLUDE_LIST__=""
 #*/
 
+#/*--
+# this:AddWidget("Editline", true, "Stack depth")
+# this:SetToolTip("Stack depth of programs: <program>=<value> separated by spaces. Main thread: 1K, 1K5, 2K... or bytes; all threads of the program: -50%, +25%, -256, +512 (bytes); *=-25%: all programs without own entry.")
+#--*/
+#define __PROGRAMS_STACK_LIST__ ""
+#/*
+__PROGRAMS_STACK_LIST__=""
+#*/
+
 #endif /* _PROGRAMS_FLAGS_H_ */
 #/*=============================================================================
 #  End of file

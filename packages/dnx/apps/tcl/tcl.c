@@ -71,7 +71,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(tcl, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(tcl, STACK_SIZE_4K);
 
 /*==============================================================================
   Function definitions

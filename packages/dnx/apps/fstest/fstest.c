@@ -535,7 +535,7 @@ static const char *const THREAD_FILE[FSTEST_THREADS] = {"fst_t0.file", "fst_t1.f
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(fstest, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(fstest, STACK_SIZE_2K);
 
 /*==============================================================================
   External objects
@@ -623,7 +623,7 @@ int main(int argc, char *argv[])
 
         process_stat_t proc_stat = {0};
         process_stat(getpid(), &proc_stat);
-        u16_t stack_max_usage = proc_stat.stack_max_usage;
+        u32_t stack_max_usage = proc_stat.stack_max_usage;
 
         size_t executed = 0;
 
@@ -679,7 +679,7 @@ int main(int argc, char *argv[])
                 (unsigned long)executed, (unsigned long)global->passed, (unsigned long)global->failed,
                 (unsigned long)global->skipped);
 
-        printf("Stack used for file system: %i levels.\n", fs_stack_usage);
+        printf("Stack used for file system: %i B.\n", fs_stack_usage);
 
         return (global->failed == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
@@ -2750,7 +2750,7 @@ static int fs_job_thread(void *arg)
 static const char *run_jobs(fs_job_t *job, size_t count)
 {
         static const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_MEDIUM,
+                .stack_size = STACK_SIZE_2K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };

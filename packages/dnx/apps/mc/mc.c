@@ -211,7 +211,7 @@ static const char *const HELP_TEXT = "Tab          switch panel\n"
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(mc, STACK_DEPTH_VERY_LARGE);
+PROGRAM_PARAMS(mc, STACK_SIZE_8K);
 
 /*==============================================================================
   Function definitions

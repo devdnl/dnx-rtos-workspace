@@ -65,7 +65,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(i2cget, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(i2cget, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

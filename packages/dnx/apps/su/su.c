@@ -64,7 +64,7 @@ GLOBAL_VARIABLES_SECTION {
   Exported object definitions
 ==============================================================================*/
 /* privileged program: users switch to other account with its password */
-PROGRAM_PARAMS_FLAGS(su, STACK_DEPTH_LOW, NULL, PROGRAM_FLAG_PRIVILEGED);
+PROGRAM_PARAMS_FLAGS(su, STACK_SIZE_1K, NULL, PROGRAM_FLAG_PRIVILEGED);
 
 /*==============================================================================
   Function definitions

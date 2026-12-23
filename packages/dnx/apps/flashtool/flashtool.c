@@ -93,7 +93,7 @@ static const char *const COMMAND[] = {"info", "read", "write", "verify", "erase"
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(flashtool, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(flashtool, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

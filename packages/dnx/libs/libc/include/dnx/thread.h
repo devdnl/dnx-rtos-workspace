@@ -61,58 +61,36 @@ extern "C" {
 ==============================================================================*/
 #ifdef DOXYGEN
 /**
- * @brief Minimal stack size
+ * @name Stack sizes
  *
- * This size of stack allows to start very minimalistic application. This stack
- * size is a reference of bigger stack sizes and is configured in system
- * configuration.
+ * Stack size of program main thread (PROGRAM_PARAMS()) and threads
+ * (thread_attr_t::stack_size) in bytes: stack used by the code of the thread
+ * only, stack of interrupts and kernel (system configuration) is added by the
+ * kernel. Stack sizes of programs can be changed by project configuration
+ * without changes of the program code (__PROGRAMS_STACK_LIST__).
  */
-#define STACK_DEPTH_MINIMAL
-
-/**
- * @brief Very low stack size
- */
-#define STACK_DEPTH_VERY_LOW
-
-/**
- * @brief Low stack size
- */
-#define STACK_DEPTH_LOW
-
-/**
- * @brief Medium stack size
- */
-#define STACK_DEPTH_MEDIUM
-
-/**
- * @brief Large stack size
- */
-#define STACK_DEPTH_LARGE
-
-/**
- * @brief Very large stack size
- */
-#define STACK_DEPTH_VERY_LARGE
-
-/**
- * @brief Huge stack size
- */
-#define STACK_DEPTH_HUGE
-
-/**
- * @brief Very huge stack size
- */
-#define STACK_DEPTH_VERY_HUGE
+/**@{*/
+#define STACK_SIZE_256
+#define STACK_SIZE_512
+#define STACK_SIZE_768
+#define STACK_SIZE_1K
+#define STACK_SIZE_1K5
+#define STACK_SIZE_2K
+#define STACK_SIZE_3K
+#define STACK_SIZE_4K
+#define STACK_SIZE_6K
+#define STACK_SIZE_8K
+#define STACK_SIZE_12K
+#define STACK_SIZE_16K
+#define STACK_SIZE_32K
 
 /**
  * @brief User defined stack size
  *
- * By using this macro, user can determine the size of stack. This macro gives
- * user full control of stack size.
- *
- * @param depth         stack depth in levels
+ * @param bytes         stack size in bytes
  */
-#define STACK_DEPTH_CUSTOM(depth)
+#define STACK_SIZE_CUSTOM(bytes)
+/**@}*/
 #endif
 
 /**
@@ -216,8 +194,8 @@ typedef struct {
         u16_t socket_count;       //!< number of used sockets
         u16_t threads_count;      //!< number of threads
         u16_t CPU_load;           //!< CPU load (1% = 10)
-        u16_t stack_size;         //!< stack size
-        u16_t stack_max_usage;    //!< max stack usage
+        u32_t stack_size;         //!< stack size of all threads [B]
+        u32_t stack_max_usage;    //!< max stack usage of all threads [B]
         i16_t priority;           //!< priority
         u16_t syscalls_per_sec;   //!< syscalls per second
         uid_t uid;                //!< user ID of main thread (0 without permissions)
@@ -232,8 +210,8 @@ typedef struct {
 typedef struct {
         tid_t tid;              //!< thread ID
         u16_t CPU_load;         //!< CPU load (1% = 10)
-        u16_t stack_size;       //!< stack size
-        u16_t stack_max_usage;  //!< max stack usage
+        u32_t stack_size;       //!< stack size [B]
+        u32_t stack_max_usage;  //!< max stack usage [B]
         i16_t priority;         //!< priority
         u16_t syscalls_per_sec; //!< syscalls per second
 } thread_stat_t;
@@ -244,7 +222,7 @@ typedef struct {
  * The type represent thread attributes that configures thread settings.
  */
 typedef struct {
-        size_t stack_depth; //!< stack depth
+        size_t stack_size;  //!< stack size [B] (STACK_SIZE_*), stack of interrupts and kernel is added
         i16_t priority;     //!< thread priority
         bool detached;      //!< independent thread (without join possibility)
 } thread_attr_t;
@@ -851,7 +829,7 @@ static inline int process_get_priority(pid_t pid)
                 errno = 0;
 
                 const thread_attr_t attr = {
-                        .stack_depth = STACK_DEPTH_LOW,
+                        .stack_size = STACK_SIZE_1K,
                         .priority    = PRIORITY_NORMAL,
                         .detached    = false
                 }

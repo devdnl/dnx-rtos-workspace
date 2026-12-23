@@ -125,7 +125,7 @@ GLOBAL_VARIABLES_SECTION {
 static const NET_INET_sockaddr_t IP_ADDR_ANY = {.addr = NET_INET_IPv4_ANY, .port = TELNET_PORT};
 
 static const thread_attr_t thread_attr = {.priority = PRIORITY_NORMAL,
-        .stack_depth = STACK_DEPTH_LOW,
+        .stack_size = STACK_SIZE_1K,
         .detached = true};
 
 /* server echoes characters and does not use go-ahead: client works in character mode */
@@ -134,7 +134,7 @@ static const uint8_t TELNET_INIT[] = {T_IAC, T_WILL, T_ECHO, T_IAC, T_WILL, T_SG
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(telnetd, STACK_DEPTH_VERY_LOW);
+PROGRAM_PARAMS(telnetd, STACK_SIZE_512);
 
 /*==============================================================================
   Function definitions

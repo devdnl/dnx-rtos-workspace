@@ -227,7 +227,7 @@ static const char *const HELP_TEXT[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(nano, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(nano, STACK_SIZE_4K);
 
 /*==============================================================================
   Function definitions

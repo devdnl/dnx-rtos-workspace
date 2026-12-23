@@ -71,7 +71,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(sha256sum, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(sha256sum, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

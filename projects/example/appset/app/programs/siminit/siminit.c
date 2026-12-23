@@ -116,7 +116,7 @@ static const char *const FILE_SYSTEMS[] = {"fatfs", "ext4fs"};
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(siminit, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(siminit, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

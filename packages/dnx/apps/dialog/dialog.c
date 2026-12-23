@@ -173,7 +173,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(dialog, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(dialog, STACK_SIZE_4K);
 
 /*==============================================================================
   Function definitions

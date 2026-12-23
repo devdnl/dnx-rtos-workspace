@@ -149,7 +149,7 @@ GLOBAL_VARIABLES_SECTION {
         } block;
 };
 
-PROGRAM_PARAMS(mkeefs, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(mkeefs, STACK_SIZE_1K);
 
 /*==============================================================================
   Exported objects

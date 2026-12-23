@@ -94,7 +94,7 @@ static const family_t FAMILY[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(owscan, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(owscan, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

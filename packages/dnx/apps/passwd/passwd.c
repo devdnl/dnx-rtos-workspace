@@ -69,7 +69,7 @@ GLOBAL_VARIABLES_SECTION {
   Exported object definitions
 ==============================================================================*/
 /* privileged program: users change own passwords */
-PROGRAM_PARAMS_FLAGS(passwd, STACK_DEPTH_LOW, NULL, PROGRAM_FLAG_PRIVILEGED);
+PROGRAM_PARAMS_FLAGS(passwd, STACK_SIZE_1K, NULL, PROGRAM_FLAG_PRIVILEGED);
 
 /*==============================================================================
   Function definitions

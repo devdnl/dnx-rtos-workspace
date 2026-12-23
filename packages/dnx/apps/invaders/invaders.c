@@ -180,7 +180,7 @@ static const char *const SHIELD_SHAPE[SHIELD_H] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(invaders, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(invaders, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

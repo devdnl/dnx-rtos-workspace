@@ -134,7 +134,7 @@ static const key_name_t KEY_NAMES[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(keytest, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(keytest, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

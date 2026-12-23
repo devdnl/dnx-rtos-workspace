@@ -57,7 +57,7 @@ static const NET_INET_config_t DHCP_UP = {
         .gateway = NET_INET_IPv4_ANY    // ignored
 };
 
-int_main(init, STACK_DEPTH_LOW, int argc, char *argv[])
+int_main(init, STACK_SIZE_1K, int argc, char *argv[])
 {
         // create a new network interface
         if (ifadd("inet", NET_FAMILY__INET, "/dev/eth") != 0) {
@@ -111,7 +111,7 @@ static const NET_INET_sockaddr_t ADDR_ANY = {
         .port = 8080
 };
 
-int_main(server, STACK_DEPTH_LOW, int argc, char *argv[])
+int_main(server, STACK_SIZE_1K, int argc, char *argv[])
 {
         UNUSED_ARG2(argc, argv);
 
@@ -175,7 +175,7 @@ static const NET_INET_sockaddr_t SERVER_ADDR = {
         .port = 8080
 };
 
-int_main(client, STACK_DEPTH_LOW, int argc, char *argv[])
+int_main(client, STACK_SIZE_1K, int argc, char *argv[])
 {
         SOCKET *socket = socket_open("inet", NET_SOCKET_TYPE__STREAM, 0);
         if (socket) {

@@ -66,7 +66,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(usbdevmouse, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(usbdevmouse, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

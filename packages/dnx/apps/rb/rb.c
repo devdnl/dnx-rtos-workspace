@@ -99,7 +99,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(rb, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(rb, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

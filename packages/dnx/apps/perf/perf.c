@@ -355,7 +355,7 @@ static bool sys_mem_get(memstat_t *stat);
 static const char *sys_mem_check(const memstat_t *ref);
 static size_t count_children(void);
 static void worker_init(worker_t *w, u8_t id, fail_t *fail, void *ctx, u32_t duration);
-static bool worker_start(worker_t *w, thread_func_t func, i16_t priority, size_t stack_depth);
+static bool worker_start(worker_t *w, thread_func_t func, i16_t priority, size_t stack_size);
 static bool worker_running(const worker_t *w);
 static void worker_pace(worker_t *w);
 static bool workers_join(worker_t *w, size_t count, u32_t timeout);
@@ -607,7 +607,7 @@ static const bench_entry_t BENCH_TAB[] = {
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(perf, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(perf, STACK_SIZE_2K);
 
 /*==============================================================================
   External objects
@@ -759,7 +759,7 @@ int main(int argc, char *argv[])
                 if (global->verbose) {
                         thread_stat_t stat;
                         if (thread_stat(getpid(), 0, &stat) == 0) {
-                                printf("Stack usage of main thread: %u of %u levels\n",
+                                printf("Stack usage of main thread: %u of %u B\n",
                                         (unsigned)stat.stack_max_usage, (unsigned)stat.stack_size);
                         }
                 }
@@ -1694,15 +1694,15 @@ static void worker_init(worker_t *w, u8_t id, fail_t *fail, void *ctx, u32_t dur
  * @param  w            worker
  * @param  func         thread function
  * @param  priority     thread priority
- * @param  stack_depth  stack depth
+ * @param  stack_size   stack size [B]
  *
  * @return true if thread was created.
  */
 //==============================================================================
-static bool worker_start(worker_t *w, thread_func_t func, i16_t priority, size_t stack_depth)
+static bool worker_start(worker_t *w, thread_func_t func, i16_t priority, size_t stack_size)
 {
         const thread_attr_t attr = {
-                .stack_depth = stack_depth,
+                .stack_size = stack_size,
                 .priority = priority,
                 .detached = false,
         };
@@ -2311,9 +2311,9 @@ static int child_work(void)
                 worker_init(&w[1], 1, &fail, sc, CHILD_LIFETIME);
                 worker_init(&w[2], 2, &fail, sem, CHILD_LIFETIME);
 
-                worker_start(&w[0], th_heap_worker, PRIORITY_NORMAL, STACK_DEPTH_LOW);
-                worker_start(&w[1], th_sync_worker, PRIORITY_NORMAL, STACK_DEPTH_LOW);
-                worker_start(&w[2], th_sleeper, PRIORITY_NORMAL, STACK_DEPTH_LOW);
+                worker_start(&w[0], th_heap_worker, PRIORITY_NORMAL, STACK_SIZE_1K);
+                worker_start(&w[1], th_sync_worker, PRIORITY_NORMAL, STACK_SIZE_1K);
+                worker_start(&w[2], th_sleeper, PRIORITY_NORMAL, STACK_SIZE_1K);
 
                 clock_t deadline = get_uptime_ms() + CHILD_LIFETIME;
                 while ((get_uptime_ms() < deadline) && !fail.set) {
@@ -2539,7 +2539,7 @@ static void node_run(node_t *node)
                 child[i].value = node->value * 2 + 1 + i;
 
                 const thread_attr_t attr = {
-                        .stack_depth = STACK_DEPTH_LOW,
+                        .stack_size = STACK_SIZE_1K,
                         .priority = rnd_priority(&seed, PRIORITY_NORMAL - 2, PRIORITY_NORMAL + 2),
                         .detached = false,
                 };
@@ -3202,7 +3202,7 @@ static void bench_cpu_score(size_t all_cores)
         }
 
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_MEDIUM,
+                .stack_size = STACK_SIZE_2K,
                 .priority = PRIORITY_HIGHEST,
                 .detached = false,
         };
@@ -3683,7 +3683,7 @@ static void bench_thread(size_t unused)
         UNUSED_ARG1(unused);
 
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };
@@ -3723,7 +3723,7 @@ static void bench_ctx_switch(size_t unused)
         pp.pong = semaphore_new(1, 0);
 
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };
@@ -3813,7 +3813,7 @@ static void bench_queue(size_t unused)
         memset(&w, 0, sizeof(w));
         w.obj = queue_new(QUEUE_LEN, sizeof(u32_t));
 
-        if (!w.obj || !worker_start(&w, th_queue_sink, PRIORITY_NORMAL, STACK_DEPTH_LOW)) {
+        if (!w.obj || !worker_start(&w, th_queue_sink, PRIORITY_NORMAL, STACK_SIZE_1K)) {
                 res_printf("ERROR: %s", strerror(errno));
                 goto cleanup;
         }
@@ -3950,7 +3950,7 @@ static const char *test_thread_create_join(void)
                         order[i] = i;
 
                         const thread_attr_t attr = {
-                                .stack_depth = STACK_DEPTH_LOW,
+                                .stack_size = STACK_SIZE_1K,
                                 .priority = rnd_priority(&seed, PRIORITY_LOWEST, PRIORITY_HIGHEST),
                                 .detached = false,
                         };
@@ -4017,7 +4017,7 @@ static const char *test_thread_memory(void)
 {
         const char *exit_msg = SUCCESS_MSG;
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };
@@ -4089,7 +4089,7 @@ static const char *test_thread_exhaustion(void)
                         w[n].value = round * 100 + n;
 
                         errno = 0;
-                        if (!worker_start(&w[n], th_wait_sem, PRIORITY_NORMAL, STACK_DEPTH_VERY_LOW)) {
+                        if (!worker_start(&w[n], th_wait_sem, PRIORITY_NORMAL, STACK_SIZE_512)) {
                                 err = errno;
                                 break;
                         }
@@ -4240,7 +4240,7 @@ static const char *test_thread_cancel(void)
                                 ? rnd_priority(&seed, PRIORITY_LOWEST, PRIORITY_NORMAL)
                                 : rnd_priority(&seed, PRIORITY_LOWEST, PRIORITY_HIGHEST);
 
-                        CHECK(worker_start(&w[i], th_victim, prio, STACK_DEPTH_LOW),
+                        CHECK(worker_start(&w[i], th_victim, prio, STACK_SIZE_1K),
                                 "round %u: %s thread not created", (unsigned)rounds, VICTIM_NAME[i]);
                 }
 
@@ -4299,7 +4299,7 @@ static const char *test_thread_cancel(void)
                 worker_init(&probe, 0, NULL, NULL, 0);
                 probe.obj = ctx.mutex;
                 probe.value = 100;
-                CHECK(worker_start(&probe, th_mutex_probe, PRIORITY_NORMAL, STACK_DEPTH_LOW),
+                CHECK(worker_start(&probe, th_mutex_probe, PRIORITY_NORMAL, STACK_SIZE_1K),
                         "probe thread not created");
                 CHECK(thread_join2(probe.tid, NULL, SAFE_TIMEOUT) == 0, "probe thread not finished");
                 probe.tid = 0;
@@ -4406,7 +4406,7 @@ static const char *test_heap_concurrent(void)
 
         for (size_t i = 0; i < WORKERS; i++) {
                 worker_init(&w[i], i, &fail, h[i], global->stress_duration);
-                CHECK(worker_start(&w[i], th_heap_worker, WORKER_PRIORITY[i], STACK_DEPTH_LOW),
+                CHECK(worker_start(&w[i], th_heap_worker, WORKER_PRIORITY[i], STACK_SIZE_1K),
                         "worker %u not created", (unsigned)i);
         }
 
@@ -4470,14 +4470,14 @@ static const char *test_heap_cross(void)
         for (size_t i = 0; i < CONSUMERS; i++) {
                 worker_init(&cons[i], i, &fail, (void *)&done, 0);
                 cons[i].obj = queue;
-                CHECK(worker_start(&cons[i], th_heap_consumer, WORKER_PRIORITY[i + 1], STACK_DEPTH_LOW),
+                CHECK(worker_start(&cons[i], th_heap_consumer, WORKER_PRIORITY[i + 1], STACK_SIZE_1K),
                         "consumer not created");
         }
 
         for (size_t i = 0; i < PRODUCERS; i++) {
                 worker_init(&prod[i], i, &fail, NULL, global->stress_duration);
                 prod[i].obj = queue;
-                CHECK(worker_start(&prod[i], th_heap_producer, WORKER_PRIORITY[i * 3], STACK_DEPTH_LOW),
+                CHECK(worker_start(&prod[i], th_heap_producer, WORKER_PRIORITY[i * 3], STACK_SIZE_1K),
                         "producer not created");
         }
 
@@ -4563,7 +4563,7 @@ static const char *test_heap_exhaustion(void)
 
         // out of memory state: operations must fail cleanly
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };
@@ -4633,7 +4633,7 @@ static bool mutex_probe(worker_t *probe, mutex_t *mtx, u32_t timeout)
         probe->obj = mtx;
         probe->value = timeout;
 
-        if (!worker_start(probe, th_mutex_probe, PRIORITY_NORMAL, STACK_DEPTH_LOW)) {
+        if (!worker_start(probe, th_mutex_probe, PRIORITY_NORMAL, STACK_SIZE_1K)) {
                 return false;
         }
 
@@ -5297,7 +5297,7 @@ static const char *exclusion_test(lock_type_t type)
 
         for (size_t i = 0; i < WORKERS; i++) {
                 worker_init(&w[i], i, &fail, &ctx, global->stress_duration);
-                CHECK(worker_start(&w[i], th_exclusion, WORKER_PRIORITY[i], STACK_DEPTH_LOW),
+                CHECK(worker_start(&w[i], th_exclusion, WORKER_PRIORITY[i], STACK_SIZE_1K),
                         "worker %u not created", (unsigned)i);
         }
 
@@ -5383,7 +5383,7 @@ static const char *test_mutex_non_owner(void)
 
         worker_init(&w, 0, NULL, NULL, 0);
         w.obj = mtx;
-        CHECK(worker_start(&w, th_mutex_unlock, PRIORITY_NORMAL, STACK_DEPTH_LOW), "thread not created");
+        CHECK(worker_start(&w, th_mutex_unlock, PRIORITY_NORMAL, STACK_SIZE_1K), "thread not created");
         CHECK(thread_join2(w.tid, NULL, SAFE_TIMEOUT) == 0, "thread not finished");
         w.tid = 0;
 
@@ -5440,13 +5440,13 @@ static const char *test_semaphore_pc(void)
 
         for (size_t i = 0; i < CONSUMERS; i++) {
                 worker_init(&cons[i], i, &fail, &pc, 0);
-                CHECK(worker_start(&cons[i], th_sem_consumer, WORKER_PRIORITY[i + 3], STACK_DEPTH_LOW),
+                CHECK(worker_start(&cons[i], th_sem_consumer, WORKER_PRIORITY[i + 3], STACK_SIZE_1K),
                         "consumer not created");
         }
 
         for (size_t i = 0; i < PRODUCERS; i++) {
                 worker_init(&prod[i], i, &fail, &pc, global->stress_duration);
-                CHECK(worker_start(&prod[i], th_sem_producer, WORKER_PRIORITY[i], STACK_DEPTH_LOW),
+                CHECK(worker_start(&prod[i], th_sem_producer, WORKER_PRIORITY[i], STACK_SIZE_1K),
                         "producer not created");
         }
 
@@ -5516,13 +5516,13 @@ static const char *test_queue_mpmc(void)
 
         for (size_t i = 0; i < CONSUMERS; i++) {
                 worker_init(&cons[i], i, &fail, &pc, 0);
-                CHECK(worker_start(&cons[i], th_queue_consumer, WORKER_PRIORITY[i + 3], STACK_DEPTH_LOW),
+                CHECK(worker_start(&cons[i], th_queue_consumer, WORKER_PRIORITY[i + 3], STACK_SIZE_1K),
                         "consumer not created");
         }
 
         for (size_t i = 0; i < PRODUCERS; i++) {
                 worker_init(&prod[i], i, &fail, &pc, global->stress_duration);
-                CHECK(worker_start(&prod[i], th_queue_producer, WORKER_PRIORITY[i], STACK_DEPTH_LOW),
+                CHECK(worker_start(&prod[i], th_queue_producer, WORKER_PRIORITY[i], STACK_SIZE_1K),
                         "producer not created");
         }
 
@@ -5585,7 +5585,7 @@ static const char *test_sync_storm(void)
 
         for (size_t i = 0; i < WORKERS; i++) {
                 worker_init(&w[i], i, &fail, s[i], global->stress_duration);
-                CHECK(worker_start(&w[i], th_sync_worker, WORKER_PRIORITY[i], STACK_DEPTH_LOW),
+                CHECK(worker_start(&w[i], th_sync_worker, WORKER_PRIORITY[i], STACK_SIZE_1K),
                         "worker %u not created", (unsigned)i);
         }
 
@@ -5653,14 +5653,14 @@ static const char *test_timing(void)
         for (size_t i = 0; i < LOADS; i++) {
                 worker_init(&load[i], i, NULL, NULL, global->stress_duration + SAFE_TIMEOUT);
                 load[i].stop = &stop;
-                CHECK(worker_start(&load[i], th_busy, PRIORITY_LOWEST, STACK_DEPTH_LOW),
+                CHECK(worker_start(&load[i], th_busy, PRIORITY_LOWEST, STACK_SIZE_1K),
                         "load thread not created");
         }
 
         // mutex held by other thread
         worker_init(&holder, 0, NULL, release, 0);
         holder.obj = mtx;
-        CHECK(worker_start(&holder, th_mutex_holder, PRIORITY_NORMAL, STACK_DEPTH_LOW), "helper not created");
+        CHECK(worker_start(&holder, th_mutex_holder, PRIORITY_NORMAL, STACK_SIZE_1K), "helper not created");
         for (int i = 0; (i < 100) && !holder.res; i++) {
                 msleep(1);
         }
@@ -5719,7 +5719,7 @@ static const char *test_timing(void)
                 // join timeout of running thread
                 worker_init(&sleeper, 0, NULL, sem, 0);
                 sleeper.value = 1234;
-                CHECK(worker_start(&sleeper, th_wait_sem, PRIORITY_NORMAL, STACK_DEPTH_LOW),
+                CHECK(worker_start(&sleeper, th_wait_sem, PRIORITY_NORMAL, STACK_SIZE_1K),
                         "thread not created");
 
                 clock_t tref = get_uptime_ms();

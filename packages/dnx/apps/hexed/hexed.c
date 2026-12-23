@@ -192,7 +192,7 @@ static const char *const KEYBAR[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(hexed, STACK_DEPTH_LARGE);
+PROGRAM_PARAMS(hexed, STACK_SIZE_4K);
 
 /*==============================================================================
   Function definitions

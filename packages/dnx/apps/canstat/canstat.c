@@ -67,7 +67,7 @@ static const char *CAN_FRAME_MODE[] = {"CLASSIC", "FD without BRS", "FD with BRS
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(canstat, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(canstat, STACK_SIZE_1K);
 
 /*==============================================================================
   External objects

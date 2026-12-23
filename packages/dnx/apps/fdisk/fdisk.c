@@ -136,7 +136,7 @@ static const ptype_t TYPES[] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(fdisk, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(fdisk, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

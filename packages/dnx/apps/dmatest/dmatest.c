@@ -109,7 +109,7 @@ GLOBAL_VARIABLES_SECTION {
 
 #ifdef IOCTL_DMA__TRANSFER
 static const thread_attr_t THREAD_ATTR = {
-        .stack_depth = STACK_DEPTH_MEDIUM,
+        .stack_size = STACK_SIZE_2K,
         .priority = PRIORITY_NORMAL,
         .detached = false,
 };
@@ -120,7 +120,7 @@ static const char *const DIRECTION[] = {"heap->heap", "heap->shm", "shm->heap", 
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(dmatest, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(dmatest, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

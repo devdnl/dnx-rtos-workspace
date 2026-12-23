@@ -66,7 +66,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(rwmodetest, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(rwmodetest, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions
@@ -127,7 +127,7 @@ static void test_fifo(void)
 
         ioctl(fd, IOCTL_VFS__NON_STRICT_RD_MODE);
         const thread_attr_t attr = {
-                .stack_depth = STACK_DEPTH_LOW,
+                .stack_size = STACK_SIZE_1K,
                 .priority = PRIORITY_NORMAL,
                 .detached = false,
         };

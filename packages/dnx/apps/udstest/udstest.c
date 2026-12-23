@@ -286,7 +286,7 @@ GLOBAL_VARIABLES_SECTION {
 static const char *const SUCCESS_MSG = "SUCCESS";
 
 static const thread_attr_t THREAD_ATTR = {
-        .stack_depth = STACK_DEPTH_MEDIUM,
+        .stack_size = STACK_SIZE_2K,
         .priority = PRIORITY_NORMAL,
         .detached = false,
 };
@@ -333,7 +333,7 @@ static const bench_entry_t BENCH_TAB[] = {
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(udstest, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(udstest, STACK_SIZE_2K);
 
 /*==============================================================================
   External objects

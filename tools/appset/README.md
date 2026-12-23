@@ -40,6 +40,35 @@ All programs of the appset are built except programs listed in
 `__PROGRAMS_EXCLUDE_LIST__` of the configuration
 (`<config>/programs/programs_flags.h`).
 
+Stack sizes are given in bytes (`STACK_SIZE_*` of `stdio.h`: `256`, `512`, `768`, `1K`,
+`1K5`, `2K`, `3K`, `4K`, `6K`, `8K`, `12K`, `16K`, `32K`, `STACK_SIZE_CUSTOM(bytes)`): the
+stack used by the code of the thread only. Stack of interrupts (`__OS_IRQ_STACK_DEPTH__`) and
+kernel (`__OS_IO_STACK_DEPTH__`) is added by the kernel. `top` shows sizes and usage of whole
+stacks in bytes.
+
+Stack size of programs is set by `__PROGRAMS_STACK_LIST__` of the same file, without
+changes in `packages/`: `<program>=<value>` separated by spaces, one entry for a program,
+e.g. `"dsh=1K5 lua=6000 httpsrv=-50% ftpd=+512"`:
+
+| Value                                | Meaning                                                      |
+|--------------------------------------|--------------------------------------------------------------|
+| `1K`, `1K5`, `2K`, ...               | stack size of the main thread (`STACK_SIZE_<value>`)         |
+| `6000`                               | stack size of the main thread in bytes                       |
+| `-50%`, `+25%`                       | change of stack size of all threads (-99%..+1000%)           |
+| `-256`, `+512`                       | change of stack size of all threads in bytes                 |
+
+Entry `*` (relative value only, e.g. `*=-25%`) is used for all programs of the appset that have no
+own entry: an entry of a program has priority and replaces it completely (`*=-25% dsh=1K5`: `dsh`
+gets 1.5 KiB for the main thread without change of its threads, other programs -25%). Threads of the
+kernel and drivers are not changed.
+
+Relative values are applied by the kernel to the size requested in the program code
+(`PROGRAM_PARAMS()`, `thread_create()`, also threads created by libraries). The result is at least
+`__OS_TASK_MIN_STACK_DEPTH__` levels; stack of interrupts and kernel is added later and is not
+changed. Programs outside the list keep their
+defaults. A program that is not in the appset causes only a warning, an incorrect value stops the
+build. Stack usage of programs is shown by `top`.
+
 `__PROJ_APPSET_TABLE_SIZE__` is the partition size in bytes (`rom` region of
 the linker script). `.ARM.exidx` is placed before `.data`, so the initial values
 of `.data` end the image (`appsetfs` computes the used space from the table).

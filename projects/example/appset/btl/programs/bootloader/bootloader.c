@@ -178,7 +178,7 @@ static const QSPI_command_t qspi_se4k = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(bootloader, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(bootloader, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

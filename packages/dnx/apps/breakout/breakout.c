@@ -126,7 +126,7 @@ static const int16_t PADDLE_VX[PADDLE_W] = {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(breakout, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(breakout, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

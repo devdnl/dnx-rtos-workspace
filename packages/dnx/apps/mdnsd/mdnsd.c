@@ -113,7 +113,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(mdnsd, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(mdnsd, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions

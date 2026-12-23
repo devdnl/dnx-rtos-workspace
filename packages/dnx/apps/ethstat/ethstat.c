@@ -67,7 +67,7 @@ static const char *ETH_DUPLEX[] = {"HALF", "FULL"};
 /*==============================================================================
   Exported objects
 ==============================================================================*/
-PROGRAM_PARAMS(ethstat, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(ethstat, STACK_SIZE_1K);
 
 /*==============================================================================
   External objects

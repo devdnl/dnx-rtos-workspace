@@ -98,7 +98,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(tuyactl, STACK_DEPTH_MEDIUM);
+PROGRAM_PARAMS(tuyactl, STACK_SIZE_2K);
 
 /*==============================================================================
   Function definitions
