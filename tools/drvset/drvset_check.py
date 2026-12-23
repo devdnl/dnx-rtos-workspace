@@ -71,7 +71,7 @@ KSYMTAB_SYM_OFFSET = 8
 KVECTOR_KSYMTAB = 254
 KVECTOR_IRQ0 = 16
 IRQ_MAX = 256 - KVECTOR_IRQ0
-MODULE_ENTRY_SIZE = 44  # name, type, 9 interface functions
+MODULE_ENTRY_SIZE = 48  # name, type, first block minor, 9 interface functions
 IRQ_SHARED_SIZE = 8
 FS_MAGIC = 0xD9EFD24F  # _VFS_FILE_SYSTEM_MAGIC_NO, last member of file system interface
 
@@ -370,7 +370,7 @@ class Checker:
             names.append(name)
 
             for j in range(9):
-                fn = d.u32(entry + 8 + 4 * j)
+                fn = d.u32(entry + 12 + 4 * j)
                 if not fn or not self.in_flash(fn & ~1, 2):
                     self.error(f'module {name}: incorrect interface function {j}')
         self.info('modules: ' + ', '.join(names))
