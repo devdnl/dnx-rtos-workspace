@@ -732,6 +732,9 @@ Programs must not depend on the kernel flag; use the libc flag or the
   sent as screen clear / erase to end of line with background color (BCE
   terminals; `tui_set_bce(tui, false)` limits it to default background).
   `keytest` shows raw key codes.
+  `mc` packs marked or current entries to `.tar.gz` (F2) by the `tar` program;
+  the key label is shown only when `tar` is found (`/bin`, `confstr(_CS_PATH)`).
+  Alt+I shows information about the file or directory (content counted).
   libtui and its programs can be built and tested on Linux with
   `-DTUI_PORT_POSIX` (termios port); dnx program macros need a small shim.
 - The kernel splits a command line into arguments with shell quoting rules

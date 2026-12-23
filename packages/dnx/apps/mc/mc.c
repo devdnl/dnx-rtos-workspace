@@ -34,16 +34,20 @@
   Include files
 ==============================================================================*/
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include <errno.h>
+#include <time.h>
+#include <iso646.h>
 #include <ctype.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/mount.h>
 #include <dnx/os.h>
 #include <dnx/thread.h>
 #include <tui.h>
@@ -65,6 +69,11 @@
 #define SHELL          "dsh -e"
 #define EDITOR         "nano"
 #define HEX_EDITOR     "hexed"
+#define ARCHIVER       "tar"
+#define ARCHIVE_EXT    ".tar.gz"
+#define ARCHIVE_TITLE  "Create tar.gz"
+#define INFO_TITLE     "Information"
+#define PROGRAM_DIR    "/bin" /* programs of main appset */
 
 #define ATTR_PANEL       TUI_ATTR(TUI_WHITE, TUI_BLUE)
 #define ATTR_FRAME       TUI_ATTR(TUI_WHITE, TUI_BLUE)
@@ -116,6 +125,13 @@ typedef enum {
         OVERWRITE_NONE,
 } overwrite_t;
 
+typedef struct {
+        uint64_t bytes;
+        int files; /* all entries that are not directories */
+        int dirs;
+        int errors; /* entries that cannot be read */
+} tree_info_t;
+
 /*==============================================================================
   Local function prototypes
 ==============================================================================*/
@@ -137,6 +153,7 @@ GLOBAL_VARIABLES_SECTION {
         char text[PATH_LEN * 2 + 64];
         bool quit;
         bool hide_dot;
+        bool has_archiver;
         sort_t sort_mode; /* sort settings used by entry_cmp() */
         bool sort_reverse;
 
@@ -164,7 +181,7 @@ GLOBAL_VARIABLES_SECTION {
 
 static const char *const FKEY_LABEL[10] = {
         "Help",
-        "",
+        "TarGz",
         "View",
         "Edit",
         "Copy",
@@ -178,10 +195,12 @@ static const char *const FKEY_LABEL[10] = {
 static const char *const HELP_TEXT = "Tab          switch panel\n"
                                      "Enter        enter directory / run program / view file\n"
                                      "Insert, ^T   mark file;  + mark all, - unmark all, * invert\n"
+                                     "F2 TarGz     pack marked/current to .tar.gz (needs tar)\n"
                                      "F3 View      F4 Edit      F5 Copy      F6 Rename/Move\n"
                                      "Shift+F4, Alt+H  edit file in hex editor\n"
                                      "F7 Mkdir     F8 Delete    F9 Sort      F10 Quit\n"
                                      "^S, Alt+S    quick search (^S again: next match)\n"
+                                     "Alt+I        information about file/directory or marked\n"
                                      "Alt+.        show/hide files starting with dot\n"
                                      "^R reread    ^U swap panels    ^L redraw\n"
                                      "Alt+Enter    put file name to command line\n"
@@ -888,7 +907,9 @@ static void draw_bottom(void)
                 int n = tui_printf(tui, "%d", i + 1);
 
                 tui_set_attr(tui, ATTR_KEY_LABEL);
-                print_fit(FKEY_LABEL[i], w - n);
+                if ((i != 1) or global->has_archiver) {
+                        print_fit(FKEY_LABEL[i], w - n);
+                }
         }
 }
 
@@ -2041,6 +2062,579 @@ static void cmd_copy_move(bool move)
 
 //==============================================================================
 /**
+ * @brief Check if program exists (in directory of main appset or in program
+ *        search path).
+ */
+//==============================================================================
+static bool program_exists(const char *name)
+{
+        char *dirs = calloc(1, PATH_LEN);
+        char *path = malloc(PATH_LEN);
+        bool found = false;
+
+        if (dirs and path) {
+                int n = snprintf(dirs, PATH_LEN, PROGRAM_DIR ":");
+                confstr(_CS_PATH, &dirs[n], PATH_LEN - n);
+
+                for (char *dir = dirs; dir and not found;) {
+                        char *next = strchr(dir, ':');
+                        if (next) {
+                                *next++ = '\0';
+                        }
+
+                        mode_t mode;
+                        found = dir[0] and path_join(path, PATH_LEN, dir, name) and
+                                file_info(path, &mode, NULL) and
+                                (S_ISPROG(mode) or (S_ISREG(mode) and (mode & S_IXUSR)));
+
+                        dir = next;
+                }
+        }
+
+        free(path);
+        free(dirs);
+
+        return found;
+}
+
+//==============================================================================
+/**
+ * @brief Create command line of archiver. Names are relative to the panel
+ *        directory (working directory of archiver).
+ *
+ * @param p             panel
+ * @param idx           indexes of entries
+ * @param n             number of entries
+ * @param archive       archive path
+ *
+ * @return Allocated command line or NULL.
+ */
+//==============================================================================
+static char *archive_command(const panel_t *p, const int *idx, int n, const char *archive)
+{
+        /* the longest quoted character has 4 bytes, 2 quotes, separator */
+        size_t size = sizeof(ARCHIVER " -czf  --") + strlen(archive) * 4 + 3;
+        for (int i = 0; i < n; i++) {
+                size += strlen(p->e[idx[i]].name) * 4 + 3;
+        }
+
+        char *line = malloc(size);
+        if (not line) {
+                return NULL;
+        }
+
+        size_t len = snprintf(line, size, ARCHIVER " -czf ");
+        len += shell_quote(&line[len], size - len, archive);
+        len += snprintf(&line[len], size - len, " --");
+
+        for (int i = 0; i < n; i++) {
+                line[len++] = ' ';
+                len += shell_quote(&line[len], size - len, p->e[idx[i]].name);
+        }
+
+        return line;
+}
+
+//==============================================================================
+/**
+ * @brief Run archiver in background of the screen: shows time of operation,
+ *        Esc kills archiver (global->abort is set).
+ *
+ * @param cmd           command line
+ * @param cwd           working directory
+ * @param log           file for messages of archiver (can be NULL)
+ *
+ * @return Exit status of archiver or -1 if it was not started (errno is set).
+ */
+//==============================================================================
+static int run_archiver(const char *cmd, const char *cwd, FILE *log)
+{
+        process_attr_t attr = {
+                .fd_stdin = -1,
+                .fd_stdout = log ? fileno(log) : -1,
+                .fd_stderr = log ? fileno(log) : -1,
+                .p_stdin = NULL,
+                .p_stdout = NULL,
+                .p_stderr = NULL,
+                .cwd = cwd,
+                .priority = PRIORITY_NORMAL,
+                .detached = false,
+        };
+
+        global->abort = false;
+
+        errno = 0;
+        pid_t pid = process_create(cmd, &attr);
+        if (not pid) {
+                return -1;
+        }
+
+        /* Esc aborts operation immediately (no waiting for Esc + digit) */
+        tui_set_esc_prefix_timeout(global->tui, 0);
+
+        uint32_t start = (uint32_t)get_uptime_ms();
+        int status = -1;
+
+        while (process_wait(pid, &status, PROGRESS_MS) != 0) {
+                if (errno != ETIME) {
+                        break;
+                }
+
+                uint32_t sec = ((uint32_t)get_uptime_ms() - start) / 1000;
+                snprintf(global->text, sizeof(global->text), "Packing files...  %02u:%02u\n\nEsc: abort",
+                        (unsigned)(sec / 60), (unsigned)(sec % 60));
+
+                draw();
+                tui_infobox(global->tui, ARCHIVE_TITLE, global->text);
+
+                int key = tui_getkey(global->tui, 0);
+                if ((key == TUI_KEY_ESC) or (key == TUI_KEY_CTRL('C'))) {
+                        draw();
+
+                        if (tui_yesno(global->tui, ARCHIVE_TITLE, "Abort operation?", true)) {
+                                global->abort = true;
+                                process_kill(pid);
+                                process_wait(pid, NULL, MAX_DELAY_MS);
+                                break;
+                        }
+                }
+        }
+
+        tui_set_esc_prefix_timeout(global->tui, ESC_PREFIX_MS);
+
+        return status;
+}
+
+//==============================================================================
+/**
+ * @brief Pack entries to archive.
+ *
+ * @param p             panel
+ * @param idx           indexes of entries
+ * @param n             number of entries
+ * @param archive       archive path
+ */
+//==============================================================================
+static void pack_entries(panel_t *p, const int *idx, int n, const char *archive)
+{
+        mode_t mode;
+
+        if (file_info(archive, &mode, NULL)) {
+                if (S_ISDIR(mode)) {
+                        errno = EISDIR;
+                        set_msg_error("Cannot create archive", archive);
+                        return;
+                }
+
+                /* archiver truncates archive before source files are read */
+                for (int i = 0; i < n; i++) {
+                        char *src = path_new(p->path, p->e[idx[i]].name);
+                        bool same = src and (strcmp(src, archive) == 0);
+                        free(src);
+
+                        if (same) {
+                                errno = EEXIST;
+                                set_msg_error("Archive is one of packed files", archive);
+                                return;
+                        }
+                }
+
+                draw();
+                snprintf(global->text, sizeof(global->text), "File exists:\n%s\nOverwrite?", archive);
+                if (not tui_yesno(global->tui, ARCHIVE_TITLE, global->text, false)) {
+                        return;
+                }
+        }
+
+        char *cmd = archive_command(p, idx, n, archive);
+        if (not cmd) {
+                tui_msgbox(global->tui, "Error", "Not enough memory", true);
+                return;
+        }
+
+        FILE *log = tmpfile(); /* messages of archiver */
+        int status = run_archiver(cmd, p->path, log);
+        int err = errno;
+        free(cmd);
+
+        if (global->abort) {
+                remove(archive);
+
+        } else if (status != 0) {
+                char msg[160];
+                size_t len = 0;
+
+                if (log) {
+                        rewind(log);
+                        len = fread(msg, 1, sizeof(msg) - 1, log);
+                }
+
+                while ((len > 0) and (msg[len - 1] == '\n')) {
+                        len--;
+                }
+
+                msg[len] = '\0';
+
+                if (len == 0) {
+                        snprintf(msg, sizeof(msg), "%s", (status < 0) ? strerror(err) : "Archiver failed");
+                }
+
+                draw();
+
+                if (file_info(archive, NULL, NULL)) {
+                        static const char *const BUTTONS[] = {"Keep", "Delete"};
+
+                        snprintf(global->text, sizeof(global->text), "%s\n\nArchive can be incomplete:\n%s",
+                                msg, archive);
+
+                        if (tui_question(global->tui, "Error", global->text, BUTTONS, 2, 0, true) == 1) {
+                                remove(archive);
+                        }
+                } else {
+                        tui_msgbox(global->tui, "Error", msg, true);
+                }
+        }
+
+        if (log) {
+                fclose(log);
+        }
+
+        for (int i = 0; i < p->n; i++) {
+                p->e[i].marked = false;
+        }
+
+        reload_panels();
+}
+
+//==============================================================================
+/**
+ * @brief Pack selected entries to tar.gz archive (F2).
+ */
+//==============================================================================
+static void cmd_archive(void)
+{
+        global->has_archiver = program_exists(ARCHIVER);
+        if (not global->has_archiver) {
+                tui_msgbox(global->tui, "Error", "Program \"" ARCHIVER "\" not found", true);
+                return;
+        }
+
+        panel_t *p = active_panel();
+        int *idx;
+        int n = selected_entries(p, &idx);
+
+        if (n == 0) {
+                free(idx);
+                return;
+        }
+
+        /* many entries: archive has name of the panel directory */
+        const char *name = p->e[idx[0]].name;
+
+        if (n == 1) {
+                snprintf(global->text, sizeof(global->text), "Pack \"%s\" to:", name);
+        } else {
+                snprintf(global->text, sizeof(global->text), "Pack %d files/directories to:", n);
+                name = strrchr(p->path, '/');
+                name = (name and name[1]) ? name + 1 : "archive";
+        }
+
+        char *file = malloc(PATH_LEN);
+        if (not file) {
+                free(idx);
+                tui_msgbox(global->tui, "Error", "Not enough memory", true);
+                return;
+        }
+
+        snprintf(file, PATH_LEN, "%s" ARCHIVE_EXT, name);
+
+        if (not path_join(global->input, sizeof(global->input), other_panel()->path, file)) {
+                global->input[0] = '\0';
+        }
+
+        if (tui_inputbox(global->tui, ARCHIVE_TITLE, global->text, global->input, sizeof(global->input)) and
+                global->input[0]) {
+
+                /* relative path is related to active panel */
+                char *archive = path_new(p->path, global->input);
+
+                if (archive and is_dir(archive)) {
+                        char *dir = archive;
+                        archive = path_new(dir, file);
+                        free(dir);
+                }
+
+                if (archive) {
+                        pack_entries(p, idx, n, archive);
+                } else {
+                        set_msg_error("Invalid archive path", global->input);
+                }
+
+                free(archive);
+        }
+
+        free(file);
+        free(idx);
+}
+
+//==============================================================================
+/**
+ * @brief Append formatted text to global->text (clipped to buffer size).
+ */
+//==============================================================================
+static void text_add(const char *fmt, ...)
+{
+        size_t len = strlen(global->text);
+
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(&global->text[len], sizeof(global->text) - len, fmt, args);
+        va_end(args);
+}
+
+//==============================================================================
+/**
+ * @brief Collect information about directory tree (recursive), progress is
+ *        shown. Esc stops counting (global->abort is set).
+ *
+ * @param path          file or directory
+ * @param info          information (increased)
+ * @param depth         recursion depth
+ */
+//==============================================================================
+static void scan_tree(const char *path, tree_info_t *info, int depth)
+{
+        uint32_t now = (uint32_t)get_uptime_ms();
+
+        if ((uint32_t)(now - global->progress_time) >= PROGRESS_MS) {
+                global->progress_time = now;
+
+                char bytes[24];
+                format_bytes(info->bytes, bytes, sizeof(bytes));
+                snprintf(global->text, sizeof(global->text), "Counting...  %7d files, %9s\n\nEsc: stop",
+                        info->files, bytes);
+                draw();
+                tui_infobox(global->tui, INFO_TITLE, global->text);
+
+                int key = tui_getkey(global->tui, 0);
+                if ((key == TUI_KEY_ESC) or (key == TUI_KEY_CTRL('C'))) {
+                        global->abort = true;
+                }
+        }
+
+        mode_t mode;
+        uint64_t size;
+
+        if (global->abort) {
+                return;
+        }
+
+        if (not file_info(path, &mode, &size)) {
+                info->errors++;
+                return;
+        }
+
+        if (not S_ISDIR(mode)) {
+                info->files++;
+                info->bytes += size;
+                return;
+        }
+
+        info->dirs++;
+
+        char **names = (depth < MAX_DEPTH) ? read_names(path) : NULL;
+        if (not names) {
+                info->errors++;
+                return;
+        }
+
+        for (int i = 0; names[i] and not global->abort; i++) {
+                char *p = path_new(path, names[i]);
+                if (p) {
+                        scan_tree(p, info, depth + 1);
+                        free(p);
+                } else {
+                        info->errors++;
+                }
+        }
+
+        free_names(names);
+}
+
+//==============================================================================
+/**
+ * @brief Name of file type.
+ */
+//==============================================================================
+static const char *type_name(mode_t mode)
+{
+        return S_ISDIR(mode)     ? "directory"
+                : S_ISREG(mode)  ? "regular file"
+                : S_ISPROG(mode) ? "program"
+                : S_ISCHR(mode)  ? "character device"
+                : S_ISBLK(mode)  ? "block device"
+                : S_ISFIFO(mode) ? "FIFO"
+                : S_ISSOCK(mode) ? "socket"
+                : S_ISLNK(mode)  ? "link"
+                                 : "unknown";
+}
+
+//==============================================================================
+/**
+ * @brief Append time to global->text (nothing if file system has no time).
+ */
+//==============================================================================
+static void text_add_time(const char *label, time_t t)
+{
+        struct tm tm;
+        char str[24];
+
+        if ((t > 0) and localtime_r(&t, &tm) and strftime(str, sizeof(str), "%Y-%m-%d %H:%M:%S", &tm)) {
+                text_add("%s%s\n", label, str);
+        }
+}
+
+//==============================================================================
+/**
+ * @brief Append size and number of files to global->text.
+ */
+//==============================================================================
+static void text_add_tree(const tree_info_t *info, bool content)
+{
+        char bytes[24];
+        format_bytes(info->bytes, bytes, sizeof(bytes));
+
+        text_add("Size:        %s", bytes);
+        if (info->bytes >= 10 * 1024) {
+                text_add(" (%llu B)", (unsigned long long)info->bytes);
+        }
+        text_add("\n");
+
+        if (content) {
+                text_add("Files:       %d\nDirectories: %d\n", info->files, info->dirs);
+        }
+
+        if (info->errors) {
+                text_add("Not read:    %d\n", info->errors);
+        }
+
+        if (global->abort) {
+                text_add("Counting stopped, values are incomplete.\n");
+        }
+}
+
+//==============================================================================
+/**
+ * @brief Append attributes of file to global->text.
+ */
+//==============================================================================
+static void text_add_attributes(const char *path, const struct stat *st)
+{
+        char perm[] = "rwxrwxrwx";
+        for (int i = 0; i < 9; i++) {
+                if (not(st->st_mode & (0400 >> i))) {
+                        perm[i] = '-';
+                }
+        }
+
+        text_add("Permissions: %s (%04o)\n", perm, (unsigned)(st->st_mode & 07777));
+        text_add("Owner:       UID %u, GID %u\n", (unsigned)st->st_uid, (unsigned)st->st_gid);
+        text_add_time("Modified:    ", st->st_mtime);
+        text_add_time("Created:     ", st->st_ctime);
+
+#if !defined(TUI_PORT_POSIX)
+        if (S_ISCHR(st->st_mode) or S_ISBLK(st->st_mode)) {
+                const char *driver = get_driver_name(get_driver_ID2(st->st_dev));
+                text_add("Driver:      %s:%d-%d\n", driver ? driver : "?", (int)get_driver_major(st->st_dev),
+                        (int)get_driver_minor(st->st_dev));
+        }
+
+        struct statfs sfs;
+        if ((statfs(path, &sfs) == 0) and sfs.f_fsname) {
+                text_add("File system: %s\n", sfs.f_fsname);
+        }
+#else
+        (void)path;
+#endif
+}
+
+//==============================================================================
+/**
+ * @brief Show information about selected entries (Alt+I): attributes of one
+ *        file or directory (".." is the panel directory) or total size of
+ *        marked entries. Content of directories is counted recursively.
+ */
+//==============================================================================
+static void cmd_info(void)
+{
+        panel_t *p = active_panel();
+        int *idx;
+        int n = selected_entries(p, &idx);
+        tree_info_t info = {0};
+        struct stat st;
+
+        char *path = path_new(p->path, (n == 1) ? p->e[idx[0]].name : "");
+        if (path and (n == 0)) {
+                strcpy(path, p->path);
+        }
+
+        if (not path or ((n <= 1) and (stat(path, &st) != 0))) {
+                set_msg_error("Cannot read file information", path ? path : p->path);
+                free(path);
+                free(idx);
+                return;
+        }
+
+        /* Esc stops counting immediately (no waiting for Esc + digit) */
+        tui_set_esc_prefix_timeout(global->tui, 0);
+        global->abort = false;
+        global->progress_time = (uint32_t)get_uptime_ms();
+
+        if (n <= 1) {
+                scan_tree(path, &info, 0);
+        }
+
+        for (int i = 0; (n > 1) and (i < n) and not global->abort; i++) {
+                char *src = path_new(p->path, p->e[idx[i]].name);
+                if (src) {
+                        scan_tree(src, &info, 0);
+                        free(src);
+                } else {
+                        info.errors++;
+                }
+        }
+
+        tui_set_esc_prefix_timeout(global->tui, ESC_PREFIX_MS);
+
+        global->text[0] = '\0';
+
+        if (n > 1) {
+                text_add("%d marked files/directories\n\n", n);
+                text_add_tree(&info, true);
+        } else {
+                bool dir = S_ISDIR(st.st_mode);
+                info.dirs -= (dir and (info.dirs > 0)) ? 1 : 0; /* without selected directory */
+
+                text_add("%s\n\nType:        %s\n", path, type_name(st.st_mode));
+                text_add_tree(&info, dir);
+                text_add_attributes(path, &st);
+        }
+
+        /* remove the last line end */
+        size_t len = strlen(global->text);
+        if ((len > 0) and (global->text[len - 1] == '\n')) {
+                global->text[len - 1] = '\0';
+        }
+
+        draw();
+        tui_msgbox(global->tui, INFO_TITLE, global->text, false);
+
+        free(path);
+        free(idx);
+}
+
+//==============================================================================
+/**
  * @brief Delete selected entries (F8).
  */
 //==============================================================================
@@ -2448,6 +3042,11 @@ static void handle_key(int key)
                 reload_panels();
                 break;
 
+        case TUI_MOD_ALT | 'i':
+        case TUI_MOD_ALT | 'I':
+                cmd_info();
+                break;
+
         case TUI_KEY_F(9):
                 cmd_sort();
                 break;
@@ -2510,6 +3109,10 @@ static void handle_key(int key)
 
         case TUI_KEY_F(1):
                 tui_msgbox(global->tui, "Help", HELP_TEXT, false);
+                break;
+
+        case TUI_KEY_F(2):
+                cmd_archive();
                 break;
 
         case TUI_KEY_F(3):
@@ -2622,6 +3225,7 @@ int main(int argc, char *argv[])
                 return EXIT_FAILURE;
         }
 
+        global->has_archiver = program_exists(ARCHIVER);
         reload_panels();
 
         while (!global->quit) {
