@@ -2313,6 +2313,13 @@ class TestRunner:
             with open(path, "rb") as f:
                 return f.read()
 
+        # tool of the host used by part of the test: this part is reported as skipped without the tool
+        def optional_tool(part, package, *tools):
+            path = find_tool(*tools)
+            if not path:
+                self.result("usbh: " + part, SKIP, "%s not found (%s)" % (tools[0], package))
+            return path
+
         self.usbh_device = None
 
         def enumeration():
@@ -2379,7 +2386,7 @@ class TestRunner:
             shell("umount /mnt/usb")
             check(dev.errors, [], "errors of the host")
 
-            e2fsck = find_tool("e2fsck")
+            e2fsck = optional_tool("ext2: e2fsck", "e2fsprogs", "e2fsck")
             if e2fsck:
                 path = os.path.join(hostfs, "usbh.img")
                 with open(path, "wb") as f:
@@ -2469,7 +2476,7 @@ class TestRunner:
             check(dd_read(4) == data[:4 * 32768], True, "read of the next disk")
 
             # FAT file system: disk disconnected with open data
-            mkfs = find_tool("mkfs.fat", "mkfs.vfat")
+            mkfs = optional_tool("disconnection: fat", "dosfstools", "mkfs.fat", "mkfs.vfat")
             if mkfs:
                 path = os.path.join(hostfs, "usbh.img")
                 with open(path, "wb") as f:
@@ -2528,7 +2535,9 @@ class TestRunner:
                 wait_log("USBH: device disconnected")
 
             def exchange(data):
-                disconnect()
+                if self.usbh_device.listener:  # not connected when steps are skipped (no mkfs tools)
+                    disconnect()
+                mark()
                 self.usbh_device = connect([usb.Lun(data)])
                 wait_log("disks: 1")
                 return self.usbh_device
@@ -2553,13 +2562,14 @@ class TestRunner:
             # partition selected by number, initialized without disk
             shell("modprobe -i PART 20 1 /dev/usb1 -c path=/dev/usbdisk0,part=1", "initialized")
             shell("dd if=/dev/usb1 of=/dev/null bs=512 count=1", "No medium found")
-            mkfs = find_tool("mkfs.fat", "mkfs.vfat")
-            if mkfs:
+            mkfs_fat = optional_tool("partitions: fat", "dosfstools", "mkfs.fat", "mkfs.vfat")
+            mkfs_ext4 = optional_tool("partitions: ext4", "e2fsprogs", "mkfs.ext4")
+            if mkfs_fat:
                 def fat_disk(start, seed):
                     path = os.path.join(hostfs, "usbh.img")
                     with open(path, "wb") as f:
                         f.truncate(size - start * SECTOR_SIZE)
-                    subprocess.run([mkfs, path], check=True, stdout=subprocess.DEVNULL)
+                    subprocess.run([mkfs_fat, path], check=True, stdout=subprocess.DEVNULL)
                     data = disk(((start, size // SECTOR_SIZE - start),), seed)
                     with open(path, "rb") as f:
                         data[start * SECTOR_SIZE:] = f.read()
@@ -2594,8 +2604,7 @@ class TestRunner:
                 check(b"FILE3" in dev.luns[0].data, True, "file of other disk")
 
             # disks without partition table: partition 1 is the whole disk
-            for fs, names in (("fatfs", ("mkfs.fat", "mkfs.vfat")), ("ext4fs", ("mkfs.ext4",))):
-                mkfs = find_tool(*names)
+            for fs, mkfs in (("fatfs", mkfs_fat), ("ext4fs", mkfs_ext4)):
                 if mkfs:
                     path = os.path.join(hostfs, "usbh.img")
                     with open(path, "wb") as f:
@@ -2608,6 +2617,9 @@ class TestRunner:
                     shell("cp /etc/passwd /mnt/usb/whole; sync")
                     shell("cat /mnt/usb/whole", "root")
                     shell("umount /mnt/usb", timeout=60)
+
+            if not self.usbh_device.listener:
+                exchange(disk(((64, size // SECTOR_SIZE - 64),), 0x47))
 
             # partition is opened and closed when it is read by other process
             shell("modprobe -i PART 20 2 /dev/usb2 -c path=/dev/usbdisk0,part=1", "initialized")
@@ -2829,7 +2841,11 @@ class TestRunner:
                 shell("kill " + sig + re.search(r"^\s*(\d+)\b.* %s .*usbkbd" % name, shell("ps"), re.M).group(1))
                 wait_for(lambda: " %s " % name in shell("ps"), False, "kill " + name)
             shell("modprobe -c /dev/usbkbd mode=event")
-            dev.send(kbd, *key(0x39), key(0x39)[0])
+            # LEDs confirm that the keys are handled: events before the start of usbinput are not stored
+            dev.send(kbd, *key(0x39))
+            wait_for(lambda: kbd.leds, b"\x01", "Caps Lock off")
+            dev.send(kbd, key(0x39)[0])
+            wait_for(lambda: kbd.leds, b"\x03", "Caps Lock on")
 
             # disconnected keyboard: keys are released
             output = background("usbinput -k /dev/usbkbd 1")
