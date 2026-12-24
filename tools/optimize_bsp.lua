@@ -153,7 +153,7 @@ function Optimize(tab, arch)
         local arch_dir = f:match("arch/.*/.*")
 
         if arch_dir ~= nil then
-            if arch_dir:match("noarch") then
+            if arch_dir:match("arch/noarch/") or arch_dir:match("arch/common/") then
                 -- leave as is
             elseif arch_dir:match(arch) == nil then
                 --print("Removing "..f.."...")
@@ -186,7 +186,7 @@ function OptimizeAuto(tab)
 
     for f, _ in pairs(tab) do
         local dir, arch_dir = f:match("^(config/[^/]+/)arch/([^/]+)/")
-        if dir and arch_of[dir] and arch_dir ~= "noarch" and arch_dir ~= arch_of[dir] then
+        if dir and arch_of[dir] and arch_dir ~= "noarch" and arch_dir ~= "common" and arch_dir ~= arch_of[dir] then
             tab[f] = nil
         end
     end
