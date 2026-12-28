@@ -8,7 +8,7 @@ local spi = require("dnx.spi")
 local dnx = require("dnx")
 
 local DEV = "/dev/spi-w5500-dbg"
-local CONFIG = "mode=0,msb_first=1,clk_divider=0,cs_port=10,cs_pin=1"
+local CONFIG = "mode=0,msb_first=1,clk_divider=2,cs_port=10,cs_pin=1"
 
 local function read(block, addr, n)
     local r = assert(spi.transceive(DEV, string.char(addr >> 8, addr & 255, block << 3) .. string.rep("\0", n)))

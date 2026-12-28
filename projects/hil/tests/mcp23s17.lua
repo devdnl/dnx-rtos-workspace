@@ -34,7 +34,7 @@ local function read(reg)
 end
 
 test("create SPI device", function()
-    modprobe("SPI 1 20 " .. DEV .. " -c mode=0,clk_divider=5,cs_port=2,cs_pin=2")
+    modprobe("SPI 1 20 " .. DEV .. " -c mode=0,clk_divider=64,cs_port=2,cs_pin=2")
 end)
 
 test("register write and read", function()

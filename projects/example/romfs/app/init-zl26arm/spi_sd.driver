@@ -4,4 +4,4 @@ module = SPI
 major = 0
 minor = 0
 node = /dev/spi_sd
-config = mode=0,clk_divider=1,cs_port=0,cs_pin=4
+config = mode=0,clk_divider=4,cs_port=0,cs_pin=4

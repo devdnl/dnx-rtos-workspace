@@ -55,6 +55,15 @@ test("Create SPI devices (modprobe -c, CS inactive)", function()
     end
 end)
 
+test("clk_divider is a real divider (2, 4 .. 256)", function()
+    for _, div in ipairs({ 2, 8, 64, 256, 4 }) do
+        expect(T.run("modprobe -c /dev/spi-a clk_divider=" .. div), "divider " .. div .. " not accepted")
+    end
+    for _, div in ipairs({ 0, 1, 3, 7, 512, -4 }) do
+        expect(not T.run("modprobe -c /dev/spi-a clk_divider=" .. div), "divider " .. div .. " accepted")
+    end
+end)
+
 test("Write and read (CS selects device)", function()
     expect(dev_write("/dev/spi-a", "hello SPI"), "write error")
     local rd = dev_read("/dev/spi-a", 9)

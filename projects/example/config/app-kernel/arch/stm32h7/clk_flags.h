@@ -213,13 +213,13 @@ this:SetEvent("clicked", function() this.CalculateFreq() end)
 this:AddWidget("Spinbox", 0, 63, "PLL2 ref_ck divider (M)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 --*/
-#define __CLK_PLL2_M__ 8
+#define __CLK_PLL2_M__ 5
 
 /*--
 this:AddWidget("Spinbox", 4, 512, "PLL2 multiplier (N)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 --*/
-#define __CLK_PLL2_N__ 32
+#define __CLK_PLL2_N__ 80
 
 /*--
 this:AddWidget("Combobox", "PLL2 P clock enable")
@@ -234,7 +234,7 @@ this:AddWidget("Spinbox", 1, 128, "PLL2 divider P (pll2_p_ck)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 this:SetValueFormatter("PLL2P", this.ShowFrequency)
 --*/
-#define __CLK_PLL2_P__ 1
+#define __CLK_PLL2_P__ 4
 
 /*--
 this:AddWidget("Combobox", "PLL2 Q clock enable")
@@ -247,9 +247,9 @@ this:SetEvent("clicked", function() this.CalculateFreq() end)
 /*--
 this:AddWidget("Spinbox", 1, 128, "PLL2 divider Q (pll2_q_ck)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
-this:SetValueFormatter("PLL1Q", this.ShowFrequency)
+this:SetValueFormatter("PLL2Q", this.ShowFrequency)
 --*/
-#define __CLK_PLL2_Q__ 2
+#define __CLK_PLL2_Q__ 8
 
 /*--
 this:AddWidget("Combobox", "PLL2 R clock enable")
@@ -264,7 +264,7 @@ this:AddWidget("Spinbox", 1, 128, "PLL2 divider R (pll2_r_ck)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 this:SetValueFormatter("PLL2R", this.ShowFrequency)
 --*/
-#define __CLK_PLL2_R__ 2
+#define __CLK_PLL2_R__ 8
 
 
 //==============================================================================
@@ -282,7 +282,7 @@ this:SetEvent("clicked", function() this.CalculateFreq() end)
 this:AddWidget("Spinbox", 0, 63, "PLL3 ref_ck divider (M)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 --*/
-#define __CLK_PLL3_M__ 25
+#define __CLK_PLL3_M__ 5
 
 /*--
 this:AddWidget("Spinbox", 4, 512, "PLL3 multiplier (N)")
@@ -318,7 +318,7 @@ this:AddWidget("Spinbox", 1, 128, "PLL3 divider Q (pll3_q_ck)")
 this:SetEvent("clicked", function() this.CalculateFreq() end)
 this:SetValueFormatter("PLL3Q", this.ShowFrequency)
 --*/
-#define __CLK_PLL3_Q__ 1
+#define __CLK_PLL3_Q__ 5
 
 /*--
 this:AddWidget("Combobox", "PLL3 R clock enable")
