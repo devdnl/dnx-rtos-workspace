@@ -569,6 +569,34 @@ finish:
 
 //==============================================================================
 /**
+ * @brief  Wait for error of connection caused by loss of link.
+ *
+ * @return Exit status.
+ */
+//==============================================================================
+static int link_loss(void)
+{
+        int n = -1;
+
+        SOCKET *s = open_socket(NET_SOCKET_TYPE__STREAM);
+        if (s and (socket_connect(s, &global->host, sizeof(global->host)) == 0)) {
+                socket_set_recv_timeout(s, 15000);
+                puts("connected");
+                fflush(stdout);
+
+                errno = 0;
+                n = socket_read(s, global->rx, sizeof(global->rx));
+        }
+        printf("recv: %d (%s)\n", n, strerror(errno));
+
+        /* ECONNABORTED means that the remote side finished the connection correctly */
+        bool ok = (n < 0) and (errno == ECONNRESET);
+        close_socket(&s);
+        return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+//==============================================================================
+/**
  * @brief  Main function.
  *
  * @param  argc         argument count
@@ -585,9 +613,9 @@ int main(int argc, char *argv[])
         }
 
         unsigned a, b, c, d;
-        if ((argc != 4) or not isstreq(argv[1], "client") or
+        if ((argc != 4) or not(isstreq(argv[1], "client") or isstreq(argv[1], "linkloss")) or
                 (sscanf(argv[3], "%u.%u.%u.%u", &a, &b, &c, &d) != 4)) {
-                fprintf(stderr, "Usage: %s client <network> <address>\n", argv[0]);
+                fprintf(stderr, "Usage: %s <client|linkloss> <network> <address>\n", argv[0]);
                 fprintf(stderr, "       %s server <network> <port> <connections>\n", argv[0]);
                 return EXIT_FAILURE;
         }
@@ -595,6 +623,10 @@ int main(int argc, char *argv[])
         global->netname = argv[2];
         global->host.addr = NET_INET_IPv4(a, b, c, d);
         global->host.port = ECHO_PORT;
+
+        if (isstreq(argv[1], "linkloss")) {
+                return link_loss();
+        }
 
         run("UDP: parts of datagram, size limit", test_datagram);
         run("TCP: receiving after shutdown(WR)", test_half_close);

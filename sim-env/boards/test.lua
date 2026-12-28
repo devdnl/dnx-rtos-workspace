@@ -1103,6 +1103,9 @@ OW_COMMANDS.w5500 = function(what, a)
         return eth_w5500:sockets()
     elseif what == "igmp" then -- the last IGMP message
         return eth_w5500:last_igmp()
+    elseif what == "reset" then -- unexpected reset (e.g. drop of supply voltage)
+        eth_w5500:reset()
+        return "ok"
     end
 end
 

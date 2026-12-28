@@ -183,6 +183,21 @@ test("Server works after change of link and address", function()
     expect(r == "1 0", "client: " .. r)
 end)
 
+test("Connection broken by link loss is not a correct end of data", function()
+    local pid = spawn(PROG .. " linkloss " .. NET .. " " .. DEV, "/tmp/hw_link")
+    expect(
+        wait_for(function()
+            return read_file("/tmp/hw_link"):find("connected", 1, true)
+        end, 5000),
+        "not connected"
+    )
+    control("w5500 link 0")
+    local status = wait(pid, 10000)
+    control("w5500 link 1")
+    expect(wait_network(SYS, true), "inet1 not configured again")
+    expect(status == 0, read_file("/tmp/hw_link"))
+end)
+
 test("Server works after restart of interface (netmgr --conf-reload)", function()
     local pid = spawn(PROG .. " server " .. NET .. " 7000 1", "/tmp/hw_srv")
     T.msleep(300)
@@ -190,6 +205,17 @@ test("Server works after restart of interface (netmgr --conf-reload)", function(
     T.msleep(3000) -- period of netmgr is 2 s, the network can be disabled only for a moment
     expect(wait_network(SYS, true), "inet1 not configured again")
     T.msleep(200)
+    local r = burst(7000, 1)
+    expect(wait(pid) == 0, read_file("/tmp/hw_srv"))
+    expect(r == "1 0", "client: " .. r)
+end)
+
+test("Unexpected reset of the chip: configuration and server are restored", function()
+    local pid = spawn(PROG .. " server " .. NET .. " 7000 1", "/tmp/hw_srv")
+    T.msleep(300)
+    control("w5500 reset")
+    T.msleep(3000) -- period of link check is 250 ms, of netmgr 2 s
+    expect(wait_network(SYS, true), "inet1 not configured again")
     local r = burst(7000, 1)
     expect(wait(pid) == 0, read_file("/tmp/hw_srv"))
     expect(r == "1 0", "client: " .. r)
