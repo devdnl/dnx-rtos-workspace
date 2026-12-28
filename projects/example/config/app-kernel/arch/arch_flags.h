@@ -632,7 +632,7 @@
 #     end
 #
 #     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC", "SDMMC",
-#                         "DCI", "WDG", "USBD", "USBH"}
+#                         "DCI", "WDG", "USBD", "USBH", "HOSTNET"}
 # end
 #++*/
 
@@ -918,6 +918,20 @@ __ENABLE_GPIO__=_YES_
 #define __ENABLE_HOSTDISK__ _NO_
 #/*
 __ENABLE_HOSTDISK__=_NO_
+#*/
+
+#/*--
+# if this:PeripheralExist("HOSTNET") then
+#     this:PutWidgets("HOSTNET")
+#     this:SetToolTip("Hardware sockets emulated by sockets of the host (POSIX simulator only).")
+# else
+#     this:AddWidget("Value")
+#     this:SetFlagValue("__ENABLE_HOSTNET__", "_NO_")
+# end
+#--*/
+#define __ENABLE_HOSTNET__ _NO_
+#/*
+__ENABLE_HOSTNET__=_NO_
 #*/
 
 #/*--
@@ -1235,9 +1249,9 @@ __ENABLE_WDG__=_NO_
 # this:PutWidgets("W5500")
 # this:SetToolTip("W5500 SPI Ethernet controller driver (MACRAW mode).")
 #--*/
-#define __ENABLE_W5500__ _NO_
+#define __ENABLE_W5500__ _YES_
 #/*
-__ENABLE_W5500__=_NO_
+__ENABLE_W5500__=_YES_
 #*/
 
 #/*--

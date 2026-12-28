@@ -4050,7 +4050,7 @@ this:AddPinSpeedWidget("J", 3)
 /*--
 this:AddPinModeWidget("J", 3)
 --*/
-#define __GPIO_PJ_PIN_3_MODE__ _GPIO_MODE_IN
+#define __GPIO_PJ_PIN_3_MODE__ _GPIO_MODE_IN_PU
 
 /*--
 this:AddPinAltFuncWidget("J", 3)
@@ -4102,7 +4102,7 @@ this:AddPinSpeedWidget("J", 5)
 /*--
 this:AddPinModeWidget("J", 5)
 --*/
-#define __GPIO_PJ_PIN_5_MODE__ _GPIO_MODE_IN
+#define __GPIO_PJ_PIN_5_MODE__ _GPIO_MODE_PP
 
 /*--
 this:AddPinAltFuncWidget("J", 5)
@@ -4112,7 +4112,7 @@ this:AddPinAltFuncWidget("J", 5)
 /*--
 this:AddPinStateWidget("J", 5)
 --*/
-#define __GPIO_PJ_PIN_5_STATE__ _LOW
+#define __GPIO_PJ_PIN_5_STATE__ _HIGH
 
 /*--
 this:AddPinNameWidget("J", 6)
@@ -4227,17 +4227,17 @@ _GPIO_PIN_NAME(IOCTL_GPIO_PORTJ_IDX, 10, __GPIO_PJ_PIN_10_NAME__);
 /*--
 this:AddPinSpeedWidget("J", 10)
 --*/
-#define __GPIO_PJ_PIN_10_SPEED__ _GPIO_SPEED_LOW
+#define __GPIO_PJ_PIN_10_SPEED__ _GPIO_SPEED_HIGH
 
 /*--
 this:AddPinModeWidget("J", 10)
 --*/
-#define __GPIO_PJ_PIN_10_MODE__ _GPIO_MODE_IN
+#define __GPIO_PJ_PIN_10_MODE__ _GPIO_MODE_AF_PP_PD
 
 /*--
 this:AddPinAltFuncWidget("J", 10)
 --*/
-#define __GPIO_PJ_PIN_10_AF__ 0
+#define __GPIO_PJ_PIN_10_AF__ 5
 
 /*--
 this:AddPinStateWidget("J", 10)
@@ -4253,17 +4253,17 @@ _GPIO_PIN_NAME(IOCTL_GPIO_PORTJ_IDX, 11, __GPIO_PJ_PIN_11_NAME__);
 /*--
 this:AddPinSpeedWidget("J", 11)
 --*/
-#define __GPIO_PJ_PIN_11_SPEED__ _GPIO_SPEED_LOW
+#define __GPIO_PJ_PIN_11_SPEED__ _GPIO_SPEED_HIGH
 
 /*--
 this:AddPinModeWidget("J", 11)
 --*/
-#define __GPIO_PJ_PIN_11_MODE__ _GPIO_MODE_IN
+#define __GPIO_PJ_PIN_11_MODE__ _GPIO_MODE_AF_PP
 
 /*--
 this:AddPinAltFuncWidget("J", 11)
 --*/
-#define __GPIO_PJ_PIN_11_AF__ 0
+#define __GPIO_PJ_PIN_11_AF__ 5
 
 /*--
 this:AddPinStateWidget("J", 11)
@@ -4383,17 +4383,17 @@ _GPIO_PIN_NAME(IOCTL_GPIO_PORTK_IDX, 0, __GPIO_PK_PIN_0_NAME__);
 /*--
 this:AddPinSpeedWidget("K", 0)
 --*/
-#define __GPIO_PK_PIN_0_SPEED__ _GPIO_SPEED_LOW
+#define __GPIO_PK_PIN_0_SPEED__ _GPIO_SPEED_HIGH
 
 /*--
 this:AddPinModeWidget("K", 0)
 --*/
-#define __GPIO_PK_PIN_0_MODE__ _GPIO_MODE_IN
+#define __GPIO_PK_PIN_0_MODE__ _GPIO_MODE_AF_PP_PD
 
 /*--
 this:AddPinAltFuncWidget("K", 0)
 --*/
-#define __GPIO_PK_PIN_0_AF__ 0
+#define __GPIO_PK_PIN_0_AF__ 5
 
 /*--
 this:AddPinStateWidget("K", 0)
@@ -4409,12 +4409,12 @@ _GPIO_PIN_NAME(IOCTL_GPIO_PORTK_IDX, 1, __GPIO_PK_PIN_1_NAME__);
 /*--
 this:AddPinSpeedWidget("K", 1)
 --*/
-#define __GPIO_PK_PIN_1_SPEED__ _GPIO_SPEED_LOW
+#define __GPIO_PK_PIN_1_SPEED__ _GPIO_SPEED_HIGH
 
 /*--
 this:AddPinModeWidget("K", 1)
 --*/
-#define __GPIO_PK_PIN_1_MODE__ _GPIO_MODE_IN
+#define __GPIO_PK_PIN_1_MODE__ _GPIO_MODE_PP
 
 /*--
 this:AddPinAltFuncWidget("K", 1)
@@ -4424,7 +4424,7 @@ this:AddPinAltFuncWidget("K", 1)
 /*--
 this:AddPinStateWidget("K", 1)
 --*/
-#define __GPIO_PK_PIN_1_STATE__ _LOW
+#define __GPIO_PK_PIN_1_STATE__ _HIGH
 
 /*--
 this:AddPinNameWidget("K", 2)

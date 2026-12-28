@@ -625,6 +625,21 @@ static FILE *db_open(bool shadow)
 
 //==============================================================================
 /**
+ * @brief  Check if passwords can be read.
+ */
+//==============================================================================
+bool auth_is_shadow_readable(void)
+{
+        FILE *f = db_open(true);
+        if (f) {
+                fclose(f);
+        }
+
+        return f != NULL;
+}
+
+//==============================================================================
+/**
  * @brief  Split line to fields separated by ':' (line is modified).
  *
  * @param  line         line

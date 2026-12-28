@@ -215,7 +215,13 @@ Notes:
   `build/<project>/kconfig/<name>`, `kernel_config_dir`), used by tests: `make
   test-sim APPSET_MODE=1` (all simulator tests, appset linked) and `make
   test-sim-mini` (mode 2, `projects/example/appset/mini` program `minitest`,
-  build in `build/<project>/sim-mini`).
+  build in `build/<project>/sim-mini`). `KERNEL_FLAGS="__FLAG__=<value> ..."`
+  overrides any flags of the kernel configuration in the same way, used by
+  `make test-sim-inethw`: TCP/IP stack on hardware sockets (`kernel/src/net/inethw`,
+  `__ENABLE_TCPIP_HW_SOCKETS__`) instead of lwIP, build in
+  `build/<project>/sim-inethw`, tests `sim-env/inethw` (network `inet`: driver
+  HOSTNET, `inet1`: W5500 model in the socket mode). Run it after changes of
+  `net/inethw`, `class/sockif.h`, `w5500` or `hostnet`.
 - `install*` and `config-*` targets need hardware / an interactive terminal —
   do not run them unless the user asks.
 - Static analysis: `make check` inside `kernel/`, `make -C tools/appset check`

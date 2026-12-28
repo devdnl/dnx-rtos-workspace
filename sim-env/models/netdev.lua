@@ -49,15 +49,19 @@
       sock:send(ip, port, data)     broadcast: 255.255.255.255 or subnet
                                     broadcast address, multicast: 224.0.0.0/4
                                     (all multicast datagrams are received)
-      sock:on_receive(fn)           fn(data, ip, port)
+      sock:on_receive(fn)           fn(data, ip, port, destination ip)
       sock:close()
       sock.port
     dev:tcp_listen(port, fn)    TCP server, fn(conn) for each accepted
                                 connection, returns server with close()
-    dev:tcp_connect(ip, port, fn [, timeout])
+    dev:tcp_connect(ip, port, fn [, timeout] [, local_port])
                                 TCP client, fn(conn) when connected or
                                 fn(nil, "refused"|"timeout"|"unreachable")
     dev:ping(ip, fn [, timeout])  ICMP echo, fn(ok, ms)
+    dev:ip_send(ip, proto, data)  IP packet (ip is a number: M.ip_parse())
+    dev.raw_input               optional handler of received IP packets
+                                fn(dev, proto, src, dst, data), addresses are
+                                numbers, returns true if packet was consumed
 
   TCP connection:
     conn:send(data)             queue data (sent by window of receiver)
@@ -69,11 +73,15 @@
     conn:on_close(fn)           fn(reason) connection removed: "closed",
                                 "reset", "timeout"
     conn:pending()              bytes not acknowledged by remote side
+    conn:unsent()               bytes not sent yet (window of remote side)
+    conn:set_window(fn)         fn() returns size of free receive buffer (device
+                                that does not read data immediately), call
+                                conn:update_window() when space is released
     conn.remote_ip, conn.remote_port, conn.local_port, conn.state
 
   Limitations: no IP fragmentation and options, TCP without congestion
   control and out of order queue (segments out of order are dropped and
-  retransmitted by sender), fixed receive window.
+  retransmitted by sender), fixed receive window (default).
 ------------------------------------------------------------------------------]]
 
 local M = {}
@@ -394,6 +402,9 @@ function DEV:ip_input(p, src_mac)
     if self.trace then
         self:log("RX %s -> %s proto %d, %d B", M.ip_str(src), M.ip_str(dst), proto, #data)
     end
+    if self.raw_input and self:raw_input(proto, src, dst, data) then
+        return
+    end
     if proto == PROTO_ICMP then
         self:icmp_input(src, dst, data)
     elseif proto == PROTO_UDP then
@@ -502,7 +513,7 @@ function DEV:udp_input(src, dst, u, header)
     local s = self.udp_socks[dport]
     if s then
         if s.handler then
-            local ok, err = xpcall(s.handler, debug.traceback, u:sub(9), M.ip_str(src), sport)
+            local ok, err = xpcall(s.handler, debug.traceback, u:sub(9), M.ip_str(src), sport, M.ip_str(dst))
             if not ok then
                 print(err)
             end
@@ -633,9 +644,9 @@ function DEV:tcp_listen(port, fn)
     return srv
 end
 
-function DEV:tcp_connect(ip, port, fn, timeout)
+function DEV:tcp_connect(ip, port, fn, timeout, local_port)
     local dst = M.ip_parse(ip)
-    local c = self:new_conn(dst, port, self:free_port())
+    local c = self:new_conn(dst, port, local_port or self:free_port())
     c.state = "SYN_SENT"
     c.connect_fn = fn
     c.connect_timer = host.timer(timeout or 5000, function()
@@ -656,6 +667,23 @@ function DEV:unreachable(ip)
     end
 end
 
+function CONN:window()
+    if self.window_fn then
+        return math.max(0, math.min(self.window_fn(), 0xFFFF))
+    end
+    return self.dev.tcp_window or TCP_WINDOW -- device: window before set_window() (SYN)
+end
+
+function CONN:set_window(fn)
+    self.window_fn = fn
+end
+
+function CONN:update_window()
+    if self.state == "ESTABLISHED" or self.state == "FIN_WAIT_1" or self.state == "FIN_WAIT_2" then
+        self:send_ack()
+    end
+end
+
 function CONN:segment(flags, seq, data, mss)
     self.dev:tcp_segment(
         self.local_port,
@@ -664,7 +692,7 @@ function CONN:segment(flags, seq, data, mss)
         seq,
         self.rcv_nxt or 0,
         flags,
-        TCP_WINDOW,
+        self:window(),
         data,
         mss
     )
@@ -706,6 +734,10 @@ end
 
 function CONN:pending()
     return #self.sndbuf
+end
+
+function CONN:unsent()
+    return #self.sndbuf - math.min(#self.sndbuf, seq_diff(self.snd_nxt, self.snd_una))
 end
 
 function CONN:send(data)
@@ -984,6 +1016,10 @@ function CONN:input(seq, ack, flags, wnd, data, t, off)
         if d < 0 and -d < #data then
             data = data:sub(-d + 1) -- part already received
             d = 0
+        end
+        if self.window_fn and d == 0 and #data > self:window() then
+            data = data:sub(1, self:window()) -- the rest does not fit in the buffer
+            fin = false
         end
         if d == 0 then
             local st = self.state

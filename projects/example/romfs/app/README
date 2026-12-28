@@ -31,6 +31,9 @@ as host disk 0 and mounted by the siminit program in the /etc folder:
 Files:
     netmgr.conf  - network configuration of boards, used by the netmgr program
                    started by initd (mounted in /etc),
+    netmgr-w5500.conf, w5500.sh
+                 - network on W5500 module connected to STM32H747I-DISC1 instead
+                   of the Ethernet of the board (pins are described in the script),
     passwd,      - default accounts (boards and simulator),
     shadow
     dns.conf     - DNS servers (one address per line, max 128 bytes) of boards

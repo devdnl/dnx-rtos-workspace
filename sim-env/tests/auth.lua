@@ -191,6 +191,15 @@ test("ftpd: login", function()
     expect(out:find("331") and out:find("530 Login incorrect"), "unknown user: " .. out)
 end)
 
+test("ftpd started by user: warning (shadow file is not readable)", function()
+    write_file("/tmp/auth_noroot.conf", "port = 2100\n") -- no root-dir: program is finished after checks
+    local _, out = run("su admin -c 'ftpd --config=/tmp/auth_noroot.conf'")
+    expect(out:find("shadow file is not readable", 1, true), "user: " .. out)
+    _, out = run("ftpd --config=/tmp/auth_noroot.conf")
+    expect(out:find("root-dir", 1, true) and not out:find("not readable", 1, true), "root: " .. out)
+    os.remove("/tmp/auth_noroot.conf")
+end)
+
 test("mqtt_broker: login", function()
     expect(mqtt(1883, "sensor", servers.sensor_password) == 0, "sensor refused")
     expect(mqtt(1883, "sensor", servers.sensor_password) == 0, "sensor refused (cache)")

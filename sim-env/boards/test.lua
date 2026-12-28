@@ -112,7 +112,9 @@
           192.168.78.50 netdev (ping, UDP echo port 7 in upper case, TCP echo
           port 7), 192.168.78.51 netdev (ping); control commands "w5500 link
           <0|1>", "w5500 stats" ("<sent> <received> <dropped>"), "net2 ping
-          <ip>" (ping from 192.168.78.50), "net2 pingres"
+          <ip>" (ping from 192.168.78.50), "net2 pingres"; hardware sockets
+          (sim-env/inethw): TCP source, sink, DHCP and DNS server, mDNS client
+          and host net2dev.local of net2
           control command "nor <n> stats" (n: 3..6 = PB3..PB6): "<sector
           erases> <page programs>"
   SPI:1:
@@ -561,6 +563,24 @@ mdns_sock:on_receive(function(data)
     mdns_input(data)
 end)
 
+local function mdns_query(sock, name, typ, ip)
+    mdns.results = {}
+    local q = { string.pack(">I2I2I2I2I2I2", 0, 0, 1, 0, 0, 0) }
+    for label in name:gmatch("[^.]+") do
+        q[#q + 1] = string.char(#label) .. label
+    end
+    q[#q + 1] = "\0" .. string.pack(">I2I2", assert(MDNS_TYPES[typ], "mdns: type"), 1)
+    sock:send(ip or "224.0.0.251", 5353, table.concat(q)) -- address: unicast query
+end
+
+-- number of answers or answer <n> (1..)
+local function mdns_result(n)
+    if n then
+        return mdns.results[assert(tonumber(n))] or ""
+    end
+    return tostring(#mdns.results)
+end
+
 OW_COMMANDS.net = function(what, a, b, ...)
     if what == "sensor" then
         sensor_eth:set_value(assert(tonumber(a)))
@@ -608,18 +628,9 @@ OW_COMMANDS.net = function(what, a, b, ...)
     elseif what == "pingres" then
         return net_state.ping
     elseif what == "mdns" then
-        mdns.results = {}
-        local q = { string.pack(">I2I2I2I2I2I2", 0, 0, 1, 0, 0, 0) }
-        for label in a:gmatch("[^.]+") do
-            q[#q + 1] = string.char(#label) .. label
-        end
-        q[#q + 1] = "\0" .. string.pack(">I2I2", assert(MDNS_TYPES[b], "mdns: type"), 1)
-        mdns_sock:send(... or "224.0.0.251", 5353, table.concat(q)) -- address: unicast query
-    elseif what == "mdnsres" then -- number of answers or answer <a> (1..)
-        if a then
-            return mdns.results[assert(tonumber(a))] or ""
-        end
-        return tostring(#mdns.results)
+        mdns_query(mdns_sock, a, b, ...)
+    elseif what == "mdnsres" then
+        return mdns_result(a)
     elseif what == "conns" then
         local n = 0
         for _ in pairs(net.conns) do
@@ -935,8 +946,143 @@ net2:tcp_listen(7, function(conn)
         conn:send(data)
     end)
 end)
+-- TCP source (port 19) and sink (port 9) as in network 192.168.77.0/24, DHCP server (address
+-- 192.168.78.100, lease 10 s) and DNS server (sim-env/inethw/tests/w5500_sock.lua)
+local net2_state = { src = 0, sink = "0 0 0", dhcp = false, dhcp_log = "" }
+net2:tcp_listen(19, function(conn)
+    local t = {}
+    for i = 0, net2_state.src - 1 do
+        t[#t + 1] = string.char(i % 251)
+    end
+    conn:send(table.concat(t))
+    conn:close()
+end)
+net2:tcp_listen(9, function(conn)
+    local bytes, sum = 0, 0
+    net2_state.sink = "0 0 0"
+    conn:on_data(function(data)
+        bytes = bytes + #data
+        for i = 1, #data do
+            sum = (sum + data:byte(i)) & 0xFFFFFFFF
+        end
+        net2_state.sink = string.format("%d %d 0", bytes, sum)
+    end)
+    conn:on_close(function()
+        net2_state.sink = string.format("%d %d 1", bytes, sum)
+    end)
+end)
+
+local net2_dhcp = net2:udp(67)
+net2_dhcp:on_receive(function(data, ip)
+    if not net2_state.dhcp or #data < 240 or data:sub(237, 240) ~= "\x63\x82\x53\x63" then
+        return
+    end
+    local type
+    local i = 241
+    while i < #data and data:byte(i) ~= 255 do
+        if data:byte(i) == 53 then
+            type = data:byte(i + 2)
+        end
+        i = i + 2 + data:byte(i + 1)
+    end
+    net2_state.dhcp_log = net2_state.dhcp_log .. string.format("%d:%s ", type, ip)
+    local reply = type == 1 and 2 or 5 -- OFFER, ACK
+    local addr = string.pack(">I4", netdev.ip_parse("192.168.78.100"))
+    local own = string.pack(">I4", net2.ip)
+    local msg = "\x02\x01\x06\0" .. data:sub(5, 8) .. data:sub(9, 16) .. addr .. own .. "\0\0\0\0"
+    msg = msg .. data:sub(29, 44) .. string.rep("\0", 192) .. "\x63\x82\x53\x63"
+    msg = msg .. "\x35\x01" .. string.char(reply) .. "\x36\x04" .. own .. "\x33\x04" .. string.pack(">I4", 10)
+    msg = msg .. "\x01\x04\xFF\xFF\xFF\0" .. "\x03\x04" .. own .. "\x06\x04" .. own .. "\xFF"
+    net2_dhcp:send(ip == "0.0.0.0" and "255.255.255.255" or ip, 68, msg)
+end)
+
+local net2_dns = net2:udp(53)
+net2_dns:on_receive(function(data, ip, port)
+    local name, i = {}, 13
+    while data:byte(i) ~= 0 do
+        name[#name + 1] = data:sub(i + 1, i + data:byte(i))
+        i = i + data:byte(i) + 1
+    end
+    local known = table.concat(name, ".") == "echo.test.lan"
+    local flags = known and 0x8180 or 0x8183
+    local msg = data:sub(1, 2) .. string.pack(">I2I2I2I2I2", flags, 1, known and 2 or 0, 0, 0) .. data:sub(13)
+    if known then -- alias and its address
+        msg = msg .. string.pack(">I2I2I2I4I2", 0xC00C, 5, 1, 60, 6) .. "\3srv\xC0\x11"
+        msg = msg .. string.pack(">I2I2I2I4I2I4", 0xC000 | (#data + 12), 1, 1, 60, 4, net2.ip)
+    end
+    net2_dns:send(ip, port, msg)
+end)
+
+-- <n> connections at the same time: every client sends text and checks echo
+local function net2_burst(ip, port, n)
+    net2_state.burst = { ok = 0, failed = 0, n = n }
+    for i = 1, n do
+        net2:tcp_connect(ip, port, function(conn)
+            local b = net2_state.burst
+            if not conn then
+                b.failed = b.failed + 1
+                return
+            end
+            local text, received = "client " .. i, ""
+            conn:on_data(function(data)
+                received = received .. data
+                if received == text then
+                    b.ok = b.ok + 1
+                    conn:close()
+                end
+            end)
+            conn:send(text)
+        end)
+    end
+end
+
+-- mDNS client of net2: port 5353 and other port (legacy query, response is unicast); host
+-- name.local of the client answers to mdnsd -r
+local net2_mdns = net2:udp(5353)
+net2_mdns:on_receive(function(data, ip, port, dst)
+    mdns_input(data)
+    local query = "\7net2dev\5local\0"
+    if data:byte(3) & 0x80 == 0 and data:sub(13, 12 + #query) == query then
+        local msg = data:sub(1, 2) .. string.pack(">I2I2I2I2I2", 0x8400, 0, 1, 0, 0) .. query
+        net2_mdns:send(ip, port, msg .. string.pack(">I2I2I4I2I4", 1, 1, 120, 4, net2.ip))
+    end
+    net2_state.mdns_dst = dst
+end)
+local net2_mdns_legacy = net2:udp(40000)
+net2_mdns_legacy:on_receive(function(data, _, _, dst)
+    mdns_input(data)
+    net2_state.mdns_dst = dst
+end)
+
 local net2_ping = "none"
-OW_COMMANDS.net2 = function(what, a)
+OW_COMMANDS.net2 = function(what, a, b, c)
+    if what == "src" then
+        net2_state.src = assert(tonumber(a))
+        return "ok"
+    elseif what == "sink" then
+        return net2_state.sink
+    elseif what == "dhcp" then
+        net2_state.dhcp = a == "1"
+        net2_state.dhcp_log = ""
+        return "ok"
+    elseif what == "dhcplog" then -- messages: "<type>:<source address> ..."
+        return net2_state.dhcp_log
+    elseif what == "burst" then -- "net2 burst <ip> <port> <n>"
+        net2_burst(a, assert(tonumber(b)), assert(tonumber(c)))
+        return "ok"
+    elseif what == "burstres" then -- "<ok> <failed>"
+        return string.format("%d %d", net2_state.burst.ok, net2_state.burst.failed)
+    elseif what == "mdns" then -- "net2 mdns <name> <type> [ip]", answers: "mdnsres [n]"
+        mdns_query(net2_mdns, a, b, c)
+        return "ok"
+    elseif what == "mdnslegacy" then
+        mdns_query(net2_mdns_legacy, a, b, c)
+        return "ok"
+    elseif what == "mdnsres" then
+        return mdns_result(a)
+    elseif what == "mdnsdst" then -- destination address of the last mDNS message
+        return net2_state.mdns_dst or ""
+    end
     if what == "ping" then
         net2_ping = "pending"
         net2:ping(a, function(ok, ms)
@@ -953,6 +1099,10 @@ OW_COMMANDS.w5500 = function(what, a)
         return "ok"
     elseif what == "stats" then
         return string.format("%d %d %d", eth_w5500:stats())
+    elseif what == "sockets" then -- state (Sn_SR) of 8 sockets
+        return eth_w5500:sockets()
+    elseif what == "igmp" then -- the last IGMP message
+        return eth_w5500:last_igmp()
     end
 end
 

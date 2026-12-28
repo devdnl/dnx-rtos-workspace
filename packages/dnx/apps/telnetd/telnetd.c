@@ -452,6 +452,11 @@ static bool telnet_login(SOCKET *sock, telnet_t *telnet, login_t *login, uint8_t
                 return false;
         }
 
+        if (!auth_is_shadow_readable()) {
+                send_text(sock, "Accounts are not readable (telnetd is not started by root).\r\n");
+                return false;
+        }
+
         for (int attempt = 0; attempt < LOGIN_ATTEMPTS; attempt++) {
                 if (!auth_ratelimit_allow(&global->ratelimit, addr)) {
                         send_text(sock, "Too many failed logins, try again later.\r\n");
@@ -740,6 +745,10 @@ int main(int argc, char *argv[])
         errno = 0;
 
         mkdir("/run", 0777);
+
+        if (auth_is_configured() && !auth_is_shadow_readable()) {
+                puts("Shadow file is not readable, logins are refused (start as root)");
+        }
 
         NET_INET_status_t netstat = {0};
 

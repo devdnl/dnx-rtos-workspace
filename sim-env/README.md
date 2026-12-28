@@ -446,7 +446,13 @@ mkflatfs /dev/flash0 64
 variable data length): common and socket registers, socket 0 in MACRAW mode
 (OPEN, CLOSE, SEND, RECV commands, TX/RX memory with pointers and wrap, 2-byte
 length header of received frames, MAC filter), PHY configuration with link
-state, software reset and RSTn pin. The hardware TCP/IP stack is not modeled.
+state, software reset and RSTn pin. The hardware TCP/IP stack is modeled by the
+stack of netdev: TCP and UDP modes of all 8 sockets (OPEN, LISTEN, CONNECT,
+DISCON, CLOSE, SEND, RECV, interrupt flags `Sn_IR` and `SIR`, TCP window and
+datagrams limited by RX memory of the socket), ARP and ping reply, multicast of
+UDP mode (group selected by `Sn_DIPR`, IGMP report and leave) and IPRAW mode (ping
+reply of the chip is disabled when ICMP socket is opened). INTn pin and keep alive
+are not modeled.
 The chip is connected to the Ethernet of the simulator (`eth.attach()`,
 option `segment`), so it talks to other device models (netdev):
 ```lua
@@ -473,6 +479,11 @@ ifconfig inet1 up=192.168.78.2,255.255.255.0,0.0.0.0
 ```
 Both networks work at the same time, the interface is selected by the
 destination address (routing of lwIP), not by the network of the socket.
+
+The same chip works in the socket mode when the simulator is built with the
+TCP/IP stack based on hardware sockets instead of lwIP (`make test-sim-inethw`,
+tests `sim-env/inethw`). A socket of this stack always uses the interface of its
+network.
 
 ### MCP23S17
 `models/mcp23s17.lua` is the 16-bit I/O expander with SPI (mode 0 or 3): all

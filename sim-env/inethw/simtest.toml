@@ -1,0 +1,18 @@
+# Tests of TCP/IP stack based on hardware sockets (kernel net/inethw, __ENABLE_TCPIP_HW_SOCKETS__),
+# executed by "make test-<project>-sim-inethw" in the simulator built with this stack instead of
+# lwIP. Networks (netmgr.conf of the simulator): "inet" is driver HOSTNET (sockets of the host),
+# "inet1" is W5500 in the socket mode connected to the model of the test board.
+name = "inethw"
+board = "../boards/test.lua"
+tests = "tests"
+
+# functional test of INET family, the same as with lwIP (network inet: HOSTNET, loopback)
+[[test]]
+name = "hostnet: inettest"
+cmd = "lua hostnet.lua"
+timeout = 300
+
+[[test]]
+name = "w5500: network"
+cmd = "lua w5500_sock.lua"
+timeout = 300

@@ -57,6 +57,7 @@
 		["__ENABLE_FBRIDGE__"]="_YES_";
 		["__ENABLE_GPIO__"]="_YES_";
 		["__ENABLE_HOSTDISK__"]="_NO_";
+		["__ENABLE_HOSTNET__"]="_NO_";
 		["__ENABLE_I2CEE__"]="_NO_";
 		["__ENABLE_I2C__"]="_YES_";
 		["__ENABLE_IRQ__"]="_NO_";
@@ -82,7 +83,7 @@
 		["__ENABLE_URANDOM__"]="_YES_";
 		["__ENABLE_USBD__"]="_NO_";
 		["__ENABLE_USBH__"]="_NO_";
-		["__ENABLE_W5500__"]="_NO_";
+		["__ENABLE_W5500__"]="_YES_";
 		["__ENABLE_WDG__"]="_NO_";
 		["__ENABLE_ZERO__"]="_YES_";
 	};
@@ -1083,15 +1084,15 @@
 		["__GPIO_PJ_PIN_0_NAME__"]="ARD_D7";
 		["__GPIO_PJ_PIN_0_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PJ_PIN_0_STATE__"]="_LOW";
-		["__GPIO_PJ_PIN_10_AF__"]="0";
-		["__GPIO_PJ_PIN_10_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PJ_PIN_10_AF__"]="5";
+		["__GPIO_PJ_PIN_10_MODE__"]="_GPIO_MODE_AF_PP_PD";
 		["__GPIO_PJ_PIN_10_NAME__"]="ARD_D11";
-		["__GPIO_PJ_PIN_10_SPEED__"]="_GPIO_SPEED_LOW";
+		["__GPIO_PJ_PIN_10_SPEED__"]="_GPIO_SPEED_HIGH";
 		["__GPIO_PJ_PIN_10_STATE__"]="_LOW";
-		["__GPIO_PJ_PIN_11_AF__"]="0";
-		["__GPIO_PJ_PIN_11_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PJ_PIN_11_AF__"]="5";
+		["__GPIO_PJ_PIN_11_MODE__"]="_GPIO_MODE_AF_PP";
 		["__GPIO_PJ_PIN_11_NAME__"]="ARD_D12";
-		["__GPIO_PJ_PIN_11_SPEED__"]="_GPIO_SPEED_LOW";
+		["__GPIO_PJ_PIN_11_SPEED__"]="_GPIO_SPEED_HIGH";
 		["__GPIO_PJ_PIN_11_STATE__"]="_LOW";
 		["__GPIO_PJ_PIN_12_AF__"]="0";
 		["__GPIO_PJ_PIN_12_MODE__"]="_GPIO_MODE_IN";
@@ -1124,7 +1125,7 @@
 		["__GPIO_PJ_PIN_2_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PJ_PIN_2_STATE__"]="_LOW";
 		["__GPIO_PJ_PIN_3_AF__"]="0";
-		["__GPIO_PJ_PIN_3_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PJ_PIN_3_MODE__"]="_GPIO_MODE_IN_PU";
 		["__GPIO_PJ_PIN_3_NAME__"]="ARD_D2";
 		["__GPIO_PJ_PIN_3_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PJ_PIN_3_STATE__"]="_LOW";
@@ -1134,10 +1135,10 @@
 		["__GPIO_PJ_PIN_4_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PJ_PIN_4_STATE__"]="_LOW";
 		["__GPIO_PJ_PIN_5_AF__"]="0";
-		["__GPIO_PJ_PIN_5_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PJ_PIN_5_MODE__"]="_GPIO_MODE_PP";
 		["__GPIO_PJ_PIN_5_NAME__"]="ARD_D8";
 		["__GPIO_PJ_PIN_5_SPEED__"]="_GPIO_SPEED_LOW";
-		["__GPIO_PJ_PIN_5_STATE__"]="_LOW";
+		["__GPIO_PJ_PIN_5_STATE__"]="_HIGH";
 		["__GPIO_PJ_PIN_6_AF__"]="0";
 		["__GPIO_PJ_PIN_6_MODE__"]="_GPIO_MODE_IN";
 		["__GPIO_PJ_PIN_6_NAME__"]="ARD_D9";
@@ -1158,10 +1159,10 @@
 		["__GPIO_PJ_PIN_9_NAME__"]="ARD_D0";
 		["__GPIO_PJ_PIN_9_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PJ_PIN_9_STATE__"]="_LOW";
-		["__GPIO_PK_PIN_0_AF__"]="0";
-		["__GPIO_PK_PIN_0_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PK_PIN_0_AF__"]="5";
+		["__GPIO_PK_PIN_0_MODE__"]="_GPIO_MODE_AF_PP_PD";
 		["__GPIO_PK_PIN_0_NAME__"]="ARD_D13";
-		["__GPIO_PK_PIN_0_SPEED__"]="_GPIO_SPEED_LOW";
+		["__GPIO_PK_PIN_0_SPEED__"]="_GPIO_SPEED_HIGH";
 		["__GPIO_PK_PIN_0_STATE__"]="_LOW";
 		["__GPIO_PK_PIN_10_AF__"]="0";
 		["__GPIO_PK_PIN_10_MODE__"]="_GPIO_MODE_IN";
@@ -1194,10 +1195,10 @@
 		["__GPIO_PK_PIN_15_SPEED__"]="_GPIO_SPEED_LOW";
 		["__GPIO_PK_PIN_15_STATE__"]="_LOW";
 		["__GPIO_PK_PIN_1_AF__"]="0";
-		["__GPIO_PK_PIN_1_MODE__"]="_GPIO_MODE_IN";
+		["__GPIO_PK_PIN_1_MODE__"]="_GPIO_MODE_PP";
 		["__GPIO_PK_PIN_1_NAME__"]="ARD_D10";
-		["__GPIO_PK_PIN_1_SPEED__"]="_GPIO_SPEED_LOW";
-		["__GPIO_PK_PIN_1_STATE__"]="_LOW";
+		["__GPIO_PK_PIN_1_SPEED__"]="_GPIO_SPEED_HIGH";
+		["__GPIO_PK_PIN_1_STATE__"]="_HIGH";
 		["__GPIO_PK_PIN_2_AF__"]="0";
 		["__GPIO_PK_PIN_2_MODE__"]="_GPIO_MODE_IN_PU";
 		["__GPIO_PK_PIN_2_NAME__"]="JOY_SEL";
@@ -1440,9 +1441,16 @@
 		["__NETWORK_CANNET_SEND_REPETITIONS_INTERVAL_MIN__"]="3";
 		["__NETWORK_CANNET_SEND_REPETITIONS__"]="3";
 	};
+	["config/app-kernel/network/inethw_flags.h"]={
+		["__NETWORK_INETHW_DEBUG_ON__"]="_NO_";
+		["__NETWORK_INETHW_DHCP__"]="_YES_";
+		["__NETWORK_INETHW_DNS_LIST_PATH__"]="\"/etc/dns.conf\"";
+		["__NETWORK_INETHW_DNS__"]="_YES_";
+	};
 	["config/app-kernel/network/network_flags.h"]={
 		["__ENABLE_CANNET_STACK__"]="_NO_";
 		["__ENABLE_SIPC_STACK__"]="_NO_";
+		["__ENABLE_TCPIP_HW_SOCKETS__"]="_NO_";
 		["__ENABLE_TCPIP_STACK__"]="_YES_";
 		["__ENABLE_UDS_STACK__"]="_YES_";
 	};
@@ -1743,6 +1751,7 @@
 		["__ENABLE_FBRIDGE__"]="_NO_";
 		["__ENABLE_GPIO__"]="_YES_";
 		["__ENABLE_HOSTDISK__"]="_NO_";
+		["__ENABLE_HOSTNET__"]="_NO_";
 		["__ENABLE_I2CEE__"]="_NO_";
 		["__ENABLE_I2C__"]="_YES_";
 		["__ENABLE_IRQ__"]="_NO_";
@@ -3126,9 +3135,16 @@
 		["__NETWORK_CANNET_SEND_REPETITIONS_INTERVAL_MIN__"]="3";
 		["__NETWORK_CANNET_SEND_REPETITIONS__"]="3";
 	};
+	["config/btl-kernel/network/inethw_flags.h"]={
+		["__NETWORK_INETHW_DEBUG_ON__"]="_NO_";
+		["__NETWORK_INETHW_DHCP__"]="_YES_";
+		["__NETWORK_INETHW_DNS_LIST_PATH__"]="\"/etc/dns.conf\"";
+		["__NETWORK_INETHW_DNS__"]="_YES_";
+	};
 	["config/btl-kernel/network/network_flags.h"]={
 		["__ENABLE_CANNET_STACK__"]="_NO_";
 		["__ENABLE_SIPC_STACK__"]="_NO_";
+		["__ENABLE_TCPIP_HW_SOCKETS__"]="_NO_";
 		["__ENABLE_TCPIP_STACK__"]="_NO_";
 		["__ENABLE_UDS_STACK__"]="_NO_";
 	};

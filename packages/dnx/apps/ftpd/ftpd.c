@@ -1740,6 +1740,9 @@ int main(int argc, char *argv[])
         if (not auth_is_configured()) {
                 printf("[%s, info] no accounts, logins are refused (set passwords by passwd program)\n",
                         argv[0]);
+        } else if (not auth_is_shadow_readable()) {
+                printf("[%s, info] shadow file is not readable, logins are refused (start as root)\n",
+                        argv[0]);
         }
 
         const char *root_dir = conf_parser__get_value(global->conf, CONFIG_KEY_ROOT_DIR);

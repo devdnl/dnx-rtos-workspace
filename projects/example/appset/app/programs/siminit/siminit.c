@@ -401,8 +401,14 @@ static void initialize_network(void)
          * Ethernet interface is available when simulator is started with
          * --tap <name> option or the board script attached Ethernet models
          * (eth.attach()). Interface is configured by the netmgr program.
+         *
+         * Driver HOSTNET (sockets of the host) is in the kernel when TCP/IP
+         * stack based on hardware sockets is selected instead of lwIP. Services
+         * are available on ports of the host increased by 10000 (e.g. telnet
+         * 10023), so root privileges are not needed.
          */
-        if (driver_init("ETH", 0, 0, "/dev/eth", NULL) == 0) {
+        if ((driver_init("HOSTNET", 0, 0, "/dev/eth", "port_offset=10000") == 0) or
+                (driver_init("ETH", 0, 0, "/dev/eth", NULL) == 0)) {
                 static const process_attr_t attr = {
                         .cwd = "/",
                         .fd_stderr = -1,

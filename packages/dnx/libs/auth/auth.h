@@ -250,6 +250,14 @@ extern int auth_check_line(const char *user, const char *password, const char *s
 extern bool auth_is_configured(void);
 
 /**
+ * @brief  Check if passwords can be read (shadow file is readable by root
+ *         only). Servers which check passwords should print a warning at
+ *         start: each password is refused when this function returns false.
+ * @return true if shadow file is readable by the current user.
+ */
+extern bool auth_is_shadow_readable(void);
+
+/**
  * @brief  Get account of user (passwd file, readable by all users).
  * @param  name         user name (NULL: find by uid)
  * @param  uid          user ID (name == NULL)

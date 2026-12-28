@@ -146,16 +146,25 @@ appset_linked = $(filter 1 2,$(call appset_mode,$(1)))
 # partition (mode 0), e.g. files of merge_hex: $(call appset_part, app-kernel, app-appset.hex)
 appset_part = $(if $(call appset_linked,$(1)),,$(2))
 
-# configuration directory used to build the kernel (name): the configuration, or its copy with
-# __OS_APPSET_MODE__ of APPSET_MODE
-kernel_config_dir = $(if $(APPSET_MODE),$(TARGET_DIR_NAME)/kconfig/$(strip $(1)),$(call config_dir,$(1)))
+# flags of the kernel configuration overridden for a build: KERNEL_FLAGS="__FLAG__=<value> ..." given
+# to make (values without spaces, e.g. builds of tests); a flag that does not exist stops the build
+KERNEL_FLAGS ?=
 
-# define macro used to create the copy of kernel configuration with APPSET_MODE (name)
+# configuration directory used to build the kernel (name): the configuration, or its copy with
+# __OS_APPSET_MODE__ of APPSET_MODE and flags of KERNEL_FLAGS
+kernel_config_dir = $(if $(strip $(APPSET_MODE) $(KERNEL_FLAGS)),$(TARGET_DIR_NAME)/kconfig/$(strip $(1)),$(call config_dir,$(1)))
+
+# define macro used to create the copy of kernel configuration with APPSET_MODE and KERNEL_FLAGS (name)
 define kernel_config_prepare
-	$(if $(APPSET_MODE),$(REMOVE) $(call kernel_config_dir,$(1)) && $(MKDIR) $(TARGET_DIR_NAME)/kconfig \
-	  && $(COPY) $(call config_dir,$(1)) $(call kernel_config_dir,$(1)) \
-	  && sed -i 's/^\(.define[[:space:]]\+__OS_APPSET_MODE__[[:space:]]\+\)[0-9]\+/\1$(APPSET_MODE)/' \
+	$(if $(strip $(APPSET_MODE) $(KERNEL_FLAGS)),$(REMOVE) $(call kernel_config_dir,$(1)) && $(MKDIR) $(TARGET_DIR_NAME)/kconfig \
+	  && $(COPY) $(call config_dir,$(1)) $(call kernel_config_dir,$(1)),true)
+	$(if $(APPSET_MODE),sed -i 's/^\(.define[[:space:]]\+__OS_APPSET_MODE__[[:space:]]\+\)[0-9]\+/\1$(APPSET_MODE)/' \
 	     $(call kernel_config_dir,$(1))/os/os_flags.h,true)
+	for f in $(KERNEL_FLAGS); do n=$${f%%=*}; v=$${f#*=}; \
+	  files=$$($(GREP) -rlE "^#define[[:space:]]+$$n[[:space:]]" $(call kernel_config_dir,$(1))); \
+	  if [ -z "$$files" ]; then $(ECHO) "Error: KERNEL_FLAGS: flag $$n not found"; exit 1; fi; \
+	  sed -i -e "s|^\(#define[[:space:]]\+$$n[[:space:]]\+\).*|\1$$v|" -e "s|^$$n=.*|$$n=$$v|" $$files || exit 1; \
+	done
 endef
 
 # define macro used to stop a target of the appset partition when the appset is linked with kernel:

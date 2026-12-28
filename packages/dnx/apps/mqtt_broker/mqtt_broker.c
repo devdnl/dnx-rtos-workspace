@@ -592,6 +592,9 @@ int main(int argc, char *argv[])
         } else if (not auth_is_configured()) {
                 printf("[%s, info] no accounts, connections are refused (set passwords by passwd program)\n",
                         argv[0]);
+        } else if (not auth_is_shadow_readable()) {
+                printf("[%s, info] shadow file is not readable, connections are refused (start as root)\n",
+                        argv[0]);
         }
 
         if (auth_ratelimit_init(&global->ratelimit) != 0) {

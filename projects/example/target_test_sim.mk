@@ -48,6 +48,8 @@ help ::
 	@$(ECHO) "                       with kernel (__OS_APPSET_MODE__ of the kernel configuration is overridden)"
 	@$(ECHO) "   test-sim-mini       build and test single application mode (APPSET_MODE=2) in POSIX simulator:"
 	@$(ECHO) "                       program $(SIM_MINI_APPSET_DIR)/programs/minitest, $(TARGET_DIR_NAME)/sim-mini"
+	@$(ECHO) "   test-sim-inethw     build and test TCP/IP stack based on hardware sockets (instead of lwIP) in"
+	@$(ECHO) "                       POSIX simulator: tests sim-env/inethw, $(TARGET_DIR_NAME)/sim-inethw"
 	@$(ECHO) ""
 
 # appset of the single application mode test (one program: minitest)
@@ -84,3 +86,16 @@ test-sim-mini :
 	 if $(GREP) -aq 'MINITEST: PASS' $$log && ! $(GREP) -aq 'FAILED' $$log && [ "$$starts" -ge 2 ]; then \
 	   $(ECHO) "test-sim-mini: PASS (program started $$starts times: exit restarts system)"; \
 	 else $(ECHO) "test-sim-mini: FAILED (log: $$log)"; exit 1; fi
+
+# TCP/IP stack based on hardware sockets (kernel net/inethw) instead of lwIP: the simulator is built
+# in $(TARGET_DIR_NAME)/sim-inethw with flags of the kernel configuration changed by KERNEL_FLAGS
+# (configuration files are not modified), network /dev/eth is the driver HOSTNET (sockets of the host)
+SIM_INETHW_FLAGS = __ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_
+
+.PHONY : test-sim-inethw
+test-sim-inethw :
+	@TARGET_DIR_NAME=$(TARGET_DIR_NAME)/sim-inethw $(MAKE) --no-print-directory -f $(THIS_MAKEFILE) build-sim \
+	         KERNEL_FLAGS="$(SIM_INETHW_FLAGS)" SIM_APPSETS="$(strip $(SIM_APPSETS) sim-env/testappset)"
+	@$(PYTHON3) tools/simtest.py --sim $(TARGET_DIR_NAME)/sim-inethw/dnx-sim\
+	 --rom $(TARGET_DIR_NAME)/sim-inethw/$(SIM_ROMFS_CONFIG).bin --drvset none --no-dnx --suite sim-env/inethw\
+	 --log $(TARGET_DIR_NAME)/simtest-inethw.log $(SIMTEST_OPTS)

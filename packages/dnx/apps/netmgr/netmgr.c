@@ -465,6 +465,10 @@ static int configure_ethernet(network_t *net)
                         err = ioctl(fd, IOCTL_ETHIF__START);
                 }
 
+                if (err) {
+                        debug("%s: %s: start of interface: %s\n", net->name, conf_if_path, strerror(errno));
+                }
+
                 if (not err) {
                         errno = 0;
                         err = ifadd(net->name, NET_FAMILY__INET, conf_if_path);

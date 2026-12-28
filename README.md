@@ -68,7 +68,7 @@ part that was changed, e.g. only the appset during application development.
 - file systems: ramfs, procfs, romfs, FAT/exFAT (fatfs), EXT2/3/4 (ext4fs),
   eefs (EEPROM file system), flatfs, hostfs (host directory, simulator), owfs
   (1-Wire devices, e.g. temperature of DS18B20 sensors),
-- network: TCP/IP (lwIP based inet), CAN network (cannet), simple IPC (sipc),
+- network: TCP/IP (inet: lwIP or hardware sockets of a network chip, e.g. W5500), CAN network (cannet), simple IPC (sipc),
   Unix domain sockets (uds: socket files with permissions and abstract names).
 
 The minimal hardware requirements are about 64 KiB of flash and 20 KiB of RAM,
@@ -778,6 +778,30 @@ sudo sysctl -w net.ipv4.ip_forward=1
 sudo iptables -t nat -A POSTROUTING -s 192.168.77.0/24 ! -o tap0 -j MASQUERADE
 ```
 
+#### TCP/IP on hardware sockets
+On small microcontrollers the TCP/IP stack of a network chip can be used instead
+of lwIP: option *TCP/IP: hardware sockets* of the kernel configuration
+(`__ENABLE_TCPIP_HW_SOCKETS__`). Programs, `netmgr.conf` and network family
+`inet` are the same, lwIP is not compiled. The W5500 driver works then in the
+socket mode; data wait in memory of the chip, not in RAM. `sockets=` and
+`backlog=` (listening sockets) are keys of its configuration string, `irq_port=`
+and `irq_pin=` select the interrupt pin (otherwise the chip is polled).
+
+Differences from lwIP: 8 sockets (one is reserved for DHCP and DNS when DHCP is
+used; more: error `EUSERS`), no loopback (127.0.0.1), datagram up to 1472 bytes,
+no `TCP_KEEPINTVL` and `TCP_KEEPCNT`, a socket uses only the interface of its
+network, one multicast group of a socket (`mdnsd` works and uses one socket),
+raw sockets do not know TTL of received packets (`ping` prints `ttl=0`).
+
+In the simulator this stack can use sockets of the host (driver `HOSTNET`), so
+neither the chip nor TAP interface is needed:
+```
+make run-sim KERNEL_FLAGS="__ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_"
+```
+Ports of the system are available on 127.0.0.1 of the host increased by 10000
+(e.g. telnet 10023). `KERNEL_FLAGS` changes flags only for this build. Tests:
+`make test-sim-inethw`.
+
 #### Debugging
 `build/example/dnx-sim` is one executable (kernel and programs, `-ggdb3 -Os`) debugged by
 gdb (`gdb`, `gdbserver` are also in the container). The simulator runs in its
@@ -892,6 +916,7 @@ make test-sim SIMTEST_OPTS="ext4"                # only tests which name contain
 make test-sim SIMTEST_OPTS="--iostat"            # block device statistics of file system tests
 python3 tools/simtest.py -h                      # all options (e.g. -v, --keep)
 python3 tools/simtest.py --no-dnx --suite projects/<name>/sim-env   # tests of a project
+make test-sim-inethw                             # TCP/IP stack on hardware sockets instead of lwIP
 ```
 Exit status is 0 when all executed tests passed, the simulator output is saved
 in `build/example/simtest.log`. Models, boards and tests of a project are kept
