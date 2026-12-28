@@ -22,7 +22,10 @@ microcontrollers, pins and structures are described in the headers
 
    | Flag | Meaning |
    |---|---|
-   | `__USBH_MSC_DISKS__` | disks: pendrive 1, card reader 1 for each slot |
+   | `__USBH_HUBS__` | USB hubs, 0 by default; a hub with more than 4 ports has usually 2 hubs inside |
+   | `__USBH_DEVICES__` | devices connected to hubs at the same time |
+   | `__USBH_MSC_DISKS__` | disks of all devices: pendrive 1, card reader 1 for each slot |
+   | `__USBH_DISK_ID__` | disk reserved for one pendrive (key `id`), disabled by default |
    | `__USBH_SERIAL_PORTS__` | serial ports, 0 by default |
    | `__USBH_HID_INTERFACES__` | keyboards, mice, gamepads, 0 by default, recommended 4 (a wireless keyboard and mouse can use 3) |
    | `__USBH_HIGH_SPEED__`, `__USBD_HIGH_SPEED__` | port `hs` with a high speed PHY (ULPI); disabled: full speed PHY of the microcontroller |
@@ -84,7 +87,7 @@ of the pendrive `umount` and `mount` are enough. When the pendrive is removed
 without `umount`, reads and writes finish with an error (ENOMEDIUM) until the file
 system is unmounted.
 
-A program finds the pendrive by the state of the port:
+A program finds the pendrive by the state of the disk:
 
 ```c
 #include <sys/ioctl.h>
@@ -94,16 +97,48 @@ static bool is_disk_connected(void)
         USBH_status_t status;
         bool connected = false;
 
-        int fd = open("/dev/usbh", O_RDONLY);
+        int fd = open("/dev/usbdisk0", O_RDONLY);
         if (fd >= 0) {
-                connected = (ioctl(fd, IOCTL_USBH__GET_STATUS, &status) == 0)
-                        and status.connected and (status.disks > 0);
+                connected = (ioctl(fd, IOCTL_USBH__GET_STATUS, &status) == 0) and status.connected;
                 close(fd);
         }
 
         return connected;
 }
 ```
+
+### Hub and many devices
+
+Hubs need `__USBH_HUBS__` greater than 0 and enough disks, serial ports and HID
+interfaces for all devices. The hub itself needs no initialization.
+
+Each disk, serial port and gamepad gets the first free number in order of
+connection. When devices are connected at start of the system, the order can be
+different each time. With `__USBH_DISK_ID__` enabled a disk can be reserved for one
+pendrive, in any port (also without hubs):
+
+```
+modprobe -i USBH 0 33 /dev/usbdisk0
+modprobe -i USBH 0 34 /dev/backup -c id=0951:1666:E0D55EA5
+```
+
+`/dev/backup` is used only by this pendrive, `/dev/usbdisk0` by the first of other
+ones. The identifier is `vid:pid:serial`, the values are in the kernel log after
+connection:
+
+```
+USBH: Kingston DataTraveler 3.0 (0951:1666), high speed, hub port 2
+USBH: disks: 1
+USBH: disk 0: serial number E0D55EA5
+```
+
+Without `:serial` each pendrive of this model is accepted. Cheap pendrives have no
+serial number or all of them have the same one, they cannot be distinguished.
+
+`/dev` nodes are not created automatically. A program reads the list of devices by
+`IOCTL_USBH__GET_DEVICE_STATUS`.
+
+Pendrives need a lot of current: use a hub with own power supply.
 
 ### Serial port
 
@@ -149,8 +184,7 @@ do other work, or to be finished by Ctrl+C, uses `IOCTL_VFS__NON_BLOCKING_RD_MOD
 
 ### Not supported
 
-USB hubs (also devices with a built-in hub), Ethernet and audio adapters,
-wireless gamepads of Microsoft and Xbox One.
+Ethernet and audio adapters, wireless gamepads of Microsoft and Xbox One.
 
 ## Device
 
@@ -187,6 +221,10 @@ are test numbers, products need own numbers.
 | initialization finishes with an error | `dmesg`; `__USBH_*__` flags (functions with 0 do not exist); ENODEV: PHY does not respond; EADDRINUSE: the port is used by the other driver |
 | the mouse of a keyboard and mouse set does not work | warning in `dmesg`, bigger `__USBH_HID_INTERFACES__` |
 | `detected`, `disconnected` repeated | supply of the device, cable; a gamepad does it a few times when it looks for the console |
+| device of the hub is not detected | `__USBH_HUBS__` (0: hubs do not work), `__USBH_DEVICES__`, supply of the hub |
+| `modprobe` with `id=`: Invalid argument | `__USBH_DISK_ID__`, format of the identifier |
+| `disk(s) not used` | bigger `__USBH_MSC_DISKS__`, `id` of disks |
+| `device does not respond, disabled` | the device connected to the hub is not used until it is replaced, other ones work |
 | `no response, restart of the port` | the driver restarts the device after errors, the same causes |
 | `modprobe -i`: File exists | the node remains after `modprobe -r`, remove it by `rm` |
 

@@ -110,8 +110,9 @@
 #           - USB host (USBH driver): disk of the simulated USB device (tools/usbip_device.py, option
 #             --usbip-attach): enumeration, read and write, fstest on ext2 checked by e2fsck, errors (medium
 #             error, write protection, failed transfers, no response), disconnection during write, exchange
-#             of mounted disk, partitions, card reader (disk without medium, blocks of 4096 bytes), disk of
-#             the USBD driver of the same simulator,
+#             of mounted disk, partitions, card reader (disk without medium, blocks of 4096 bytes), hubs (many
+#             devices, numbers of disks, disk selected by identifier, errors of one device), disk of the USBD
+#             driver of the same simulator,
 #           - watchdog of the system (WDG driver, separate simulator): reset time out of range is
 #             not accepted, the watchdog which is not reset restarts the simulator,
 #           - uptime wrap (separate simulator started by option --uptime before 32-bit millisecond
@@ -2256,7 +2257,8 @@ class TestRunner:
     def usbh_test(self, sim):
         names = ("usbh: enumeration", "usbh: read and write", "usbh: ext2", "usbh: errors", "usbh: disconnection",
                  "usbh: partitions", "usbh: card reader", "usbh: serial adapters", "usbh: keyboard and mouse",
-                 "usbh: gamepad", "usbh: usbd disk", "usbh: usbd serial and hid")
+                 "usbh: gamepad", "usbh: hub", "usbh: hub: errors", "usbh: hub: other devices",
+                 "usbh: usbd disk", "usbh: usbd serial and hid")
         if not any(self.selected(n) for n in names):
             return
 
@@ -2709,7 +2711,7 @@ class TestRunner:
                         s["baud"] = min((9600, 115200), key=lambda b: abs(b - s["baud"]) / b)
                     return s
 
-                dev = connect_functions([port], port.IDS[kind], "disks: 0, serial ports: 1")
+                dev = connect_functions([port], port.IDS[kind], "USBH: serial ports: 1")
                 wait_for(settings, {"baud": 115200, "format": (8, 0, 0), "lines": 3}, kind + " settings")
                 shell("lua /host/sim-env/usbh.lua serial /dev/ttyUSB0 20", "USBH serial: OK", 60)
                 shell("modprobe -c /dev/ttyUSB0 baud=9600,data_bits=7,parity=even,stop_bits=2,dtr=0")
@@ -2760,7 +2762,7 @@ class TestRunner:
             kbd = usb.HidInterface(keys, 1)
             kbd2 = usb.HidInterface(nkro, 0, 32)
             pointer = usb.HidInterface(mouse, 2, 16)
-            dev = connect_functions([kbd, pointer, kbd2], log="serial ports: 0, keyboard, mouse")
+            dev = connect_functions([kbd, pointer, kbd2], log="USBH: keyboard, mouse")
 
             def key(code, mod=0):
                 return bytes((mod, 0, code, 0, 0, 0, 0, 0)), bytes(8)
@@ -2853,7 +2855,7 @@ class TestRunner:
             check(output(37), b"key 39 modifiers 00 locks 03 released\n", "event after disconnection")
             mark()
             dev.start()
-            wait_log("serial ports: 0, keyboard, mouse")
+            wait_log("USBH: keyboard, mouse")
             wait_for(lambda: (kbd.leds, kbd2.leds), (b"\x03", b"\x01\x03"), "LEDs after connection")
             dev.send(kbd, *key(0x39))
 
@@ -2875,7 +2877,7 @@ class TestRunner:
             # keyboard and mouse without report descriptor: boot protocol
             kbd = usb.HidInterface(keys, 1, descriptor_available=False)
             pointer = usb.HidInterface(mouse, 2, descriptor_available=False)
-            dev = connect_functions([kbd, pointer], log="serial ports: 0, keyboard, mouse")
+            dev = connect_functions([kbd, pointer], log="USBH: keyboard, mouse")
             wait_for(lambda: (kbd.boot, pointer.boot), (True, True), "boot protocol")
             output = background("usbinput -m /dev/usbmouse 1")
             dev.send(pointer, struct.pack("<Bbb", 2, -3, 4))
@@ -2886,11 +2888,11 @@ class TestRunner:
             check(output(2), b"ab", "boot keyboard")
 
             # more interfaces than in the configuration (4)
-            dev = connect_functions([usb.HidInterface(keys, 1) for _ in range(5)], log="serial ports: 0, keyboard")
+            dev = connect_functions([usb.HidInterface(keys, 1) for _ in range(5)], log="USBH: keyboard")
             wait_log("USBH: 5 HID interfaces, configured: 4 (__USBH_HID_INTERFACES__)")
             dev = connect_functions([usb.SerialPort("acm") for _ in range(3)], log="serial ports: 2")
             wait_log("USBH: 3 serial ports, configured: 2 (__USBH_SERIAL_PORTS__)")
-            dev = connect_functions([kbd, pointer], log="serial ports: 0, keyboard, mouse")
+            dev = connect_functions([kbd, pointer], log="USBH: keyboard, mouse")
             time.sleep(0.5)
             check("configured:" in sim.run("dmesg")[1], False, "warning")
 
@@ -2926,7 +2928,7 @@ class TestRunner:
 
             output = background("usbinput -g /dev/usbpad0 9")
             check(lines(output, 1), ["not connected"], "state without gamepad")
-            dev = connect_functions([pad], log="serial ports: 0, gamepad")
+            dev = connect_functions([pad], log="USBH: gamepad")
             for data in (report(), report(1 << 12 | 1), report(1 << 12 | 1, 1), report(0, 6), report(0, 8, (0, 255, 64, 192)),
                          report(0, 8, (0, 255, 64, 192)), report()):
                 dev.send(pad, data)
@@ -2939,7 +2941,7 @@ class TestRunner:
                                      "not connected"], "states")
 
             pad = usb.HidInterface(full, packet=64)
-            dev = connect_functions([pad], log="serial ports: 0, gamepad")
+            dev = connect_functions([pad], log="USBH: gamepad")
             output = background("usbinput -g /dev/usbpad0 2")
             dev.send(pad, bytes((2, 55)), struct.pack("<B4h2HBB", 1, 32767, -32767, 0, 100, 0, 1023, 0x81, 0))
             check(lines(output, 2), ["axes 0 0 0 0 0 0 0 0 hat - buttons",
@@ -2948,10 +2950,10 @@ class TestRunner:
 
             # receiver for many consoles (Speedlink RAIT): modes Switch, PS3 and at the end Xbox 360
             for ids, wait in (((0x057E, 0x2009, 0x0200), 1), ((0x2F24, 0x0144, 0x0100), 0.06)):
-                connect_functions([usb.HidInterface(simple, packet=64)], ids, "serial ports: 0, gamepad")
+                connect_functions([usb.HidInterface(simple, packet=64)], ids, "USBH: gamepad")
                 time.sleep(wait)
             pad = usb.XboxPad()
-            dev = connect_functions([pad], (0x2F24, 0x0143, 0x0110), "serial ports: 0, gamepad")
+            dev = connect_functions([pad], (0x2F24, 0x0143, 0x0110), "USBH: gamepad")
 
             def xbox(bits=0, triggers=(0, 0), sticks=(0, 0, 0, 0)):
                 return struct.pack("<BBHBB4h6x", 0, 20, bits, *triggers, *sticks)
@@ -2972,6 +2974,328 @@ class TestRunner:
             dev.stop()
             check(lines(output, 2)[1], "not connected", "state after disconnection")
             shell("modprobe -r USBH 0 19", "released")
+
+        # pendrive with own serial number and data
+        def pendrive(serial, **args):
+            return usb.UsbipDevice([usb.Lun(bytearray(os.urandom(size)))], strings=("Kingston", "DataTraveler 3.0", serial),
+                                   **args)
+
+        # the device is connected to the port of hub
+        def plug(hub, port, dev, log="disks: 1", location=None):
+            mark()
+            hub.plug(port, dev)
+            log = wait_log(log)
+            check(", hub port %s" % (location or port) in log, True, "location of device: " + log[-200:])
+            return log
+
+        def unplug(hub, port, location=None):
+            mark()
+            hub.unplug(port)
+            wait_log("USBH: device disconnected, hub port %s" % (location or port))
+
+        # disk n (/dev/usbdisk<n>) is the given pendrive, None: no medium
+        def check_disks(*devices):
+            for i, dev in enumerate(devices):
+                if dev:
+                    skip = random.randrange(size // 32768) * 32768  # bytes
+                    check(dd_read(1, skip, "/dev/usbdisk%u" % i) == bytes(dev.luns[0].data[skip:skip + 32768]), True,
+                          "data of disk %u" % i)
+                else:
+                    shell("dd if=/dev/usbdisk%u of=/dev/null bs=512 count=1" % i, "No medium found")
+
+        def devices():
+            return sorted(re.findall(r"^device: (.*?)\s*$", shell("usbhtest /dev/usbh", "limit: 6"), re.M))
+
+        def connect_hub(ports=4):
+            self.usbh_device.stop()
+            mark()
+            hub = self.usbh_device = usb.UsbipHub(ports)
+            hub.start(self.usbh_port)
+            wait_log("USBH: device detected")
+            return hub
+
+        # numbers of disks: order of connection, the first free number, identifier
+        def hub():
+            for i in (2, 3):
+                shell("modprobe -i USBH 0 %u /dev/usbdisk%u" % (33 + i, i), "initialized")
+            root = connect_hub()
+            check(devices(), [], "devices of empty hub")
+            a, b, c = pendrive("AAA"), pendrive("BBB", speed="full"), pendrive("CCC")
+            plug(root, 3, a)
+            plug(root, 1, b)
+            check_disks(a, b, None, None)
+            check(devices(), ["0951:1666 AAA port 3 disks 0001 serial 0000 pads 0",
+                              "0951:1666 BBB port 1 disks 0002 serial 0000 pads 0"], "devices")
+            check("BBB port 1" in shell("usbhtest -s /dev/usbdisk1"), True, "device of disk 1")
+            check("not connected" in shell("usbhtest -s /dev/usbdisk2"), True, "device of disk 2")
+
+            data = [os.urandom(100000), os.urandom(100000)]
+            for i, dev in enumerate((a, b)):
+                dd_write(data[i], disk="/dev/usbdisk%u" % i, bs=100000)
+                check(bytes(dev.luns[0].data[:100000]) == data[i], True, "data written to disk %u" % i)
+
+            unplug(root, 3)
+            check_disks(None, b, None, None)
+            plug(root, 2, c)
+            plug(root, 4, a)
+            check_disks(c, b, a, None)
+
+            # identifier: connected disk is moved, other devices do not use it, the number does not depend on the port
+            shell("modprobe -c /dev/usbdisk3 id=0951:1666:CCC")
+            check_disks(None, b, a, c)
+            check("id: 0951:1666:CCC" in shell("usbhtest -s /dev/usbdisk3"), True, "identifier")
+            shell("modprobe -c /dev/usbdisk3 id=951:1666:XYZ")
+            check_disks(c, b, a, None)
+            for port in (4, 1, 2):
+                unplug(root, port)
+            for i, serial in ((0, "BBB"), (2, "AAA")):
+                shell("modprobe -c /dev/usbdisk%u id=0951:1666:%s" % (i, serial))
+            plug(root, 1, a)
+            plug(root, 2, b)
+            plug(root, 3, c)
+            check_disks(b, c, a, None)
+            unplug(root, 1)
+            plug(root, 4, a)
+            check_disks(b, c, a, None)
+
+            # the disk in use is not moved
+            sim.run("mkdir /mnt/usb2")
+            shell("mkext -i /dev/usbdisk1", timeout=60)
+            shell("mount /dev/usbdisk1 ext4fs /mnt/usb2")
+            shell("modprobe -c /dev/usbdisk3 id=0951:1666:CCC")
+            shell("cp /etc/passwd /mnt/usb2/file; sync")
+            shell("cat /mnt/usb2/file", "root")
+            shell("umount /mnt/usb2", timeout=60)
+            check_disks(b, c, a, None)
+            unplug(root, 3)
+            plug(root, 3, c)
+            check_disks(b, None, a, c)
+
+            # incorrect identifiers, model without serial number, any device
+            for text in ("0951", "0951:", "0951:16666:A", "x951:1666", "0951:1666-A", ":1666"):
+                shell("modprobe -c /dev/usbdisk1 id=" + text, "nvalid argument")
+            check("id: any" in shell("usbhtest -s /dev/usbdisk1"), True, "identifier after errors")
+            for i in range(4):
+                shell("modprobe -c /dev/usbdisk%u id=" % i)
+            d = pendrive("")
+            d.pid = 0x7777
+            shell("modprobe -c /dev/usbdisk1 id=0951:7777")
+            plug(root, 1, d, "serial number not available")
+            check_disks(b, d, a, c)
+
+            # more disks than numbers
+            mark()
+            unplug(root, 2)
+            e = pendrive("EEE")
+            shell("modprobe -c /dev/usbdisk0 id=1234:5678")
+            plug(root, 2, e, "USBH: 1 disk(s) not used")
+            shell("modprobe -c /dev/usbdisk0 id=")
+            check_disks(e, d, a, c)
+            shell("modprobe -c /dev/usbdisk1 id=")
+
+            # the hub is disconnected with all devices
+            mark()
+            root.stop()
+            wait_log("USBH: device disconnected")
+            check_disks(None, None, None, None)
+            check(devices(), [], "devices after disconnection of hub")
+            mark()
+            root.start()
+            wait_log("hub port 4")
+            time.sleep(1)
+            check_disks(d, e, c, a)
+            for dev in (root, a, b, c, d, e):
+                check(dev.errors, [], "errors of the host")
+
+        # error of one device: other ones are not disturbed or are used further after restart of the port
+        def hub_errors():
+            root = connect_hub()
+            a, b, c = pendrive("AAA"), pendrive("BBB"), pendrive("CCC")
+            for port, dev in ((4, a), (1, b), (2, c)):
+                plug(root, port, dev)
+            check_disks(a, b, c, None)
+            shell("mkext -i /dev/usbdisk1", timeout=60)
+            shell("mount /dev/usbdisk1 ext4fs /mnt/usb2")
+            shell("cp /etc/passwd /mnt/usb2/file1; sync")
+
+            # the port is restarted: order of enumeration is other than order of connection
+            for command in (0x28, 0x2A):
+                mark()
+                connections = root.connections
+                a.fault(command, "hang")
+                if command == 0x28:
+                    check_disks(a)
+                else:
+                    data = os.urandom(32768)
+                    dd_write(data)
+                    check(bytes(a.luns[0].data[:32768]) == data, True, "write after restart of the port")
+                wait_log("restart of the port")
+                check(root.connections, connections + 1, "restart of the port")
+                shell("cp /etc/passwd /mnt/usb2/file%02x; sync" % command, timeout=60)
+                shell("cat /mnt/usb2/file%02x" % command, "root")
+                time.sleep(2)
+                check_disks(a, None if command == 0 else b, c, None)
+
+            # one of disks is removed when other one is read
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=4096 count=2000 > /run/dd.log &")
+            for i, kind in enumerate(("disconnect", "remove")):
+                if i:
+                    plug(root, 2, c)
+                c.fault(0x28, kind)
+                mark()
+                shell("dd if=/dev/usbdisk2 of=/dev/null bs=4096 count=100", "No medium found", 60)
+                wait_log("USBH: device disconnected, hub port 2")
+                check("restart of the port" in sim.run("dmesg")[1], False, "restart of the port (%s)" % kind)
+            for _ in range(60):
+                if "bytes copied" in sim.run("cat /run/dd.log")[1]:
+                    break
+                time.sleep(0.5)
+            check("8192000 bytes copied" in sim.run("cat /run/dd.log")[1], True, "read of other disk")
+            check("restart of the port" in sim.run("dmesg")[1], False, "restart of the port")
+
+            # mounted disk is replaced: the new one is not used until umount
+            unplug(root, 1)
+            data = bytes(c.luns[0].data)
+            plug(root, 1, c)
+            sim.run("cp /etc/passwd /mnt/usb2/file3; sync", 60)
+            shell("umount /mnt/usb2", timeout=60)
+            check(bytes(c.luns[0].data) == data, True, "data of other disk")
+            check_disks(a, c, None, None)
+
+            # device without response during configuration is disabled, other devices work, also connected after it
+            bad = pendrive("BAD")
+            bad.fault(None, "hang", 100)
+            unplug(root, 1)
+            mark()
+            root.plug(1, bad)
+            time.sleep(1)
+            root.plug(3, b)
+            check_disks(a)
+            wait_log("USBH: device does not respond, disabled, hub port 1", 40)
+            wait_log("serial number BBB")
+            check_disks(a, b, None, None)
+            check("restart of the port" in sim.run("dmesg")[1], False, "restart of the port")
+            root.unplug(1)
+            plug(root, 1, c)
+            check_disks(a, b, c, None)
+
+            # incorrect answers to the first requests of device descriptor (correct one without and after reset)
+            for count in (1, 4):
+                unplug(root, 1)
+                c.bad_descriptors = count
+                plug(root, 1, c)
+                check(c.bad_answers, 0, "incorrect answers")
+            c.bad_descriptors = 0
+            check_disks(a, b, c, None)
+
+            # device with long start after connection of supply, then device without response
+            unplug(root, 1)
+            c.start_time = 1.8
+            plug(root, 1, c)
+            check_disks(a, b, c, None)
+            unplug(root, 1)
+            c.start_time = 60
+            mark()
+            root.plug(1, c)
+            wait_log("USBH: device not configured (no response or too many devices), hub port 1", 30)
+            check_disks(a, b, None, None)
+            root.unplug(1)
+            c.start_time = 0
+            plug(root, 1, c)
+            check_disks(a, b, c, None)
+            check("restart of the port" in sim.run("dmesg")[1], False, "restart of the port")
+            for dev in (root, a, b, c):
+                check(dev.errors, [], "errors of the host")
+
+        # hub connected to hub, keyboard, mouse, serial adapters and gamepads connected at the same time
+        def hub_devices():
+            keys = bytes.fromhex("05010906a101050719e029e71500250175019508810295017508810195057501050819012905"
+                                 "9102950175039101950675081500256505071900296581" "00c0")
+            mouse = bytes.fromhex("05010902a1010901a1000509190129031500250195037501810295017505810105010930093109381581257f"
+                                  "750895038106c0c0")
+
+            def functions(name, *f, ids=(0x1209, 1, 0x100)):
+                return usb.UsbipFunctions(list(f), vid=ids[0], pid=ids[1], release=ids[2], speed="full",
+                                          strings=("dnx RTOS", name, name))
+
+            root, second = connect_hub(4), usb.UsbipHub(4)
+            kbd, kbd2, pointer = usb.HidInterface(keys, 1), usb.HidInterface(keys, 1), usb.HidInterface(mouse, 2)
+            ports = usb.SerialPort("acm"), usb.SerialPort("ftdi")
+            disk = pendrive("AAA")
+            k, m, s1 = functions("K", kbd), functions("M", pointer, kbd2), functions("S1", ports[0])
+            s2 = functions("S2", ports[1], ids=usb.SerialPort.IDS["ftdi"])
+            root.plug(2, second)
+            plug(root, 1, k, "USBH: keyboard")
+            plug(second, 1, m, "USBH: keyboard, mouse", "2.1")
+            plug(second, 4, s1, "serial ports: 1", "2.4")
+            plug(root, 4, s2, "serial ports: 1")
+            plug(second, 3, disk, location="2.3")
+            check(devices(), ["%04X:%04X S2 port 4 disks 0000 serial 0002 pads 0" % usb.SerialPort.IDS["ftdi"][:2],
+                              "0951:1666 AAA port 3 disks 0001 serial 0000 pads 0",
+                              "1209:0001 K port 1 disks 0000 serial 0000 keyboard pads 0",
+                              "1209:0001 M port 1 disks 0000 serial 0000 keyboard mouse pads 0",
+                              "1209:0001 S1 port 4 disks 0000 serial 0001 pads 0"], "devices")
+            for node, name in (("ttyUSB1", "S2"), ("usbkbd", "K"), ("usbmouse", "M")):
+                check(" %s port" % name in shell("usbhtest -s /dev/" + node), True, "device of " + node)
+
+            # all at the same time
+            shell("modprobe -c /dev/usbkbd mode=text,repeat_delay=0")
+            shell("dd if=/dev/usbdisk0 of=/dev/null bs=4096 count=2000 > /run/dd.log &")
+            for i in range(2):
+                shell("lua /host/sim-env/usbh.lua serial /dev/ttyUSB%u 20" % i, "USBH serial: OK", 60)
+            output = background("dd if=/dev/usbkbd bs=1 count=4")
+            for dev, itf, code in ((k, kbd, 4), (m, kbd2, 5), (k, kbd, 6), (m, kbd2, 7)):
+                dev.send(itf, bytes((0, 0, code, 0, 0, 0, 0, 0)), bytes(8))
+                time.sleep(0.2)
+            check(output(4), b"abcd", "characters of two keyboards")
+            output = background("usbinput -m /dev/usbmouse 1")
+            m.send(pointer, struct.pack("<Bbbb", 1, 5, -6, 0))
+            check(output(20), b"move 5 -6 wheel 0 0 buttons 01\n", "mouse")
+            check_disks(disk)
+
+            # Caps Lock: LEDs of both keyboards
+            k.send(kbd, bytes((0, 0, 0x39, 0, 0, 0, 0, 0)), bytes(8))
+            leds = kbd.leds
+            wait_for(lambda: kbd2.leds == kbd.leds, True, "LEDs %r" % leds)
+            k.send(kbd, bytes((0, 0, 0x39, 0, 0, 0, 0, 0)), bytes(8))
+
+            # one serial adapter is disconnected, the other one works, the same number after connection
+            baud, ports[0].settings = ports[0].settings["baud"], {}
+            unplug(second, 4, "2.4")
+            shell("lua /host/sim-env/usbh.lua serial /dev/ttyUSB1 5", "USBH serial: OK", 60)
+            check("not connected" in shell("usbhtest -s /dev/ttyUSB0"), True, "disconnected adapter")
+            plug(second, 4, s1, "serial ports: 1", "2.4")
+            wait_for(lambda: ports[0].settings.get("baud"), baud, "restored settings")
+            shell("lua /host/sim-env/usbh.lua serial /dev/ttyUSB0 5", "USBH serial: OK", 60)
+
+            # the second hub is disconnected with its devices
+            mark()
+            root.unplug(2)
+            wait_log("USBH: device disconnected, hub port 2.4")
+            check([d.split()[1] for d in devices()], ["S2", "K"], "devices of the first hub")
+            root.plug(2, second)
+            wait_log("AAA")
+            check_disks(disk)
+            for dev in (root, second, k, m, s1, s2, disk):
+                check(dev.errors, [], "errors of the host")
+
+            # two gamepads with Xbox 360 protocol
+            for i in (0, 1):
+                shell("modprobe -i USBH 0 %u /dev/usbhubpad%u" % (19 + i, i), "initialized")
+            root = connect_hub(2)
+            pads = usb.XboxPad(), usb.XboxPad()
+            devs = [functions("P%u" % i, p, ids=(0x045E, 0x028E, 0x0114)) for i, p in enumerate(pads)]
+            for i in (0, 1):
+                plug(root, i + 1, devs[i], "USBH: gamepad")
+            for i in (1, 0):
+                output = background("usbinput -g /dev/usbhubpad%u 2" % i)
+                devs[i].send(pads[i], struct.pack("<BBHBB4h6x", 0, 20, 0x1000 << i, 0, 0, 0, 0, 0, 0))
+                check(re.search(r"buttons %u\s*$" % (i + 1), output(60).decode()) is not None, True, "gamepad %u" % i)
+            check("P1 port 2" in shell("usbhtest -s /dev/usbhubpad1"), True, "device of gamepad")
+            root.stop()
+            for i in (0, 1):
+                shell("modprobe -r USBH 0 %u" % (19 + i), "released")
+                shell("rm /dev/usbhubpad%u" % i)
 
         # USB host and USB device of the same simulator, connected by proxy
         def usbd_disk():
@@ -3002,7 +3326,7 @@ class TestRunner:
             proxy = TcpProxy(self.usbh_port, self.usbip_port)
             try:
                 wait_log("USBH: dnx RTOS Loop (1209:0001), high speed")
-                wait_log("disks: 0, serial ports: 1, keyboard, mouse")
+                wait_log("USBH: serial ports: 1, keyboard, mouse")
 
                 data = bytes(random.choices(b"0123456789abcdef", k=200000))
                 for src, dst in (("ttyUSB0", "loop_ttyACM0"), ("loop_ttyACM0", "ttyUSB0")):
@@ -3017,7 +3341,7 @@ class TestRunner:
                 check(output(6), b"dnX 1!", "characters")
             finally:
                 proxy.stop()
-            for cmd in ("USBD 0 18", "USBD 0 17", "USBD 0 1", "USBD 0 0", "USBH 0 34", "USBH 0 33", "USBH 0 18",
+            for cmd in ("USBD 0 18", "USBD 0 17", "USBD 0 1", "USBD 0 0", "USBH 0 36", "USBH 0 35", "USBH 0 34", "USBH 0 33", "USBH 0 18",
                         "USBH 0 17", "USBH 0 2", "USBH 0 1", "USBH 0 0"):
                 shell("modprobe -r " + cmd, "released")
             for node in ("loop_ttyACM0", "loop_usbhid0", "loop_usbhid1"):
@@ -3026,7 +3350,8 @@ class TestRunner:
         name = names[0]
         try:
             for name, step in zip(names, (enumeration, read_write, ext2, errors, disconnection, partitions, card_reader,
-                                          serial_adapters, keyboard_and_mouse, gamepad, usbd_disk, usbd_serial_hid)):
+                                          serial_adapters, keyboard_and_mouse, gamepad, hub, hub_errors, hub_devices,
+                                          usbd_disk, usbd_serial_hid)):
                 t = time.time()
                 info = step()
                 self.result(name, PASS, "(%.1f s)%s" % (time.time() - t, ", " + info if info else ""))

@@ -156,6 +156,13 @@ The test fails when the driver had to restart the port.
 
     tools/hiltest.py projects/hil/stm32h747i-disc1.ini "usb: host"
 
+Manual tests (hub, more disks, keyboard, mouse, gamepad): `romfs/app/usb.lua` creates devices of all
+functions enabled in the `USBH` configuration and shows connected devices. "No such device" after the
+last disk or serial port means the end of configured ones.
+
+    lua /etc/usb.lua                    # port hs, other: lua /etc/usb.lua start port=fs
+    lua /etc/usb.lua stop               # umount file systems of USB disks first
+
 ## Optional circuits (STMod+ connector, 3.3 V logic, common ground)
 
 Pin numbers follow pin names of the BSP (`PMODn_*`); verify them with the board schematic.

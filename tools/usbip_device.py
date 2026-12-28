@@ -43,8 +43,10 @@
 import socket
 import struct
 import threading
+import time
 
 EPIPE = -32
+EPROTO = -71
 ECONNRESET = -104
 
 BLOCK = 512
@@ -119,6 +121,7 @@ class UsbipDevice:
     #   phase       status of command: phase error
     #   tag         status with incorrect tag
     #   disconnect  device is disconnected (stopped) in data stage
+    #   remove      as disconnect, but transfers fail before the hub reports it (device connected to a hub)
     def fault(self, command, kind, count=1, sense=None):
         with self.lock:
             self.faults.append([command, kind, count, sense])
@@ -162,6 +165,9 @@ class UsbipDevice:
         rtype, request, value, index, length = struct.unpack("<BBHHH", setup)
         if (rtype, request) == (0x80, 6):
             desc = self._descriptor(value >> 8, value & 0xFF)
+            if value >> 8 == 1 and self.bad_answers > 0:
+                self.bad_answers -= 1
+                return 0, bytes.fromhex("0001000000080807")[:length]
             return (0, desc[:length]) if desc else (EPIPE, b"")
         if (rtype, request) == (0x00, 9):
             return 0, b""
@@ -292,8 +298,8 @@ class UsbipDevice:
                 return EPIPE, b""
             self.received += data
             if len(self.received) >= self.length:
-                if self.kind == "disconnect":
-                    raise OSError("disconnect")
+                if self.kind in ("disconnect", "remove"):
+                    raise OSError(self.kind)
                 if self.csw[12] == 0:
                     self.lun.data[self.pos:self.pos + self.length] = self.received
                 self.stage = "csw"
@@ -302,8 +308,8 @@ class UsbipDevice:
         if 0x81 in self.stalled:
             return EPIPE, b""
         if self.stage == "in":
-            if self.kind == "disconnect":
-                raise OSError("disconnect")
+            if self.kind in ("disconnect", "remove"):
+                raise OSError(self.kind)
             part, self.reply = self.reply[:length], self.reply[length:]
             if not self.reply:
                 self.stage = "csw"
@@ -355,6 +361,42 @@ class UsbipDevice:
         with self.send_lock:
             sock.sendall(struct.pack(">IIIIIiI20x", 3, seq, 0, 0, 0, status, count) + data)
 
+    # device ID of import reply
+    DEVID = 0x00010007
+    DEVICE_CLASS = 0
+    removed = False  # fault "remove"
+    start_time = 0   # time without response after connection to a hub [s]
+    started = 0
+    bad_descriptors = 0  # incorrect answers to the first requests of device descriptor after connection to a hub
+    bad_answers = 0
+
+    # request of USB/IP client: device which executes it, None: no response
+    def _find(self, devid):
+        if devid != self.DEVID:
+            self.errors.append("device ID %08X" % devid)
+        return self
+
+    def _attached(self):
+        self.removed = False
+        self.connections += 1
+        self.stalled = set()
+        with self.send_lock:
+            self.pending = {}
+        self._connected()
+
+    # fault "disconnect" of device connected to the hub
+    def _disconnected(self, dev):
+        pass
+
+    # address is set by the server (hub: devices of the bus)
+    def _set_address(self, _dev, _setup):
+        return False
+
+    # canceled request
+    def _unlink(self, seq):
+        for requests in self.pending.values():
+            requests[:] = [r for r in requests if r[0] != seq]
+
     def _session(self, sock):
         _, code, _ = struct.unpack(">HHI", self._recv(sock, 8))
         busid = self._recv(sock, 32).rstrip(b"\0")
@@ -362,38 +404,54 @@ class UsbipDevice:
             sock.sendall(struct.pack(">HHI", 0x0111, 3, 1))
             return
 
-        self.connections += 1
-        self.stalled = set()
-        with self.send_lock:
-            self.pending = {}
-        self._connected()
+        self._attached()
 
         sock.sendall(struct.pack(">HHI", 0x0111, 3, 0) +
                      struct.pack(">256s32sIIIHHHBBBBBB", b"/sys/devices/test", b"1-1", 1, 7,
-                                 {"low": 1, "full": 2, "high": 3}[self.speed], self.vid, self.pid, self.release, 0, 0, 0, 0,
-                                 1, 1))
+                                 {"low": 1, "full": 2, "high": 3}[self.speed], self.vid, self.pid, self.release,
+                                 self.DEVICE_CLASS, 0, 0, 0, 1, 1))
 
         while True:
             hdr = self._recv(sock, 48)
             cmd, seq, devid, is_in, ep, _, length = struct.unpack(">IIIIIII", hdr[:28])
-            if devid != 0x00010007:
-                self.errors.append("device ID %08X" % devid)
             if cmd == 2:
                 unlinked = struct.unpack(">I", hdr[20:24])[0]
                 with self.send_lock:
-                    for requests in self.pending.values():
-                        requests[:] = [r for r in requests if r[0] != unlinked]
+                    self._unlink(unlinked)
                     sock.sendall(struct.pack(">IIIIIi24x", 4, seq, 0, 0, 0, ECONNRESET))
                 continue
             data = b"" if is_in else self._recv(sock, length)
             with self.send_lock:
-                result = self._control(hdr[40:48], data) if ep == 0 else self._transfer(ep, bool(is_in), length, data)
-                if result is None:
-                    if is_in:
-                        self.pending.setdefault(ep, []).append((seq, length))
-                    continue
-                status, reply = result
-                self._reply(sock, seq, status, len(reply) if is_in else (length if status == 0 else 0), reply)
+                dev = self._find(devid)
+                if dev and ep == 0 and self._set_address(dev, hdr[40:48]):
+                    self._reply(sock, seq, 0, 0)
+                elif dev:
+                    try:
+                        if dev.removed:
+                            raise OSError("removed")
+                        if time.time() < dev.started:
+                            self._reply(sock, seq, EPROTO, 0)
+                            continue
+                        dev._request(sock, seq, ep, bool(is_in), length, hdr[40:48], data)
+                    except OSError as e:
+                        if dev is not self and str(e) in ("remove", "removed"):
+                            if not dev.removed:
+                                dev.removed = True
+                                threading.Timer(0.4, self._disconnected, (dev,)).start()
+                            self._reply(sock, seq, EPROTO, 0)
+                            continue
+                        if dev is self or str(e) != "disconnect":
+                            raise
+                        self._disconnected(dev)
+
+    def _request(self, sock, seq, ep, is_in, length, setup, data):
+        result = self._control(setup, data) if ep == 0 else self._transfer(ep, is_in, length, data)
+        if result is None:
+            if is_in:
+                self.pending.setdefault(ep, []).append((seq, length))
+            return
+        status, reply = result
+        self._reply(sock, seq, status, len(reply) if is_in else (length if status == 0 else 0), reply)
 
 
 # serial port, kind: acm, ftdi, cp210x, ch34x, pl2303
@@ -640,3 +698,155 @@ class UsbipFunctions(UsbipDevice):
                 else:
                     function.queue += d
             self._send_pending(function)
+
+
+# hub (high speed, single TT), also connected to other hub. Devices are not started: they are connected by plug().
+# The bus is handled by the root hub: addresses of devices are in bits 8..15 of the device ID (see usbh_lld.c).
+class UsbipHub(UsbipDevice):
+    DEVICE_CLASS = 9
+
+    CONNECTION, ENABLE, RESET, POWER, LOW_SPEED, HIGH_SPEED = 0x0001, 0x0002, 0x0010, 0x0100, 0x0200, 0x0400
+
+    def __init__(self, ports=4, strings=("", "Hub", ""), **args):
+        super().__init__([], vid=0x1A40, pid=0x0101, strings=strings, **args)
+        self.root = self
+        self.devices = [None] * ports
+        self.status = [0] * ports
+        self.change = [0] * ports
+        self.bus = {}        # address -> device
+        self.default = None  # device with address 0
+
+    # connect device to the port (1..), disconnect it
+    def plug(self, port, dev):
+        with self.send_lock:
+            self.devices[port - 1] = dev
+            if self.status[port - 1] & self.POWER:
+                self._plugged(port - 1)
+                self._notify()
+
+    def unplug(self, port):
+        with self.send_lock:
+            dev, self.devices[port - 1] = self.devices[port - 1], None
+            if dev:
+                self._removed(dev)
+                self.status[port - 1] = self.POWER
+                self.change[port - 1] |= self.CONNECTION
+                self._notify()
+
+    def _disconnected(self, dev):
+        if dev in self.devices:
+            self.unplug(self.devices.index(dev) + 1)
+        for d in self.devices:
+            if isinstance(d, UsbipHub):
+                d._disconnected(dev)
+
+    def _plugged(self, i):
+        dev = self.devices[i]
+        dev.sock, dev.send_lock = self.root.sock, self.root.send_lock
+        if isinstance(dev, UsbipHub):
+            dev.root = self.root
+        self.status[i] = self.POWER | self.CONNECTION
+        self.status[i] |= {"low": self.LOW_SPEED, "full": 0, "high": self.HIGH_SPEED}[dev.speed]
+        self.change[i] |= self.CONNECTION
+        dev.started = time.time() + dev.start_time
+        dev.bad_answers = dev.bad_descriptors
+
+    # device (and devices of the hub) is not available
+    def _removed(self, dev):
+        root = self.root
+        if isinstance(dev, UsbipHub):
+            for d in dev.devices:
+                if d:
+                    self._removed(d)
+        root.bus = {addr: d for addr, d in root.bus.items() if d is not dev}
+        if root.default is dev:
+            root.default = None
+
+    def _connected(self):
+        self.hung = False
+        if self.root is self:
+            self.bus, self.default = {}, self
+        self.status = [0] * len(self.devices)
+        self.change = [0] * len(self.devices)
+
+    def _find(self, devid):
+        if devid & ~0xFF00 != self.DEVID:
+            self.errors.append("device ID %08X" % devid)
+        addr = (devid >> 8) & 0xFF
+        return self.default if addr == 0 else self.bus.get(addr)
+
+    def _unlink(self, seq):
+        super()._unlink(seq)
+        for dev in self.devices:
+            if dev:
+                dev._unlink(seq)
+
+    # status change endpoint: bit for each port
+    def _changes(self):
+        mask = sum(2 << i for i, c in enumerate(self.change) if c)
+        return bytes((mask,)) if mask else None
+
+    def _notify(self):
+        changes, requests = self._changes(), self.pending.get(1, [])
+        if changes and requests:
+            self._reply(self.sock, requests.pop(0)[0], 0, 1, changes)
+
+    def _transfer(self, _ep, _is_in, _length, _data):
+        changes = self._changes()
+        return (0, changes) if changes else None
+
+    def _descriptor(self, dtype, index):
+        desc = super()._descriptor(dtype, index)
+        return desc[:4] + bytes((9, 0, 1)) + desc[7:] if dtype == 1 else desc
+
+    def _interfaces(self, _bulk):
+        return 1, struct.pack("<BBBBBBBBB", 9, 4, 0, 0, 1, 9, 0, 0, 0) + struct.pack("<BBBBHB", 7, 5, 0x81, 3, 1, 12)
+
+    def _class_request(self, rtype, request, value, index, length, _data):
+        if (rtype, request, value >> 8) == (0xA0, 6, 0x29):
+            return 0, bytes((9, 0x29, len(self.devices), 0, 0, 50, 100, 0, 0xFF))[:length]
+        if (rtype, request) == (0xA0, 0):
+            return 0, bytes(4)
+        i = (index & 0xFF) - 1
+        if rtype not in (0xA3, 0x23) or not 0 <= i < len(self.devices):
+            return EPIPE, b""
+        if (rtype, request) == (0xA3, 0):
+            return 0, struct.pack("<HH", self.status[i], self.change[i])
+        if request == 3:  # SET_FEATURE
+            if value == 8 and not self.status[i] & self.POWER:
+                self.status[i] = self.POWER
+                if self.devices[i]:
+                    self._plugged(i)
+            elif value == 4 and self.devices[i]:
+                dev = self.devices[i]
+                self._removed(dev)
+                dev._attached()
+                self.root.default = dev
+                self.status[i] |= self.ENABLE
+                self.change[i] |= self.RESET
+            self._notify()
+            return 0, b""
+        if request == 1:  # CLEAR_FEATURE
+            if value == 1:
+                self.status[i] &= ~self.ENABLE
+                if self.devices[i]:
+                    self._removed(self.devices[i])
+            elif value >= 16:
+                self.change[i] &= ~(1 << (value - 16))
+            return 0, b""
+        return EPIPE, b""
+
+    def _set_address(self, dev, setup):
+        if setup[:2] != bytes((0, 5)):
+            return False
+        if dev is not self.default:
+            self.errors.append("SET_ADDRESS of device with address")
+        self._removed(dev)
+        self.bus[setup[2]] = dev
+        return True
+
+    def stop(self):
+        super().stop()
+        for i, dev in enumerate(self.devices):
+            if dev:
+                self._removed(dev)
