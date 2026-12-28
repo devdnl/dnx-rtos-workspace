@@ -88,6 +88,7 @@ static const char *test_remove_open(void);
 static const char *test_tmpfile(void);
 static const char *test_tmpfile_unique(void);
 static const char *test_mkstemp_tmpnam(void);
+static const char *test_strtol(void);
 
 /*==============================================================================
   Local object definitions
@@ -121,6 +122,7 @@ static const test_t TESTS[] = {
         {.name = "tmpfile(): write, read, no file left", .fn = test_tmpfile},
         {.name = "tmpfile(): unique files", .fn = test_tmpfile_unique},
         {.name = "mkstemp(), tmpnam()", .fn = test_mkstemp_tmpnam},
+        {.name = "strtol(), strtoul(), strtoll(), strtoull()", .fn = test_strtol},
 };
 
 /*==============================================================================
@@ -1080,6 +1082,77 @@ static const char *test_mkstemp_tmpnam(void)
         }
 
         return err;
+}
+
+//==============================================================================
+/**
+ * @brief  Conversion of string to number: white spaces, sign, prefix, end pointer.
+ *
+ * @return Error description or NULL.
+ */
+//==============================================================================
+static const char *test_strtol(void)
+{
+        static const struct {
+                const char *str;
+                int base;
+                long long value;
+                int end; // index of the first not converted character
+        } CASE[] = {
+                {" -1", 10, -1, 3},
+                {" \t\n+12 ", 10, 12, 6},
+                {"-12x", 10, -12, 3},
+                {"- 5", 10, 0, 0},
+                {"--5", 10, 0, 0},
+                {"", 10, 0, 0},
+                {"  ", 10, 0, 0},
+                {" abc", 10, 0, 0},
+                {"0", 0, 0, 1},
+                {" -0x1F", 0, -31, 6},
+                {"0X1f", 16, 31, 4},
+                {"0xg", 0, 0, 1},
+                {"0x", 16, 0, 1},
+                {" 0b101", 0, 5, 6},
+                {"0b11", 2, 3, 4},
+                {"0b1", 16, 0xB1, 3},
+                {" 077", 0, 63, 4},
+                {"09", 0, 0, 1},
+                {"-zZ", 36, -1295, 3},
+                {"5", 1, 0, 0},
+                {"5", 37, 0, 0},
+                {"2147483647", 10, 2147483647LL, 10},
+                {"-2147483648", 10, -2147483648LL, 11},
+        };
+
+        for (size_t i = 0; i < ARRAY_SIZE(CASE); i++) {
+                const char *str = CASE[i].str;
+                const char *exp_end = str + CASE[i].end;
+                char *end;
+
+                if ((strtol(str, &end, CASE[i].base) != CASE[i].value) or (end != exp_end)) {
+                        return fail("strtol(), case", i);
+                }
+
+                if ((strtoul(str, &end, CASE[i].base) != (unsigned long)CASE[i].value) or (end != exp_end)) {
+                        return fail("strtoul(), case", i);
+                }
+
+                if ((strtoll(str, &end, CASE[i].base) != CASE[i].value) or (end != exp_end)) {
+                        return fail("strtoll(), case", i);
+                }
+
+                if ((strtoull(str, &end, CASE[i].base) != (unsigned long long)CASE[i].value) or (end != exp_end)) {
+                        return fail("strtoull(), case", i);
+                }
+        }
+
+        if ((strtoul("4294967295", NULL, 10) != 4294967295UL) or
+                (strtoull("18446744073709551615", NULL, 10) != 18446744073709551615ULL) or
+                (strtoll("-9223372036854775808", NULL, 10) != (-9223372036854775807LL - 1)) or (atoi(" -7") != -7)) {
+                return fail("limits", 0);
+        }
+
+        return NULL;
 }
 
 //==============================================================================

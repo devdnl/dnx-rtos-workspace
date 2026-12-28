@@ -303,184 +303,109 @@ int _libc_dtoa(double value, char *str, int prec, int n)
 
 //==============================================================================
 /**
- * @brief Function convert ASCII to the number
- * When function find any other character than number (depended of actual base)
- * immediately finished operation and return pointer when bad character was
- * found. If base is 0 then function recognize type of number used in string.
- * For hex values "0x" is recognized, for octal values "0" at the beginning of
- * string is recognized, for binary "0b" is recognized, and for decimals values
- * none above.
+ * @brief Function returns value of digit.
  *
- * @param[in]  string       string to decode
- * @param[in]  base         decode base
- * @param[out] value        pointer to result
+ * @param[in]  c            character
  *
- * @return pointer in string when operation was finished
+ * @return Value of digit (0-35) or 255 if character is not a digit.
  */
 //==============================================================================
-char *_libc_strtoi(const char *string, int base, i32_t *value)
+static unsigned digit_value(char c)
 {
-        if (not string) {
-                *value = 0;
-                return NULL;
+        if ((c >= '0') && (c <= '9')) {
+                return c - '0';
+        } else if ((c >= 'a') && (c <= 'z')) {
+                return c - 'a' + 10;
+        } else if ((c >= 'A') && (c <= 'Z')) {
+                return c - 'A' + 10;
+        } else {
+                return 255;
         }
-
-        *value = 0;
-
-        i32_t sign = 1;
-        if (string[0] == '-') {
-                string++;
-                sign = -1;
-        } else if (string[0] == '+') {
-                string++;
-                sign = 1;
-        }
-
-        if (base == 0) {
-                if (strncmp("0x", string, 2) == 0) {
-                        base    = 16;
-                        string += 2;
-                } else if (strncmp("0b", string, 2) == 0) {
-                        base    = 2;
-                        string += 2;
-                } else if (strncmp("0", string, 1) == 0) {
-                        base    = 8;
-                        string += 1;
-                } else {
-                        base = 10;
-                }
-        } else if (base < 2 || base > 16) {
-                return const_cast(string);
-        }
-
-        char  character;
-        bool  char_found = false;
-        while ((character = *string) != '\0') {
-                /* if space exist, atoi continue finding correct character */
-                if ((character == ' ') && (char_found == false)) {
-                        string++;
-                        continue;
-                } else {
-                        char_found = true;
-                }
-
-                /* check character range */
-                if ((character >= 'a') && (character <= 'z')) {
-                        character -= 'a' - 10;
-                } else if ((character >= 'A') && (character <= 'Z')) {
-                        character -= 'A' - 10;
-                } else if ((character >= '0') && (character <= '9')) {
-                        character -= '0';
-                } else {
-                        break;
-                }
-
-                /* check character range according to actual base */
-                if (character >= base) {
-                        break;
-                }
-
-                /* compute value */
-                *value = *value * base;
-                *value = *value + character;
-
-                string++;
-        }
-
-        *value *= sign;
-
-        return const_cast(string);
 }
 
 //==============================================================================
 /**
  * @brief Function convert ASCII to the number
- * When function find any other character than number (depended of actual base)
- * immediately finished operation and return pointer when bad character was
- * found. If base is 0 then function recognize type of number used in string.
- * For hex values "0x" is recognized, for octal values "0" at the beginning of
- * string is recognized, for binary "0b" is recognized, and for decimals values
- * none above.
+ * String format as in strtol(): white spaces, optional sign, optional prefix and
+ * digits. Conversion is finished at the first character that is not a digit of
+ * the selected base. If base is 0 then it is selected by prefix: "0x" (16), "0b"
+ * (2), "0" (8), other: 10. Prefixes "0x" and "0b" are also accepted when base is 16 and 2.
  *
  * @param[in]  string       string to decode
- * @param[in]  base         decode base
- * @param[out] value        pointer to result
+ * @param[in]  base         decode base (0, 2-36)
+ * @param[out] value        pointer to result (modulo 2^64)
  *
- * @return pointer in string when operation was finished
+ * @return pointer to the first not converted character, string if there are no digits
  */
 //==============================================================================
 char *_libc_strtoll(const char *string, int base, i64_t *value)
 {
-        if (not string) {
-                *value = 0;
-                return NULL;
-        }
-
         *value = 0;
 
-        i64_t sign = 1;
-        if (string[0] == '-') {
-                string++;
-                sign = -1;
-        } else if (string[0] == '+') {
-                string++;
-                sign = 1;
-        }
-
-        if (base == 0) {
-                if (strncmp("0x", string, 2) == 0) {
-                        base    = 16;
-                        string += 2;
-                } else if (strncmp("0b", string, 2) == 0) {
-                        base    = 2;
-                        string += 2;
-                } else if (strncmp("0", string, 1) == 0) {
-                        base    = 8;
-                        string += 1;
-                } else {
-                        base = 10;
-                }
-        } else if (base < 2 || base > 16) {
+        if (not string or (base < 0) or (base == 1) or (base > 36)) {
                 return const_cast(string);
         }
 
-        char  character;
-        bool  char_found = false;
-        while ((character = *string) != '\0') {
-                /* if space exist, atoi continue finding correct character */
-                if ((character == ' ') && (char_found == false)) {
-                        string++;
-                        continue;
-                } else {
-                        char_found = true;
-                }
-
-                /* check character range */
-                if ((character >= 'a') && (character <= 'z')) {
-                        character -= 'a' - 10;
-                } else if ((character >= 'A') && (character <= 'Z')) {
-                        character -= 'A' - 10;
-                } else if ((character >= '0') && (character <= '9')) {
-                        character -= '0';
-                } else {
-                        break;
-                }
-
-                /* check character range according to actual base */
-                if (character >= base) {
-                        break;
-                }
-
-                /* compute value */
-                *value = *value * base;
-                *value = *value + character;
-
-                string++;
+        const char *str = string;
+        while (isspace((int)*str)) {
+                str++;
         }
 
-        *value *= sign;
+        bool negative = (*str == '-');
+        if (negative or (*str == '+')) {
+                str++;
+        }
 
-        return const_cast(string);
+        /* prefix is skipped only when it is followed by a digit, otherwise "0" is converted */
+        if (str[0] == '0') {
+                char prefix = str[1] | 0x20;
+
+                if (((base == 0) or (base == 16)) and (prefix == 'x') and (digit_value(str[2]) < 16)) {
+                        base = 16;
+                        str += 2;
+
+                } else if (((base == 0) or (base == 2)) and (prefix == 'b') and (digit_value(str[2]) < 2)) {
+                        base = 2;
+                        str += 2;
+
+                } else if (base == 0) {
+                        base = 8;
+                }
+        } else if (base == 0) {
+                base = 10;
+        }
+
+        const char *digits = str;
+        u64_t result = 0;
+        unsigned digit;
+
+        while ((digit = digit_value(*str)) < (unsigned)base) {
+                result = (result * base) + digit;
+                str++;
+        }
+
+        *value = negative ? (0 - result) : result;
+
+        return const_cast((str == digits) ? string : str);
+}
+
+//==============================================================================
+/**
+ * @brief Function convert ASCII to the number (32-bit), see _libc_strtoll().
+ *
+ * @param[in]  string       string to decode
+ * @param[in]  base         decode base (0, 2-36)
+ * @param[out] value        pointer to result (modulo 2^32)
+ *
+ * @return pointer to the first not converted character, string if there are no digits
+ */
+//==============================================================================
+char *_libc_strtoi(const char *string, int base, i32_t *value)
+{
+        i64_t result;
+        char *end = _libc_strtoll(string, base, &result);
+        *value = result;
+        return end;
 }
 
 //==============================================================================

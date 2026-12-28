@@ -891,7 +891,7 @@ static inline long atol(const char *str)
  *
  * The strtol() function converts the initial part of the string in <i>nptr</i>
  * to a 32-bit value according to the given <i>base</i>, which must be
- * between 2 and 16 inclusive, or be the special value 0.
+ * between 2 and 36 inclusive, or be the special value 0.
  *
  * The string may begin with an arbitrary amount of white space (as
  * determined by isspace()) followed by a single optional '+' or '-'
@@ -965,7 +965,7 @@ static inline long strtol(const char *nptr, char **endptr, int base)
  *
  * The strtoul() function converts the initial part of the string in <i>nptr</i>
  * to a 32-bit value according to the given <i>base</i>, which must be
- * between 2 and 16 inclusive, or be the special value 0.
+ * between 2 and 36 inclusive, or be the special value 0.
  *
  * The string may begin with an arbitrary amount of white space (as
  * determined by isspace()) followed by a single optional '+' or '-'
@@ -1039,7 +1039,7 @@ static inline unsigned long strtoul(const char *nptr, char **endptr, int base)
  *
  * The strtoll() function converts the initial part of the string in <i>nptr</i>
  * to a 64-bit value according to the given <i>base</i>, which must be
- * between 2 and 16 inclusive, or be the special value 0.
+ * between 2 and 36 inclusive, or be the special value 0.
  *
  * The string may begin with an arbitrary amount of white space (as
  * determined by isspace()) followed by a single optional '+' or '-'
@@ -1113,7 +1113,7 @@ static inline i64_t strtoll(const char *__restrict nptr, char **__restrict endpt
  *
  * The strtoull() function converts the initial part of the string in <i>nptr</i>
  * to a 64-bit value according to the given <i>base</i>, which must be
- * between 2 and 16 inclusive, or be the special value 0.
+ * between 2 and 36 inclusive, or be the special value 0.
  *
  * The string may begin with an arbitrary amount of white space (as
  * determined by isspace()) followed by a single optional '+' or '-'

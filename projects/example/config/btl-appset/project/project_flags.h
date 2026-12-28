@@ -92,6 +92,19 @@ __CPU_ARCH__=stm32h7
 #*/
 
 #/*--
+# this:AddWidget("Combobox", "Double precision FPU of STM32F7")
+# this:AddItem("No", "_NO_")
+# this:AddItem("Yes", "_YES_")
+# this:SetToolTip("Select 'Yes' for STM32F765, F767, F769, F777 and F779 (hardware double arithmetic).\n"..
+#                 "Other STM32F7 have only single precision FPU, the program crashes if 'Yes' is selected.\n"..
+#                 "Not used by other architectures.")
+#--*/
+#define __CPU_FPU_DOUBLE__ _NO_
+#/*
+__CPU_FPU_DOUBLE__=_NO_
+#*/
+
+#/*--
 # this:AddWidget("Spinbox", 0, 16, "Terminal UART")
 # this:SetToolTip("This value set UART terminal. This is UART major number.")
 #--*/
@@ -133,9 +146,9 @@ __CPU_ARCH__=stm32h7
 #define ARCH_stm32f1
 #/*
 ifeq ($(__CPU_ARCH__), stm32f1)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
-CPUCONFIG_CFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
+CPUCONFIG_AFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
+CPUCONFIG_CFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m3 -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM3
 CPUCONFIG_LDFLAGS=-mcpu=cortex-m3 -mthumb -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
@@ -144,10 +157,10 @@ endif
 #define ARCH_stm32f3
 #/*
 ifeq ($(__CPU_ARCH__), stm32f3)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_CFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_LDFLAGS=-mcpu=cortex-m4 -mthumb -mthumb-interwork -nostartfiles
+CPUCONFIG_AFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_CFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_LDFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
@@ -155,10 +168,10 @@ endif
 #define ARCH_stm32f4
 #/*
 ifeq ($(__CPU_ARCH__), stm32f4)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_CFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
-CPUCONFIG_LDFLAGS=-mcpu=cortex-m4 -mthumb -mthumb-interwork -nostartfiles
+CPUCONFIG_AFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_CFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM4
+CPUCONFIG_LDFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
@@ -166,10 +179,16 @@ endif
 #define ARCH_stm32f7
 #/*
 ifeq ($(__CPU_ARCH__), stm32f7)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_CFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv4-sp-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_LDFLAGS=-mcpu=cortex-m7 -mthumb -mthumb-interwork -nostartfiles
+# double precision FPU: STM32F765, F767, F769, F777, F779, other STM32F7: single precision
+ifeq ($(__CPU_FPU_DOUBLE__), _YES_)
+CPUCONFIG_FPU=-mfloat-abi=softfp -mfpu=fpv5-d16
+else
+CPUCONFIG_FPU=-mfloat-abi=softfp -mfpu=fpv5-sp-d16
+endif
+CPUCONFIG_AFLAGS=-mcpu=cortex-m7 -mthumb $(CPUCONFIG_FPU) -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_CFLAGS=-mcpu=cortex-m7 -mthumb $(CPUCONFIG_FPU) -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m7 -mthumb $(CPUCONFIG_FPU) -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_LDFLAGS=-mcpu=cortex-m7 -mthumb $(CPUCONFIG_FPU) -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
@@ -177,10 +196,10 @@ endif
 #define ARCH_stm32h7
 #/*
 ifeq ($(__CPU_ARCH__), stm32h7)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_CFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
-CPUCONFIG_LDFLAGS=-mcpu=cortex-m7 -mthumb -mthumb-interwork -nostartfiles
+CPUCONFIG_AFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_CFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -DGCC_ARMCM7
+CPUCONFIG_LDFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
@@ -188,9 +207,9 @@ endif
 #define ARCH_rpcm0
 #/*
 ifeq ($(__CPU_ARCH__), rpcm0)
-CPUCONFIG_AFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-math-errno -mthumb-interwork
-CPUCONFIG_CFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-math-errno -mthumb-interwork
-CPUCONFIG_CXXFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-math-errno -mthumb-interwork
+CPUCONFIG_AFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
+CPUCONFIG_CFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
 CPUCONFIG_LDFLAGS=-mcpu=cortex-m0plus -mthumb -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif

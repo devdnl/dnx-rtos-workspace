@@ -329,6 +329,34 @@ class Runner:
         else:
             self.console.run("cd /")
 
+    # programs with overflowed stack must be terminated by the stack guard of the kernel (MPU,
+    # __OS_STACK_GUARD_SIZE__), the system must work without restart
+    def stack_guard_test(self):
+        name = "kernel: stack guard"
+        if not self.selected(name):
+            return
+
+        crash = re.compile(r"APP CRASH: 'stacktest' \[[^\]]*,STACKOVF,USR,")
+        errors = []
+        commands = ["stacktest %s%s" % (test, thread) for thread in ("", " thread")
+                    for test in ("call", "fpu", "irq", "write")]
+
+        for cmd in commands:
+            before = len(crash.findall(self.console.run("dmesg")[1]))
+            ok, _ = self.console.run(cmd)
+            if not ok:
+                errors.append("%s: no response" % cmd)
+                break
+            if len(crash.findall(self.console.run("dmesg")[1])) != before + 1:
+                errors.append("%s: not detected or system restarted" % cmd)
+
+        # assertions of the kernel reported by the exception handler (critical section in interrupt)
+        self.new_asserts()
+        self.result(name, FAIL if errors else PASS, ", ".join(errors) or "%d programs" % len(commands))
+
+        if errors:
+            self.recover()
+
     def mounted(self, path):
         _, out = self.console.run("df -d")
         return re.search(r"^%s$" % re.escape(path), out, re.MULTILINE) is not None
@@ -349,6 +377,24 @@ class Runner:
         dir = mount_point.rstrip("/") + "/hil"
         self.console.run("mkdir " + dir)    # can exist after previous run
         self.test(name, "fstest", FSTEST_TIMEOUT, setup=("cd " + dir,))
+
+    # counters of interrupts (__OS_MONITOR_IRQ__ of the kernel): system tick must be counted
+    def irqstat_test(self):
+        name = "kernel: irq statistics"
+        if not self.selected(name):
+            return
+
+        ok, out = self.console.run("irqstat 2")
+        m = re.search(r"^ *-1 .* (\d+) +(\d+)\s*$", out, re.MULTILINE)
+        irqs = re.findall(r"^ *\d+ .* \d+ +\d+\s*$", out, re.MULTILINE)
+
+        if not ok:
+            self.result(name, FAIL, "timeout")
+            self.recover()
+        elif not m or int(m.group(2)) == 0 or not irqs:
+            self.result(name, FAIL, "interrupts are not counted")
+        else:
+            self.result(name, PASS, "SysTick: %s/s, other active interrupts: %d" % (m.group(2), len(irqs)))
 
     def lua_test(self, name, feature, script):
         if not self.selected(name):
@@ -998,6 +1044,7 @@ class Runner:
     def tests(self):
         self.test("udstest", "udstest", 300)
         self.test("perf: stress", "perf" if self.args.perf else "perf -s", PERF_TIMEOUT)
+        self.stack_guard_test()
         self.fstest("fstest: ramfs", "/")
         self.fstest("fstest: sd fatfs", "/mnt/", "sdcard")
         self.fstest("fstest: sd flatfs", "/tmp/", "sd_flatfs")
@@ -1009,6 +1056,7 @@ class Runner:
         self.usb_test()
         self.usb_msc_test()
         self.usb_host_test()
+        self.irqstat_test()
         self.lua_test("i2c: ds2482+ds18b20", "ds18b20", "ds2482.lua")
         self.lua_test("spi: mcp23s17", "mcp23s17", "mcp23s17.lua")
         self.initsys_test()     # last: board is restarted

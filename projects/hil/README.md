@@ -107,6 +107,12 @@ is restarted after the test. Set `ftp_password` or `HIL_FTP_PASSWORD`.
 `net: restart` removes interface `inet` (`netmgr` adds it again and restarts the Ethernet driver)
 and repeats the TCP test. Restart of the driver after TX error is not tested.
 
+## Stack guard
+
+`kernel: stack guard` starts `stacktest` (`sim-env/testappset`) which overflows its stack in several
+ways (main and other thread). Each program must be terminated with `APP CRASH ... STACKOVF` in `dmesg`
+and the board must not restart (`__OS_STACK_GUARD_SIZE__` of the kernel, at least 128 bytes).
+
 ## USB device
 
 Enabled by `usb_device`: `usb: serial port` creates the virtual serial port of the board (`USBD`
