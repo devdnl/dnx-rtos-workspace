@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat siminit mqtt_broker tuidemo dialog usbdevmouse usbinput usbdevkbd syslogd logger logread crond crontab sb rb i2cdetect i2cget i2cset spitool gpioget gpioset owscan memtest flashtool cansend candump mqtt_pub mqtt_sub mdnsd\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat siminit mqtt_broker tuidemo dialog usbdevmouse usbinput usbdevkbd syslogd logger logread crond crontab sb rb i2cdetect i2cget i2cset spitool gpioget gpioset owscan memtest flashtool cansend candump mqtt_pub mqtt_sub mdnsd wg\"";
 		["__PROGRAMS_STACK_LIST__"]="\"\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
@@ -1394,6 +1394,7 @@
 		["__ENABLE_TCPIP_HW_SOCKETS__"]="_NO_";
 		["__ENABLE_TCPIP_STACK__"]="_YES_";
 		["__ENABLE_UDS_STACK__"]="_YES_";
+		["__ENABLE_WIREGUARD__"]="_NO_";
 	};
 	["config/app-kernel/network/sipc_flags.h"]={
 		["__NETWORK_SIPC_DEBUG_ON__"]="_NO_";
@@ -1566,6 +1567,11 @@
 		["__NETWORK_UDS_DATAGRAM_BUFFERS_SIZE__"]="16";
 		["__NETWORK_UDS_DATAGRAM_MAX_SIZE__"]="4096";
 		["__NETWORK_UDS_DEBUG_ON__"]="_NO_";
+	};
+	["config/app-kernel/network/wireguard_flags.h"]={
+		["__WIREGUARD_MAX_PEERS__"]="4";
+		["__WIREGUARD_QUEUE_LENGTH__"]="8";
+		["__WIREGUARD_THREAD_STACKSIZE__"]="_STACK_SIZE_2K";
 	};
 	["config/app-kernel/os/os_flags.h"]={
 		["__HEAP_BLOCK_SIZE__"]="4";

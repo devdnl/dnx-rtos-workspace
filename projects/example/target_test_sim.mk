@@ -90,7 +90,7 @@ test-sim-mini :
 # TCP/IP stack based on hardware sockets (kernel net/inethw) instead of lwIP: the simulator is built
 # in $(TARGET_DIR_NAME)/sim-inethw with flags of the kernel configuration changed by KERNEL_FLAGS
 # (configuration files are not modified), network /dev/eth is the driver HOSTNET (sockets of the host)
-SIM_INETHW_FLAGS = __ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_
+SIM_INETHW_FLAGS = __ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_ __ENABLE_WIREGUARD__=_NO_
 
 .PHONY : test-sim-inethw
 test-sim-inethw :

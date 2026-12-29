@@ -96,7 +96,8 @@ reference set of programs, e.g.:
 - system tools: `initd`, `siminit`, `top`, `free`, `memmon`, `dmesg`, `lsmod`,
   `modprobe`, `uptime`, `uname`, `date`, `dstd` (daylight saving
   time), `time`, `perf`, `reboot`, `shutdown`, `licenses` (prints the licenses file of the build),
-- network: `ifconfig`, `netmgr`, `ping`, `ethstat`, `canstat`, `httpsrv` (HTTP
+- network: `ifconfig`, `netmgr`, `wg` (WireGuard: keys and status, guide:
+  `guide/wireguard.md`), `ping`, `ethstat`, `canstat`, `httpsrv` (HTTP
   server with Lua scripting), `ftpd`, `telnetd`, `sntpd`, `mqtt_broker`
   (`telnetd`, `ftpd`, `mqtt_broker` and `login` accept accounts of the
   `passwd`/`shadow` files managed by `passwd`, see `packages/dnx/libs/auth/auth.h`;
@@ -905,6 +906,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `usbh`           | USB host: pendrive (USB/IP), ext2 and FAT, errors, disconnection, partitions, card reader, serial adapters (CDC-ACM, FTDI, CP210x, CH340, PL2303), keyboard, mouse, gamepad, hubs, all functions of the USBD driver |
 | `usbd`           | USB device: enumeration, serial ports, HID, reconnection, disks (USB/IP) |
 | `inettest`       | TCP/IP (only with `--tap`) |
+| `wireguard`      | WireGuard interface configured by `netmgr`, client `tools/wgpeer.py`: handshake, PSK, incorrect, repeated and random packets, load, reload (only with `--tap`) |
 | `uptime wrap: ...` | separate simulator started by `--uptime` 20 s before 2^32 ms: uptime after the wrap, network of the board (`net.lua`), `udstest`, `perf -s` executed after 32-bit millisecond counters wrap |
 | no crash/panic   | no APP CRASH or KERNEL PANIC during tests |
 

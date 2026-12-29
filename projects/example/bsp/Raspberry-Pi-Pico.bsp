@@ -570,6 +570,7 @@
 		["__ENABLE_TCPIP_HW_SOCKETS__"]="_NO_";
 		["__ENABLE_TCPIP_STACK__"]="_NO_";
 		["__ENABLE_UDS_STACK__"]="_NO_";
+		["__ENABLE_WIREGUARD__"]="_NO_";
 	};
 	["config/app-kernel/network/sipc_flags.h"]={
 		["__NETWORK_SIPC_DEBUG_ON__"]="_NO_";
@@ -742,6 +743,11 @@
 		["__NETWORK_UDS_DATAGRAM_BUFFERS_SIZE__"]="16";
 		["__NETWORK_UDS_DATAGRAM_MAX_SIZE__"]="1500";
 		["__NETWORK_UDS_DEBUG_ON__"]="_NO_";
+	};
+	["config/app-kernel/network/wireguard_flags.h"]={
+		["__WIREGUARD_MAX_PEERS__"]="4";
+		["__WIREGUARD_QUEUE_LENGTH__"]="8";
+		["__WIREGUARD_THREAD_STACKSIZE__"]="_STACK_SIZE_2K";
 	};
 	["config/app-kernel/os/os_flags.h"]={
 		["__HEAP_BLOCK_SIZE__"]="4";

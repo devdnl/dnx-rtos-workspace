@@ -775,6 +775,43 @@ static void handle_cmd_TYPE(struct thread *self)
 
 //==============================================================================
 /**
+ * @brief  Get status of network used by the client. There can be many networks
+ *         (e.g. second Ethernet, WireGuard) and address of the server is different
+ *         in each of them.
+ *
+ * @param  self         thread context
+ * @param  status       status of network
+ *
+ * @return True on success, otherwise false.
+ */
+//==============================================================================
+static bool get_local_network(struct thread *self, NET_INET_status_t *status)
+{
+        char *name[16];
+        NET_family_t family;
+        NET_INET_sockaddr_t peer;
+
+        if (socket_get_address(self->socket, &peer, sizeof(peer)) == 0) {
+                int n = iflist(name, ARRAY_SIZE(name));
+
+                for (int i = 0; i < n; i++) {
+                        memset(status, 0, sizeof(*status));
+
+                        if ((ifstatus(name[i], &family, status, sizeof(*status)) == 0) and
+                                (family == NET_FAMILY__INET) and (status->mask != 0) and
+                                ((status->address & status->mask) == (peer.addr & status->mask))) {
+                                return true;
+                        }
+                }
+        }
+
+        // client of other network (connected by gateway)
+        memset(status, 0, sizeof(*status));
+        return ifstatus("inet", &family, status, sizeof(*status)) == 0;
+}
+
+//==============================================================================
+/**
  * @brief  Handle PASV and EPSV commands.
  * @param  self         thread object
  * @param  extended     true: EPSV; false: PASV
@@ -800,10 +837,8 @@ static void handle_cmd_PASV(struct thread *self, bool extended)
         }
 
         NET_INET_status_t status;
-        memset(&status, 0, sizeof(status));
-        NET_family_t family;
 
-        if (ifstatus("inet", &family, &status, sizeof(status)) == 0) {
+        if (get_local_network(self, &status)) {
 
                 replyf(self, "227 Entering Passive Mode (%d,%d,%d,%d,%d,%d)\r\n",
                         NET_INET_IPv4_a(status.address), NET_INET_IPv4_b(status.address),

@@ -104,6 +104,8 @@
 #             measurements of perf program, system calls with invalid arguments and random misuse
 #             (heavy test of perf, started by name),
 #           - inettest (TCP/IP, only with --tap option, TAP interface must be prepared),
+#           - WireGuard (only with --tap option): interface configured by netmgr, client tools/wgpeer.py,
+#             incorrect, repeated and random packets, load, reload of configuration,
 #           - USB device (USBD driver): enumeration, serial ports, HID, reconnection, keyboard (usbdevkbd) and mass storage
 #             (disks: SCSI commands, write and read of host disk 9, read-only disk, eject, medium
 #             change), the test is the USB host connected by USB/IP protocol (tools/usbip_host.py),
@@ -218,6 +220,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import luks1  # noqa: E402
+import wgpeer  # noqa: E402
 
 # --------------------------------------------------------------------------------------------------
 # constants
@@ -4394,6 +4397,244 @@ class TestRunner:
                 self.result(name, FAIL, str(e))
 
 
+    # WireGuard interface configured by netmgr, client: tools/wgpeer.py (independent implementation,
+    # UDP datagrams are sent by TAP interface)
+    def wireguard_test(self, sim):
+        name = "wireguard"
+        if not self.selected(name):
+            return
+
+        if not self.args.tap:
+            self.result(name, SKIP, REQUIRES["tap"])
+            return
+
+        host_dir = os.path.join(self.args.hostfs_dir, "wireguard")
+        os.makedirs(host_dir, exist_ok=True)
+        dnx_dir = "/host/wireguard"
+        base_conf = "/etc/sim/netmgr.conf"
+
+        def netmgr_restart(conf):
+            for pid in re.findall(r"^ *(\d+) .*netmgr", sim.run("ps")[1], re.M):
+                sim.run("kill " + pid)
+            end = time.time() + NETWORK_TIMEOUT
+            while "netmgr" in sim.run("ps")[1] and time.time() < end:
+                sim.read(0.5)
+            sim.run("netmgr --daemon %s &" % conf)
+
+        errors = []
+        checks = 0
+
+        def check(ok, text):
+            nonlocal checks
+            checks += 1
+            if not ok:
+                errors.append(text)
+            return ok
+
+        try:
+            self.wireguard_checks(sim, host_dir, dnx_dir, netmgr_restart, check)
+        except (OSError, ValueError) as e:
+            errors.append(str(e))
+        finally:
+            netmgr_restart(base_conf)
+            sim.read(3)
+            sim.run("")
+
+        self.result(name, FAIL if errors else PASS, "; ".join(errors) if errors else "%u checks" % checks)
+
+    def wireguard_checks(self, sim, host_dir, dnx_dir, netmgr_restart, check):
+        server, port, inner = "192.168.77.2", 51820, "10.8.0.1"
+
+        # keys created on dnx
+        sim.run("wg genkey > %s/wg0.key" % dnx_dir)
+        sim.run("wg genpsk > %s/phone.psk" % dnx_dir)
+        with open(os.path.join(host_dir, "wg0.key")) as f:
+            private = base64.b64decode(f.read())
+        with open(os.path.join(host_dir, "phone.psk")) as f:
+            psk = base64.b64decode(f.read())
+
+        public = wgpeer.public_key(private)
+        _, out = sim.run("wg pubkey < %s/wg0.key" % dnx_dir)
+        if not check(len(private) == 32 and wgpeer.b64(public) in out, "wg genkey, pubkey"):
+            return
+
+        phone = wgpeer.Client(server, port, public, psk=psk)
+        laptop = wgpeer.Client(server, port, public)
+
+        def write_config(peers):
+            conf = (
+                "[interface]\npath = /dev/eth\nhwaddr = 02:00:00:D7:00:02\nautonegotiation = enable\n"
+                "speed = 100M\nduplex = full\n\n[IP]\nmode = static\naddress = %s\nnetmask = 255.255.255.0\n"
+                "gateway = 192.168.77.1\n\n[interface:wg0]\ntype = wireguard\nprivate_key_file = %s/wg0.key\n"
+                "listen_port = %u\n\n[IP:wg0]\nmode = static\naddress = %s\nnetmask = 255.255.255.0\n"
+                % (server, dnx_dir, port, inner)
+            )
+            for peer, client, address, psk_file in peers:
+                conf += "\n[peer:wg0:%s]\npublic_key = %s\naddress = %s\n" % (peer, wgpeer.b64(client.public), address)
+                if psk_file:
+                    conf += "psk_file = %s/%s\n" % (dnx_dir, psk_file)
+            with open(os.path.join(host_dir, "netmgr.conf"), "w") as f:
+                f.write(conf)
+
+        def reload_config():
+            sim.run("netmgr --conf-reload")
+            sim.read(3)
+
+        def ping(client, address, seq=1, size=56, session=None, timeout=1.0):
+            client.send(client.create_data(wgpeer.ping(address, inner, seq, size), session))
+            return wgpeer.is_pong(client.receive_data(timeout, session), address, inner, seq, size)
+
+        write_config([("phone", phone, "10.8.0.2", "phone.psk")])
+        netmgr_restart(dnx_dir + "/netmgr.conf")
+        end = time.time() + NETWORK_TIMEOUT
+        while time.time() < end and "listening port: %u" % port not in sim.run("wg")[1]:
+            sim.read(1)
+
+        if not check(phone.handshake(), "handshake"):
+            return
+        check(ping(phone, "10.8.0.2"), "ping")
+        check(ping(phone, "10.8.0.2", 2, 1392), "ping: MTU 1420")
+        check(all(ping(phone, "10.8.0.2", i, i) for i in range(1, 40)), "ping: sizes")
+
+        # incorrect packets are ignored
+        check(not laptop.handshake(1), "handshake of unknown key")
+        phone.drain()
+        bad_psk = wgpeer.Client(server, port, public, phone.private, os.urandom(32))
+        check(not bad_psk.handshake(1), "handshake with other preshared key")
+        time.sleep(0.6)
+        msg = bytearray(phone.create_initiation())
+        msg[120] ^= 1
+        phone.send(msg)
+        check(phone.receive(0.5) is None, "answer to initiation with incorrect MAC")
+
+        check(phone.handshake(), "handshake after incorrect ones")
+        msg = phone.create_data(wgpeer.ping("10.8.0.2", inner, 5))
+        phone.send(msg)
+        check(wgpeer.is_pong(phone.receive_data(), "10.8.0.2", inner, 5), "ping after handshake")
+        phone.send(msg)
+        check(phone.receive_data(0.5) is None, "answer to repeated packet")
+        msg = bytearray(phone.create_data(wgpeer.ping("10.8.0.2", inner)))
+        msg[40] ^= 1
+        phone.send(msg)
+        check(phone.receive_data(0.5) is None, "answer to damaged packet")
+        check(not ping(phone, "10.8.0.3", timeout=0.5), "answer to packet with address of other peer")
+
+        # packets to other addresses are not accepted (no access to other networks by this system)
+        def accepted():
+            m = re.search(r"RX packets: (\d+)", sim.run("ifconfig wg0")[1])
+            return int(m.group(1)) if m else -1
+
+        for dst in ("192.168.77.1", "10.8.0.9", server):
+            count = accepted()
+            phone.send(phone.create_data(wgpeer.ping("10.8.0.2", dst)))
+            check(phone.receive_data(0.5) is None and accepted() == count >= 0, "packet to %s is not rejected" % dst)
+
+        # order of packets can be changed by network
+        first = phone.create_data(wgpeer.ping("10.8.0.2", inner, 11))
+        check(ping(phone, "10.8.0.2", 12), "ping: order (new)")
+        phone.send(first)
+        check(wgpeer.is_pong(phone.receive_data(), "10.8.0.2", inner, 11), "ping: order (old)")
+
+        # IP packets with incorrect length
+        for length in (0, 19, 85, 1420, 65535):
+            packet = bytearray(wgpeer.ping("10.8.0.2", inner))
+            packet[2:4] = length.to_bytes(2, "big")
+            phone.send(phone.create_data(bytes(packet)))
+        phone.send(phone.create_data(b"\x45"))
+        phone.drain()
+
+        # random data: types of messages, lengths, change of single bytes
+        rnd = random.Random(1)
+        valid = [phone.create_initiation(), phone.create_data(wgpeer.ping("10.8.0.2", inner))]
+        for i in range(3000):
+            if i % 2:
+                msg = bytes([rnd.randrange(6), 0, 0, 0]) + rnd.randbytes(rnd.randrange(300))
+            else:
+                msg = bytearray(rnd.choice(valid))
+                msg[rnd.randrange(len(msg))] ^= 1 << rnd.randrange(8)
+                msg = msg[: rnd.randrange(len(msg) + 1)]
+            phone.send(msg)
+            if i % 50 == 0:
+                time.sleep(0.01)
+        phone.drain()
+        check(ping(phone, "10.8.0.2", 20) or ping(phone, "10.8.0.2", 21), "ping after random data")
+
+        # new address of client, new keys, data encrypted by previous keys
+        old = phone.session
+        phone.new_socket()
+        check(ping(phone, "10.8.0.2", 30), "ping: new address of client")
+        check(phone.handshake(), "new keys")
+        check(ping(phone, "10.8.0.2", 31, session=old), "ping: previous keys")
+        check(ping(phone, "10.8.0.2", 32), "ping: new keys")
+
+        # initiation repeated by attacker
+        time.sleep(0.6)
+        msg = phone.create_initiation()
+        phone.send(msg)
+        check(phone.process_response(phone.receive()) is not None, "handshake before repetition")
+        time.sleep(0.6)
+        phone.send(msg)
+        check(phone.receive(0.5) is None, "answer to repeated initiation")
+
+        # many handshakes: cookie is required
+        flood = [phone.create_initiation(timestamp=1000 + i) for i in range(60)]
+        cookies = 0
+        for _ in range(5):
+            for msg in flood:
+                phone.send(msg)
+            while True:
+                msg = phone.receive(0.2)
+                if not msg:
+                    break
+                cookies += msg[0] == wgpeer.MSG_COOKIE
+        check(cookies > 0, "cookie reply under load")
+        check(phone.handshake(), "handshake after load")
+
+        # data without answer (ICMP echo reply is ignored): keepalive after 10 s
+        icmp = struct.pack(">BBHI", 0, 0, 0xFFFF, 0)
+        phone.drain()
+        phone.send(phone.create_data(wgpeer.ip_packet("10.8.0.2", inner, 1, icmp)))
+        start = time.time()
+        check(phone.receive_data(13) == b"" and time.time() - start > 8, "keepalive")
+
+        # reload: new peer, connection of the first one is kept
+        write_config([("phone", phone, "10.8.0.2", "phone.psk"), ("laptop", laptop, "10.8.0.3", None)])
+        reload_config()
+        check(ping(phone, "10.8.0.2", 50), "session kept after reload")
+        check(laptop.handshake() and ping(laptop, "10.8.0.3"), "peer added by reload")
+        _, out = sim.run("wg show wg0")
+        check(wgpeer.b64(phone.public) in out and wgpeer.b64(laptop.public) in out and "latest handshake" in out, "wg show")
+        check(wgpeer.b64(private) not in out and wgpeer.b64(psk) not in out, "secret keys in status")
+
+        write_config([("laptop", laptop, "10.8.0.3", None)])
+        reload_config()
+        check(not ping(phone, "10.8.0.2", 51, timeout=0.5) and not phone.handshake(1), "peer removed by reload")
+        check(ping(laptop, "10.8.0.3", 52), "session of other peer kept")
+
+        # interface removed under traffic, memory is released
+        def network_memory():
+            m = re.search(r"Network: (\d+)", sim.run("free -d")[1])
+            return int(m.group(1)) if m else -1
+
+        used = []
+        for _ in range(3):
+            netmgr_restart(dnx_dir + "/netmgr.conf")
+            sim.read(4)
+            check(laptop.handshake() and ping(laptop, "10.8.0.3"), "restart of netmgr")
+            for pid in re.findall(r"^ *(\d+) .*netmgr", sim.run("ps")[1], re.M):
+                sim.run("kill " + pid)
+            sim.read(3)
+            packets = [laptop.create_data(wgpeer.ping("10.8.0.3", inner, size=1000)) for _ in range(20)]
+            for msg in packets:
+                laptop.send(msg)
+            sim.run("ifconfig wg0 down")
+            laptop.drain()
+            check(not laptop.handshake(0.5), "answer of disabled interface")
+            used.append(network_memory())
+        check(max(used) - min(used) < 256, "memory after ifconfig down: %s" % used)
+        _, out = sim.run("ifconfig wg0 rm")
+        check("wg0" not in sim.run("ifconfig")[1], "ifconfig wg0 rm: " + out)
+
     # service manager: siminit starts initsys instead of shells when /host/initsys contains unit files
     def initsys_test(self, sim):
         names = ("initsys: start", "initsys: units of mount", "initsys: conditions", "initsys: restart", "initsys: check",
@@ -4785,6 +5026,7 @@ class TestRunner:
                           PERF_TIMEOUT)
 
         self.initsys_test(sim)
+        self.wireguard_test(sim)
 
         if not self.selected("inettest"):
             return

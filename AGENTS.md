@@ -736,6 +736,14 @@ Programs must not depend on the kernel flag; use the libc flag or the
   output and hashes it again while decrypting; output may be used only when
   it returns 0. Program `fwcrypt` (info/verify/decrypt, raw 32-byte key
   files); simtest `fwcrypt: *`. Documentation: `guide/fwcrypt.md`.
+- WireGuard: `netmgr` creates the interface by `ifadd(<name>, NET_FAMILY__INET,
+  "wireguard")` and configures it by `ifup()` with `NET_INET_wg_config_t`
+  (sections `[interface:<name>]` with `type = wireguard`, `[IP:<name>]`,
+  `[peer:<name>:<peer>]`), program `wg` creates keys and shows status
+  (`NET_INET_wg_status_t`). Simtest `wireguard` (`--tap`) uses the Python
+  client `tools/wgpeer.py`. Documentation: `guide/wireguard.md`.
+- `netmgr --conf-reload` does not interrupt networks with unchanged
+  configuration (hash of sections).
 - Full-screen terminal programs (`nano`, `mc`, `dialog`, `tuidemo`) use
   `packages/dnx/libs/libtui` (`tui.h`): tty raw mode (`IOCTL_TTY__RAW_MODE_ON/OFF`),
   screen buffers with differential refresh (slow serial links), key decoder

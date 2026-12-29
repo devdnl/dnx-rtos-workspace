@@ -40,10 +40,12 @@ Brief   Network Manager.
 #include <sys/ioctl.h>
 #include <conf_parser.h>
 #include <sys/shm.h>
+#include <sys/stat.h>
 #include <dnx/os.h>
 #include <dnx/thread.h>
 #include <time.h>
 #include <string.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include "shared.h"
@@ -57,24 +59,38 @@ Brief   Network Manager.
 #define NAME_LEN     16
 #define MAIN_NETWORK "inet"
 
+#define WG_INTERFACE       "wireguard"
+#define WG_KEY_LEN         32
+#define WG_HOST_MASK       NET_INET_IPv4(255, 255, 255, 255)
+#define WG_PEER_SECTION    "peer:"
+#define WG_PEER_PUBLIC_KEY "public_key"
+#define WG_PEER_PSK_FILE   "psk_file"
+#define WG_PEER_ADDRESS    "address"
+#define WG_PEER_NETMASK    "netmask"
+
 /*==============================================================================
   Local types, enums definitions
 ==============================================================================*/
 /**
  * Network of configuration: sections [interface] and [IP] configure network
- * "inet", sections [interface:<name>] and [IP:<name>] other networks.
+ * "inet", sections [interface:<name>] and [IP:<name>] other networks. Peers of
+ * WireGuard network (type = wireguard) are sections [peer:<name>:<peer>].
  */
 typedef struct {
         char name[NAME_LEN];
         NET_INET_state_t last_state;
-        bool failed; /* interface not configured (message printed once) */
+        u32_t conf_hash; /* configuration, network with unchanged configuration is not interrupted */
+        bool wireguard;  /* type of added interface */
+        bool failed;     /* interface not configured (message printed once) */
 } network_t;
 
 /*==============================================================================
   Local function prototypes
 ==============================================================================*/
 static void handle_interfaces(const char *config_file);
+static int configure_interface(network_t *net);
 static int configure_ethernet(network_t *net);
+static bool parse_ip(const char *str, u32_t *addr);
 static void ifup_by_config(network_t *net);
 
 /*==============================================================================
@@ -196,6 +212,65 @@ static const char *get(const network_t *net, const char *key)
 
 //==============================================================================
 /**
+ * @brief  Check if network is WireGuard interface.
+ *
+ * @param  net          network
+ *
+ * @return True if WireGuard, otherwise Ethernet.
+ */
+//==============================================================================
+static bool is_wireguard(const network_t *net)
+{
+        return isstreq(get(net, NETMGR_CONF_KEY__INTERFACE_TYPE), NETMGR_CONF_KEY__INTERFACE_TYPE_WIREGUARD);
+}
+
+//==============================================================================
+/**
+ * @brief  Calculate hash (FNV-1a) of configuration of network (sections interface
+ *         and IP).
+ *
+ * @param  net          network
+ *
+ * @return Hash.
+ */
+//==============================================================================
+static u32_t get_conf_hash(const network_t *net)
+{
+        static const char *const SECTION[] = {"interface", "IP"};
+
+        u32_t hash = 2166136261UL;
+        const char *key;
+        const char *val;
+
+        for (size_t i = 0; conf_parser__get_pair(global->conf, i, &key, &val) == 0; i++) {
+                bool match = false;
+
+                for (size_t j = 0; j < ARRAY_SIZE(SECTION); j++) {
+                        char prefix[32];
+                        if (isstreq(net->name, MAIN_NETWORK)) {
+                                snprintf(prefix, sizeof(prefix), "%s.", SECTION[j]);
+                        } else {
+                                snprintf(prefix, sizeof(prefix), "%s:%s.", SECTION[j], net->name);
+                        }
+                        match |= isstreqn(key, prefix, strlen(prefix));
+                }
+
+                if (match) {
+                        const char *str[] = {key, val};
+                        for (size_t j = 0; j < ARRAY_SIZE(str); j++) {
+                                for (const char *c = str[j]; c and *c; c++) {
+                                        hash = (hash ^ cast(u8_t, *c)) * 16777619UL;
+                                }
+                                hash = (hash ^ '\n') * 16777619UL;
+                        }
+                }
+        }
+
+        return hash;
+}
+
+//==============================================================================
+/**
  * @brief  Find networks of configuration: "inet" ([interface] section) and
  *         networks of sections [interface:<name>].
  */
@@ -267,7 +342,7 @@ static void find_networks(void)
         for (size_t j = 0; j < n; j++) {
                 for (size_t i = 0; i < global->nets; i++) {
                         if (isstreq(global->net[i].name, found[j].name)) {
-                                found[j].failed = global->net[i].failed;
+                                found[j] = global->net[i];
                         }
                 }
         }
@@ -372,9 +447,49 @@ static void handle_network(network_t *net)
                 net->last_state = status.state;
         } else {
                 ifdown(net->name);
-                if (configure_ethernet(net) == 0) {
+                if (configure_interface(net) == 0) {
                         ifup_by_config(net);
                 }
+        }
+}
+
+//==============================================================================
+/**
+ * @brief  Apply loaded configuration to network. Network with unchanged
+ *         configuration is not interrupted.
+ *
+ * @param  net          network
+ */
+//==============================================================================
+static void reconfigure_network(network_t *net)
+{
+        NET_family_t family;
+        NET_INET_status_t status;
+        u32_t hash = get_conf_hash(net);
+        bool wireguard = is_wireguard(net);
+        bool exists = (ifstatus(net->name, &family, &status, sizeof(status)) == 0);
+
+        net->failed = false;
+
+        if (exists and (net->conf_hash == hash)) {
+                // peers and files with keys are always read again, connections of unchanged peers are kept
+                if (wireguard) {
+                        ifup_by_config(net);
+                }
+                return;
+        }
+
+        if (exists) {
+                ifdown(net->name);
+                if (net->wireguard != wireguard) {
+                        ifrm(net->name);
+                }
+                net->last_state = NET_INET_STATE__LINK_DISCONNECTED;
+        }
+
+        net->wireguard = wireguard;
+        if (configure_interface(net) == 0) {
+                net->conf_hash = hash;
         }
 }
 
@@ -396,15 +511,11 @@ static void handle_interfaces(const char *config_file)
         while (!process_is_terminate_requested()) {
 
                 if (global->shared->reload_conf) {
-                        for (size_t i = 0; i < global->nets; i++) {
-                                ifdown(global->net[i].name);
-                        }
-
                         if (conf_parser__reload(global->conf) > 0) {
                                 global->shared->reload_conf = false;
                                 find_networks();
                                 for (size_t i = 0; i < global->nets; i++) {
-                                        configure_ethernet(&global->net[i]);
+                                        reconfigure_network(&global->net[i]);
                                 }
                         } else {
                                 sleep(5);
@@ -418,6 +529,32 @@ static void handle_interfaces(const char *config_file)
 
                 sleep(2);
         }
+}
+
+//==============================================================================
+/**
+ * @brief  Configure interface of network and add network.
+ *
+ * @param  net          network
+ *
+ * @return 0 on success.
+ */
+//==============================================================================
+static int configure_interface(network_t *net)
+{
+        if (not is_wireguard(net)) {
+                return configure_ethernet(net);
+        }
+
+        if ((ifadd(net->name, NET_FAMILY__INET, WG_INTERFACE) != 0) and (errno != EADDRINUSE)) {
+                if (not net->failed) {
+                        debug("%s: WireGuard: %s\n", net->name, strerror(errno));
+                }
+                net->failed = true;
+                return -1;
+        }
+
+        return 0;
 }
 
 //==============================================================================
@@ -511,6 +648,280 @@ static bool parse_ip(const char *str, u32_t *addr)
 
 //==============================================================================
 /**
+ * @brief  Function clears memory that contained keys.
+ *
+ * @param  mem          memory
+ * @param  size         size
+ */
+//==============================================================================
+static void wipe(void *mem, size_t size)
+{
+        for (volatile u8_t *p = mem; size; size--) {
+                *p++ = 0;
+        }
+}
+
+//==============================================================================
+/**
+ * @brief  Function decodes key (base64, 32 bytes).
+ *
+ * @param  str          string (white characters at the end are ignored)
+ * @param  key          key
+ *
+ * @return true on success.
+ */
+//==============================================================================
+static bool parse_key(const char *str, u8_t key[WG_KEY_LEN])
+{
+        u32_t acc = 0;
+        size_t bits = 0;
+        size_t n = 0;
+        size_t i = 0;
+
+        for (; i < 43; i++) {
+                char c = str[i];
+                u32_t v;
+
+                if ((c >= 'A') and (c <= 'Z')) {
+                        v = c - 'A';
+                } else if ((c >= 'a') and (c <= 'z')) {
+                        v = c - 'a' + 26;
+                } else if ((c >= '0') and (c <= '9')) {
+                        v = c - '0' + 52;
+                } else if (c == '+') {
+                        v = 62;
+                } else if (c == '/') {
+                        v = 63;
+                } else {
+                        return false;
+                }
+
+                acc = (acc << 6) | v;
+                bits += 6;
+                if (bits >= 8) {
+                        bits -= 8;
+                        key[n++] = (acc >> bits) & 0xFF;
+                }
+        }
+
+        if ((str[i++] != '=') or (acc & 3)) {
+                return false;
+        }
+
+        while (isspace(cast(unsigned char, str[i]))) {
+                i++;
+        }
+
+        return str[i] == '\0';
+}
+
+//==============================================================================
+/**
+ * @brief  Function reads key from file.
+ *
+ * @param  net          network
+ * @param  path         file path
+ * @param  key          key
+ *
+ * @return true on success.
+ */
+//==============================================================================
+static bool read_key_file(const network_t *net, const char *path, u8_t key[WG_KEY_LEN])
+{
+        char buf[64];
+        const char *error = NULL;
+
+        memset(buf, 0, sizeof(buf));
+
+        int fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+                struct stat st;
+                if (not net->failed and (fstat(fd, &st) == 0) and (st.st_mode & 077)) {
+                        debug("%s: warning: %s is accessible by other users\n", net->name, path);
+                }
+
+                if (read(fd, buf, sizeof(buf) - 1) < 0) {
+                        error = strerror(errno);
+                } else if (not parse_key(buf, key)) {
+                        error = "invalid key";
+                }
+                close(fd);
+        } else {
+                error = strerror(errno);
+        }
+
+        if (error and not net->failed) {
+                debug("%s: key file '%s': %s\n", net->name, path, error);
+        }
+
+        wipe(buf, sizeof(buf));
+
+        return error == NULL;
+}
+
+//==============================================================================
+/**
+ * @brief  Function reads peer of WireGuard network.
+ *
+ * @param  net          network
+ * @param  section      section name (not terminated)
+ * @param  len          length of section name
+ * @param  public_key   public key
+ * @param  peer         peer
+ *
+ * @return NULL on success, otherwise name of incorrect value.
+ */
+//==============================================================================
+static const char *read_peer(const network_t *net, const char *section, int len, const char *public_key,
+        NET_INET_wg_peer_t *peer)
+{
+        char key[96];
+
+        snprintf(key, sizeof(key), "%.*s." WG_PEER_ADDRESS, len, section);
+        const char *address = conf_parser__get_value(global->conf, key);
+
+        snprintf(key, sizeof(key), "%.*s." WG_PEER_NETMASK, len, section);
+        const char *mask = conf_parser__get_value(global->conf, key);
+
+        snprintf(key, sizeof(key), "%.*s." WG_PEER_PSK_FILE, len, section);
+        const char *psk_file = conf_parser__get_value(global->conf, key);
+
+        peer->mask = WG_HOST_MASK;
+
+        if (not public_key or not parse_key(public_key, peer->public_key)) {
+                return WG_PEER_PUBLIC_KEY;
+        }
+
+        if (not address or not parse_ip(address, &peer->address)) {
+                return WG_PEER_ADDRESS;
+        }
+
+        if (mask and not parse_ip(mask, &peer->mask)) {
+                return WG_PEER_NETMASK;
+        }
+
+        if (psk_file and not read_key_file(net, psk_file, peer->preshared_key)) {
+                return WG_PEER_PSK_FILE;
+        }
+
+        return NULL;
+}
+
+//==============================================================================
+/**
+ * @brief  Function reads peers of WireGuard network: sections
+ *         [peer:<network>:<peer>] with public key.
+ *
+ * @param  net          network
+ * @param  peers        peers (NULL: only count)
+ * @param  max          size of array
+ *
+ * @return Number of peers, -1 on error.
+ */
+//==============================================================================
+static int read_peers(const network_t *net, NET_INET_wg_peer_t *peers, size_t max)
+{
+        char prefix[sizeof(WG_PEER_SECTION) + NAME_LEN + 1];
+        size_t prefix_len = snprintf(prefix, sizeof(prefix), WG_PEER_SECTION "%s:", net->name);
+        size_t n = 0;
+
+        const char *key;
+        const char *val;
+
+        for (size_t i = 0; conf_parser__get_pair(global->conf, i, &key, &val) == 0; i++) {
+                const char *dot = strrchr(key, '.');
+                if (not dot or not isstreqn(key, prefix, prefix_len) or
+                        not isstreq(dot + 1, WG_PEER_PUBLIC_KEY)) {
+                        continue;
+                }
+
+                if (peers) {
+                        if (n >= max) {
+                                break;
+                        }
+
+                        int len = dot - key;
+                        const char *error = read_peer(net, key, len, val, &peers[n]);
+                        if (error) {
+                                if (not net->failed) {
+                                        debug("%s: [%.*s]: invalid %s\n", net->name, len, key, error);
+                                }
+                                return -1;
+                        }
+                }
+
+                n++;
+        }
+
+        return n;
+}
+
+//==============================================================================
+/**
+ * @brief  Function configures WireGuard network. Errors are printed once,
+ *         configuration is repeated periodically (e.g. file system with keys can
+ *         be mounted later).
+ *
+ * @param  net          network
+ */
+//==============================================================================
+static void wireguard_up(network_t *net)
+{
+        int port = atoi(get(net, NETMGR_CONF_KEY__INTERFACE_LISTEN_PORT));
+        int count = read_peers(net, NULL, 0);
+        size_t peers_size = max(count, 1) * sizeof(NET_INET_wg_peer_t);
+        const char *error = NULL;
+        bool ok = false;
+
+        NET_INET_wg_config_t *cfg = calloc(1, sizeof(*cfg));
+        NET_INET_wg_peer_t *peers = calloc(1, peers_size);
+
+        if (not cfg or not peers) {
+                error = strerror(ENOMEM);
+
+        } else if ((port <= 0) or (port > 65535)) {
+                error = "invalid listen_port";
+
+        } else if (not parse_ip(get(net, NETMGR_CONF_KEY__IP_ADDRESS), &cfg->address) or
+                not parse_ip(get(net, NETMGR_CONF_KEY__IP_NETMASK), &cfg->mask)) {
+                error = "invalid IP address";
+
+        } else if (read_key_file(net, get(net, NETMGR_CONF_KEY__INTERFACE_PRIVATE_KEY_FILE),
+                           cfg->private_key) and
+                (read_peers(net, peers, count) == count)) {
+
+                cfg->mode = NET_INET_MODE__WIREGUARD;
+                cfg->listen_port = port;
+                cfg->peers = peers;
+                cfg->peers_count = count;
+
+                if (ifup(net->name, cfg, sizeof(*cfg)) == 0) {
+                        debug("%s: WireGuard port %d, peers: %d\n", net->name, port, count);
+                        ok = true;
+                } else {
+                        error = strerror(errno);
+                }
+        }
+
+        if (error and not net->failed) {
+                debug("%s: WireGuard: %s\n", net->name, error);
+        }
+
+        if (cfg) {
+                wipe(cfg, sizeof(*cfg));
+                free(cfg);
+        }
+
+        if (peers) {
+                wipe(peers, peers_size);
+                free(peers);
+        }
+
+        net->failed = not ok;
+}
+
+//==============================================================================
+/**
  * @brief  Function configures network according to current configuration.
  *
  * @param  net          network
@@ -518,6 +929,11 @@ static bool parse_ip(const char *str, u32_t *addr)
 //==============================================================================
 static void ifup_by_config(network_t *net)
 {
+        if (is_wireguard(net)) {
+                wireguard_up(net);
+                return;
+        }
+
         const char *conf_ip_mode = get(net, NETMGR_CONF_KEY__IP_MODE);
 
         NET_INET_config_t netcfg;
