@@ -38,7 +38,7 @@
 		["__PROJ_APPSET_RAM_ADDRESS__"]="0";
 		["__PROJ_APPSET_RAM_SIZE__"]="1024";
 		["__PROJ_APPSET_TABLE_ADDRESS__"]="0x10100000";
-		["__PROJ_APPSET_TABLE_SIZE__"]="524288";
+		["__PROJ_APPSET_TABLE_SIZE__"]="983040";
 	};
 	["config/app-kernel/arch/arch_flags.h"]={
 		["__ENABLE_ADC__"]="_NO_";
@@ -64,7 +64,7 @@
 		["__ENABLE_LOOP__"]="_NO_";
 		["__ENABLE_LTDC__"]="_NO_";
 		["__ENABLE_MAX310X__"]="_NO_";
-		["__ENABLE_MEMBLOCK__"]="_NO_";
+		["__ENABLE_MEMBLOCK__"]="_YES_";
 		["__ENABLE_NORFLASH__"]="_NO_";
 		["__ENABLE_NVM__"]="_NO_";
 		["__ENABLE_ONEWIRE__"]="_NO_";
@@ -477,7 +477,7 @@
 		["__GPIO_QSPI_PIN_5_STRENGTH__"]="_GPIO_STRENGTH_12mA_SLEW_RATE_FAST";
 	};
 	["config/app-kernel/arch/rpcm0/uart_flags.h"]={
-		["__UART_DEFAULT_BAUD__"]="115200";
+		["__UART_DEFAULT_BAUD__"]="460800";
 		["__UART_DEFAULT_PARITY__"]="UART_PARITY__OFF";
 		["__UART_DEFAULT_RX_ENABLE__"]="_YES_";
 		["__UART_DEFAULT_STOP_BITS__"]="UART_STOP_BIT__1";
@@ -772,7 +772,7 @@
 		["__OS_HEAP_SANITY_CHECK__"]="_NO_";
 		["__OS_HOSTNAME__"]="\"rpipico\"";
 		["__OS_INIT_PROG__"]="\"initd\"";
-		["__OS_IO_STACK_DEPTH__"]="240";
+		["__OS_IO_STACK_DEPTH__"]="288";
 		["__OS_MONITOR_CPU_LOAD__"]="_YES_";
 		["__OS_MONITOR_IRQ__"]="0";
 		["__OS_MONITOR_NETWORK_MEMORY_USAGE_LIMIT__"]="0";
@@ -801,10 +801,10 @@
 		["__PROJECT_NAME__"]="dnx";
 		["__PROJECT_TOOLCHAIN__"]="arm-none-eabi-";
 		["__PROJ_APPSET_TABLE_ADDRESS__"]="0x10100000";
-		["__PROJ_APPSET_TABLE_SIZE__"]="524288";
+		["__PROJ_APPSET_TABLE_SIZE__"]="983040";
 	};
 	["config/app-romfs/config.h"]={
-		["__ROMFS_ADDRESS__"]="0x10200000";
+		["__ROMFS_ADDRESS__"]="0x101F0000";
 		["__ROMFS_BLOCK_SIZE__"]="2048";
 		["__ROMFS_COMPRESSION__"]="_NO_";
 		["__ROMFS_DEDUPLICATION__"]="_NO_";
@@ -813,7 +813,7 @@
 		["__ROMFS_GID__"]="0";
 		["__ROMFS_NAME__"]="\"romfs\"";
 		["__ROMFS_PERMISSIONS__"]="\"/shadow:0600\"";
-		["__ROMFS_SIZE__"]="0";
+		["__ROMFS_SIZE__"]="0x10000";
 		["__ROMFS_UID__"]="0";
 	};
 }

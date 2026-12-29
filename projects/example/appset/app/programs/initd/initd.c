@@ -315,6 +315,9 @@ static void mount_file_systems(void)
 #if __CPU_ARCH__ == stm32f7
         driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
                 "memory_address=0x080E0000,block_size=0x20000,access=rdonly");
+#elif __CPU_ARCH__ == rpcm0
+        driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
+                "memory_address=0x101F0000,block_size=0x10000,access=rdonly");
 #else
         driver_init("MEMBLOCK", 0, 0, "/dev/romfs",
                 "memory_address=0x08080000,block_size=0x80000,access=rdonly");
