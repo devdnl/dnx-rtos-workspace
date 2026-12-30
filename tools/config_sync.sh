@@ -13,7 +13,9 @@
 #               imported again, new flags get default values)
 #            4. every BSP file of the projects is imported to a temporary
 #               directory (its configuration directories are reset to the
-#               default configuration before import) and exported again with
+#               default configuration before import, configuration without
+#               defaults, e.g. config/board and project_config.h, is taken from
+#               the project) and exported again with
 #               the same configuration directories (each directory is
 #               optimized for its CPU architecture); the configuration of the
 #               projects is not changed
@@ -101,6 +103,7 @@ sync_defaults romfs  tools/romfs/config
 
 #--- Step 4: re-import and re-export every BSP file ---------------------------
 
+failed=false
 for bsp in projects/*/bsp/*.bsp; do
     if [ ! -f "$bsp" ]; then
         continue
@@ -115,6 +118,25 @@ for bsp in projects/*/bsp/*.bsp; do
 
     rm -rf "$tmp/config"
 
+    # configuration without defaults is taken from the project; BSP file is not
+    # changed if the project does not have it (it would be lost by the export)
+    proj="$(dirname "$(dirname "$bsp")")"
+    for name in $(bsp_dirs "$bsp"); do
+        bsp_copy_own "$name" "$proj" "$tmp"
+    done
+
+    missing=""
+    for file in $(bsp_own_files "$bsp"); do
+        if [ ! -f "$tmp/$file" ]; then
+            missing="$missing $file"
+        fi
+    done
+    if [ -n "$missing" ]; then
+        echo "[error] $bsp skipped, files not found in $proj:$missing" >&2
+        failed=true
+        continue
+    fi
+
     echo "==> Import $bsp"
     PROJECT_DIR="$tmp" bash tools/bsp_import.sh "$bsp"
 
@@ -127,5 +149,10 @@ for bsp in "$@"; do
     echo "==> Apply BSP $bsp"
     bash tools/bsp_import.sh "$bsp"
 done
+
+if $failed; then
+    echo "[error] some BSP files were not synchronized (see above)" >&2
+    exit 1
+fi
 
 echo "== Configuration synchronized."

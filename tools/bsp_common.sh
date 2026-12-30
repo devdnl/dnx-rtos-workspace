@@ -150,10 +150,51 @@ bsp_reset_dir()
     local def
     def="$(bsp_default_dir "$name")"
 
+    if [ -z "$def" ] && [ -d "$proj/config/$name" ]; then
+        return 0    # own configuration of the project, there is nothing to reset
+    fi
+
     if [ -z "$def" ] || [ ! -d "$def" ]; then
         echo "[warning] no default configuration of config/$name" >&2
         return 0
     fi
 
     bsp_copy_defaults "$def" "$proj/config/$name"
+}
+
+#-------------------------------------------------------------------------------
+# @brief  Copy configuration of the project without default configuration:
+#         directories not known by bsp_default_dir() (e.g. config/board,
+#         config/app-drvset) and optional files project_config.h:
+#         <configuration name> <source project directory> <project directory>
+#-------------------------------------------------------------------------------
+bsp_copy_own()
+{
+    local name="$1" src="$2/config/$1" dst="$3/config/$1"
+
+    if [ -z "$(bsp_default_dir "$name")" ]; then
+        if [ -d "$src" ]; then
+            mkdir -p "$dst"
+            cp -R "$src/." "$dst/"
+        fi
+    elif [ -f "$src/project_config.h" ]; then
+        mkdir -p "$dst"
+        cp "$src/project_config.h" "$dst/project_config.h"
+    fi
+}
+
+#-------------------------------------------------------------------------------
+# @brief  List of files of BSP file without default configuration (the same
+#         files as copied by bsp_copy_own()).
+#-------------------------------------------------------------------------------
+bsp_own_files()
+{
+    local file name
+    grep -oE '^[[:space:]]*\["config/[^/"]+/[^"]+"\]' "$1" | sed -E 's/.*\["([^"]+)"\]/\1/' | while read -r file; do
+        name="${file#config/}"
+        name="${name%%/*}"
+        if [ -z "$(bsp_default_dir "$name")" ] || [ "$file" == "config/$name/project_config.h" ]; then
+            echo "$file"
+        fi
+    done
 }
