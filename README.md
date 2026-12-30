@@ -286,12 +286,15 @@ Configuration of a project for a selected board is stored in a single BSP file
   `simtest.py`, board panel `simpanel.py`), updated with the workspace (see
   `tools/README.md`),
 - `utils` – scripts and tools of the user project (not changed by the
-  workspace),
+  workspace), optionally with own `AGENTS.md`,
 - `build` – outputs of projects (`build/<project>/`: binaries and build
   directories of appsets and romfs `build/<project>/<configuration name>/`,
   created after compilation),
 - `Makefile` – Makefile of the workspace: selects the project (`PROJECT`,
-  default `example`) and includes its `project.mk`.
+  default `example`) and includes its `project.mk`,
+- `AGENTS.md` – rules of the workspace for AI coding agents, details of its
+  parts are in `AGENTS.md` of `kernel`, `packages/dnx`, `sim-env` and `tools`,
+  rules of the user project in `projects/<name>/AGENTS.md` and `utils/AGENTS.md`.
 
 ### Projects
 Each project is a directory `projects/<name>` (paths of the project in this
@@ -306,7 +309,11 @@ document, e.g. `config/app-kernel`, are relative to it):
   (`libs/`), e.g. `appset/app`, `appset/btl`,
 - `romfs/<name>/` – content of romfs images, e.g. `romfs/app`,
 - `dist/` – files added to the application FPKG update package,
-- `bsp/` – board support packages of the project.
+- `bsp/` – board support packages of the project,
+- `AGENTS.md` – rules of the project for AI coding agents (optional), a
+  supplement to the main `AGENTS.md`, which belongs to the workspace and is
+  overwritten by its update. Agents that load files of parent directories get
+  both files when started in the directory of the project.
 
 The project is selected by `PROJECT` of make (`make PROJECT=hil build-app`,
 also from the environment, as for `tools/simtest.py` and `tools/initcheck.py`)
