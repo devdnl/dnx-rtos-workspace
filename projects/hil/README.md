@@ -23,7 +23,7 @@ The boards start by `initsys`: drivers of the console and the ROMFS partition ar
 
 | Board | Units | Difference |
 |-------|-------|------------|
-| STM32H747I-DISC1 | `romfs/app/init/` (as `romfs/app` of the project `example`) | |
+| STM32H747I-DISC1 | `romfs/app/init/` (as `romfs/app/init-stm32h747` of the project `example`) | |
 | STM32F746G-DISCO | `romfs/app/init-f746g/` (`--units /etc/init-f746g`) | no `urandom.driver` (driver disabled), no `tty3.driver` (3 terminals), 11 GPIO ports, ROMFS at `0x080E0000` |
 
 The configuration of `initsys` is checked on PC by:

@@ -383,7 +383,7 @@ this:SetToolTip("Place of the appset (programs and libc).\n"..
 this:AddWidget("Editline", true, "Initialization program")
 this:SetToolTip("This is the first program started after system startup.")
 --*/
-#define __OS_INIT_PROG__ "initsys --gpio 12 --driver AFM --driver CLK:0:0:/dev/clk --driver DMA:0:0:/dev/DMA --driver EMI --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0"
+#define __OS_INIT_PROG__ "initsys --gpio 12 --driver AFM --driver CLK:0:0:/dev/clk --driver DMA:0:0:/dev/DMA --driver EMI --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0 --units /etc/init-stm32h747"
 
 /*--
 this:AddWidget("Editline", true, "system() shell program")

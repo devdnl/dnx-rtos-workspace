@@ -74,7 +74,7 @@ __PROJECT_TOOLCHAIN__=i686-unknown-linux-musl-
 #define stm32f4 0x8dd787b6
 #define stm32f7 0x3cb2ba7c
 #define stm32h7 0x56A5cde6
-#define rpcm0   0x60b36426
+#define rp20xx  0x60b36426
 #define posix   0x7a3c51e9
 #/*--
 # this:AddWidget("Combobox", "CPU architecture")
@@ -83,7 +83,7 @@ __PROJECT_TOOLCHAIN__=i686-unknown-linux-musl-
 # this:AddItem("STMicroelectronics STM32F4", "stm32f4")
 # this:AddItem("STMicroelectronics STM32F7", "stm32f7")
 # this:AddItem("STMicroelectronics STM32H7", "stm32h7")
-# this:AddItem("Raspberry Pi Pico M0+", "rpcm0")
+# this:AddItem("Raspberry Pi RP20xx", "rp20xx")
 # this:AddItem("POSIX simulator (Linux)", "posix")
 #--*/
 #define __CPU_ARCH__ posix
@@ -203,10 +203,10 @@ CPUCONFIG_LDFLAGS=-mcpu=cortex-m7 -mthumb -mfloat-abi=softfp -mfpu=fpv5-d16 -mth
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
-#elif (__CPU_ARCH__ == rpcm0)
-#define ARCH_rpcm0
+#elif (__CPU_ARCH__ == rp20xx)
+#define ARCH_rp20xx
 #/*
-ifeq ($(__CPU_ARCH__), rpcm0)
+ifeq ($(__CPU_ARCH__), rp20xx)
 CPUCONFIG_AFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
 CPUCONFIG_CFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
 CPUCONFIG_CXXFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork

@@ -22,7 +22,7 @@ elif [ "$target" == "stm32f7" ]; then
     openocd -f interface/stlink.cfg -f target/stm32f7x.cfg -c "init"
 elif [ "$target" == "stm32h7" ]; then
     openocd -f interface/stlink.cfg -f target/stm32h7x_dual_bank.cfg -c "init"
-elif [ "$target" == "rpcm0" ]; then
+elif [ "$target" == "rp20xx" ]; then
     openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c "adapter speed 5000"
 else
     echo "Unknown target: '$target'."

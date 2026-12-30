@@ -1,4 +1,4 @@
 # home directories of users created by script home.sh (users of /etc/passwd)
 description = Home directories of users
-exec = dsh /etc/init/home.sh
+exec = dsh /etc/init-rp2040/home.sh
 type = oneshot

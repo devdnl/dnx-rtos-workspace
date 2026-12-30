@@ -35,7 +35,8 @@
  * Program "initsys" can be used instead of initd (kernel configuration
  * __OS_INIT_PROG__). Only parts needed to read unit files are here: root file
  * system, console and /etc. Other drivers, mounts and services are described by
- * unit files in /etc/init (ROMFS content: projects/example/romfs/app/init).
+ * unit files in /etc/init (ROMFS content: projects/example/romfs/app/init-stm32h747,
+ * option --units /etc/init-stm32h747).
  *
  * Drivers of the early stage are selected by arguments, by default only the
  * ROMFS partition is initialized (no console):
