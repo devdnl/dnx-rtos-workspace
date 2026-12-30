@@ -385,7 +385,7 @@ class Runner:
             return
 
         ok, out = self.console.run("irqstat 2")
-        m = re.search(r"^ *-1 .* (\d+) +(\d+)\s*$", out, re.MULTILINE)
+        m = re.search(r"^ *-1 +(?:[A-Za-z]\w* +)?(\d+) +(\d+)", out, re.MULTILINE)
         irqs = re.findall(r"^ *\d+ .* \d+ +\d+\s*$", out, re.MULTILINE)
 
         if not ok:

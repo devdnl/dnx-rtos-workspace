@@ -38,6 +38,7 @@ Brief   Interrupt statistics
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#include <ctype.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <iso646.h>
@@ -50,17 +51,19 @@ Brief   Interrupt statistics
 #define IRQ_FILE  "/proc/interrupts"
 #define IRQ_NUM   256
 #define READ_SIZE 512
-#define LINE_SIZE 64
+#define LINE_SIZE 96
+#define MAX_CORES 2
 
 /*==============================================================================
   Local objects
 ==============================================================================*/
 GLOBAL_VARIABLES_SECTION {
-        uint32_t count[IRQ_NUM]; // previous values, index: interrupt number + 1 (-1: SysTick)
+        uint32_t *count[MAX_CORES]; // previous values, index: interrupt number + 1 (-1: SysTick)
         char buf[READ_SIZE];
         char line[LINE_SIZE];
-        uint32_t total;
-        uint32_t total_rate;
+        uint32_t total[MAX_CORES];
+        uint32_t total_rate[MAX_CORES];
+        int cores; // number of columns in the file
 };
 
 /*==============================================================================
@@ -74,34 +77,60 @@ PROGRAM_PARAMS(irqstat, STACK_SIZE_1K);
 
 //==============================================================================
 /**
- * @brief  Function handles line of the file "<number>: <count> <name>".
+ * @brief  Function handles line of the file "<number>: <count> <name>". Each CPU
+ *         core has own column with counters.
  *
  * @param  line         line
  * @param  period_ms    time since the previous read, 0: only store counters
+ *
+ * @return On success true is returned, false when there is no free memory.
  */
 //==============================================================================
-static void handle_line(char *line, uint32_t period_ms)
+static bool handle_line(char *line, uint32_t period_ms)
 {
         line += strspn(line, " ");
 
         char *end = line;
         long num = strtol(line, &end, 10);
         if ((end == line) or (*end != ':') or (num < -1) or (num >= IRQ_NUM - 1)) {
-                return;
+                return true;
         }
 
-        uint32_t count = strtoul(end + 1, &end, 10);
-        uint32_t diff = count - global->count[num + 1];
-        global->count[num + 1] = count;
+        uint32_t count[MAX_CORES];
+        uint32_t rate[MAX_CORES];
+        int cores = 0;
+
+        end++;
+        while ((cores < MAX_CORES) and isdigit((unsigned char)end[strspn(end, " ")])) {
+                if (global->count[cores] == NULL) {
+                        global->count[cores] = calloc(IRQ_NUM, sizeof(uint32_t));
+                        if (global->count[cores] == NULL) {
+                                return false;
+                        }
+                }
+
+                count[cores] = strtoul(end, &end, 10);
+                rate[cores] = count[cores] - global->count[cores][num + 1];
+                global->count[cores][num + 1] = count[cores];
+                cores++;
+        }
+
+        global->cores = cores;
 
         if (period_ms > 0) {
-                const char *name = end + strspn(end, " ");
-                uint32_t rate = (((uint64_t)diff * 1000) + (period_ms / 2)) / period_ms;
-                global->total += count;
-                global->total_rate += rate;
+                printf("%3ld  %-28s", num, end + strspn(end, " "));
 
-                printf("%3ld  %-28s %10lu %8lu\n", num, name, (unsigned long)count, (unsigned long)rate);
+                for (int i = 0; i < cores; i++) {
+                        rate[i] = (((uint64_t)rate[i] * 1000) + (period_ms / 2)) / period_ms;
+                        global->total[i] += count[i];
+                        global->total_rate[i] += rate[i];
+                        printf(" %10lu %8lu", (unsigned long)count[i], (unsigned long)rate[i]);
+                }
+
+                puts("");
         }
+
+        return true;
 }
 
 //==============================================================================
@@ -133,7 +162,11 @@ static bool read_counters(uint32_t period_ms)
                 for (ssize_t i = 0; i < n; i++) {
                         if (global->buf[i] == '\n') {
                                 global->line[len] = '\0';
-                                handle_line(global->line, period_ms);
+                                if (not handle_line(global->line, period_ms)) {
+                                        close(fd);
+                                        perror("irqstat");
+                                        return false;
+                                }
                                 len = 0;
 
                         } else if (len < sizeof(global->line) - 1) {
@@ -184,17 +217,29 @@ int main(int argc, char *argv[])
                 uint32_t period_ms = now - time_ref;
                 time_ref = now;
 
-                global->total = 0;
-                global->total_rate = 0;
+                memset(global->total, 0, sizeof(global->total));
+                memset(global->total_rate, 0, sizeof(global->total_rate));
 
-                printf("%sIRQ  %-28s %10s %8s\n", (i > 0) ? "\n" : "", "NAME", "TOTAL", "/s");
+                printf("%sIRQ  %-28s", (i > 0) ? "\n" : "", "NAME");
+                for (int core = 0; core < global->cores; core++) {
+                        if (global->cores > 1) {
+                                printf("       CPU%d %8s", core, "/s");
+                        } else {
+                                printf(" %10s %8s", "TOTAL", "/s");
+                        }
+                }
+                puts("");
 
                 if (not read_counters((period_ms > 0) ? period_ms : 1)) {
                         return EXIT_FAILURE;
                 }
 
-                printf("     %-28s %10lu %8lu\n", "all", (unsigned long)global->total,
-                        (unsigned long)global->total_rate);
+                printf("     %-28s", "all");
+                for (int core = 0; core < global->cores; core++) {
+                        printf(" %10lu %8lu", (unsigned long)global->total[core],
+                                (unsigned long)global->total_rate[core]);
+                }
+                puts("");
         }
 
         return EXIT_SUCCESS;

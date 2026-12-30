@@ -774,7 +774,7 @@
 		["__OS_INIT_PROG__"]="\"initsys --gpio 1 --driver CLK:0:0:/dev/clk --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0 --romfs memory_address=0x101F0000,block_size=0x10000,access=rdonly --units /etc/init-rp2040\"";
 		["__OS_IO_STACK_DEPTH__"]="288";
 		["__OS_MONITOR_CPU_LOAD__"]="_YES_";
-		["__OS_MONITOR_IRQ__"]="0";
+		["__OS_MONITOR_IRQ__"]="2";
 		["__OS_MONITOR_NETWORK_MEMORY_USAGE_LIMIT__"]="0";
 		["__OS_PIPE_LENGTH__"]="8";
 		["__OS_PROCESS_MAX_THREADS__"]="16";
