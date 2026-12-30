@@ -109,10 +109,10 @@ typedef struct {
 
 /** average CPU load */
 typedef struct {
-        u32_t avg1sec;  //!< average CPU load within 1 second (1% = 10)
-        u32_t avg1min;  //!< average CPU load within 1 minute (1% = 10)
-        u32_t avg5min;  //!< average CPU load within 5 minutes (1% = 10)
-        u32_t avg15min; //!< average CPU load within 15 minutes (1% = 10)
+        u32_t avg1sec;  //!< average CPU load within last second (1% = 10)
+        u32_t avg1min;  //!< average CPU load of last minute (moving, 1% = 10)
+        u32_t avg5min;  //!< average CPU load of last 5 minutes (moving, 1% = 10)
+        u32_t avg15min; //!< average CPU load of last 15 minutes (moving, 1% = 10)
 } avg_CPU_load_t;
 
 /**
@@ -321,7 +321,11 @@ static inline clock_t get_uptime_ms(void)
  * @brief Function returns an average CPU load.
  *
  * The function get_average_CPU_load() fill average CPU load container
- * pointed by <i>avg_CPU_load</i>.
+ * pointed by <i>avg_CPU_load</i>. The load is the time not used by the idle
+ * task. Loads of CPU cores are summed: one busy core is 100%, two are 200%. Values of 1, 5 and 15 minutes are
+ exponential moving averages updated
+ * at each second. When the system works shorter than selected period then the
+ * value is the average since the system start.
  *
  * @param avg_CPU_load          average CPU load container
  *
@@ -337,9 +341,9 @@ static inline clock_t get_uptime_ms(void)
         get_average_CPU_load(&avg);
 
         printf("Average CPU load: %2d.%d%%, %2d.%d%%, %2d.%d%%\n",
-                avg.min1  / 10, avg.min1  % 10,
-                avg.min5  / 10, avg.min5  % 10,
-                avg.min15 / 10, avg.min15 % 10);
+                avg.avg1min  / 10, avg.avg1min  % 10,
+                avg.avg5min  / 10, avg.avg5min  % 10,
+                avg.avg15min / 10, avg.avg15min % 10);
 
         // ...
 

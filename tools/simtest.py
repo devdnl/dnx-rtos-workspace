@@ -93,6 +93,8 @@
 #             decrypted by fwcrypt program (library fwcrypt, /dev/crypto), damaged files and other keys rejected,
 #           - pipeline of shell (EOF of pipe), stdiotest of sim-env/testappset (libc streams: buffering,
 #             setvbuf(), ungetc(), fseek()/ftell(), flush at exit, pipe EOF, flockfile()),
+#           - CPU load (sim-env/tests/cpuload.lua): idle system, one process, processes shorter than
+#             1 second, averages,
 #           - stacktest of sim-env/testappset (stack depth of all threads of program changed by
 #             __PROGRAMS_STACK_LIST__ of the appset configuration),
 #           - desctest of sim-env/testappset (descriptors: object type, descriptor of other process,
@@ -4883,6 +4885,7 @@ class TestRunner:
 
         # driver configuration strings (modprobe -c), UART configuration is checked on host side
         self.summary_test(sim, "devcfg: config strings", "/host/sim-env", "lua devcfg.lua", DEFAULT_TIMEOUT)
+        self.summary_test(sim, "kernel: CPU load", "/host/sim-env", "lua cpuload.lua", DEFAULT_TIMEOUT)
         if self.selected("devcfg: config strings"):
             self.check_uart_config()
 

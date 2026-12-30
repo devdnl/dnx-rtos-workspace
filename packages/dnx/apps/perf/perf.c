@@ -51,6 +51,7 @@ Brief   Performance measurement and stress test program.
 #define SAFE_TIMEOUT      5000  /* timeout that protects test from hang [ms] */
 #define SETTLE_TIME       2000  /* time of resource release after test [ms] */
 #define CANCEL_TIMEOUT    2000  /* max time of thread termination after cancel [ms] */
+#define LOWEST_TIMEOUT    1000  /* max time to run thread with the lowest priority before tests [ms] */
 #define CHILD_LIFETIME    30000 /* max lifetime of child process [ms] */
 #define MAX_WORKERS       8     /* max number of worker threads of single test */
 #define MAX_THREADS_PROBE 64    /* max number of threads in slot exhaustion test */
@@ -327,6 +328,7 @@ typedef struct {
 ==============================================================================*/
 static void print_usage(const char *name);
 static bool selected(const char *name, const char *filter);
+static void check_system_load(void);
 static size_t run_tests(const char *filter);
 static size_t run_benchmarks(const char *filter);
 static const char *make_msg(int err, const char *fmt, ...);
@@ -812,6 +814,32 @@ static bool selected(const char *name, const char *filter)
 
 //==============================================================================
 /**
+ * @brief  Print warning when threads with the lowest priority do not get CPU
+ *         time, because other program uses whole CPU. Many tests use such
+ *         threads, so they fail with timeout.
+ */
+//==============================================================================
+static void check_system_load(void)
+{
+        const thread_attr_t attr = {
+                .stack_size = STACK_SIZE_1K,
+                .priority = PRIORITY_LOWEST,
+                .detached = false,
+        };
+
+        tid_t tid = thread_create(th_noop, &attr, NULL);
+        if (tid && (thread_join2(tid, NULL, LOWEST_TIMEOUT) != 0)) {
+                thread_cancel(tid);
+                thread_join2(tid, NULL, CANCEL_TIMEOUT);
+
+                puts(VT100_FONT_COLOR_YELLOW "WARNING: other program uses whole CPU, threads with low "
+                                             "priority do not work." VT100_RESET_ATTRIBUTES
+                                             "\n         Tests can fail with expired timeouts.");
+        }
+}
+
+//==============================================================================
+/**
  * @brief  Run stress tests. Resources of the program are checked after each
  *         test (memory, threads, synchronization objects, files).
  *
@@ -826,6 +854,8 @@ static size_t run_tests(const char *filter)
 
         printf("\n" VT100_FONT_COLOR_YELLOW "STRESS TESTS (%u ms per test)" VT100_RESET_ATTRIBUTES "\n",
                 (unsigned)global->stress_duration);
+
+        check_system_load();
 
         for (size_t i = 0; i < ARRAY_SIZE(TEST_TAB); i++) {
                 const test_entry_t *test = &TEST_TAB[i];
