@@ -4,9 +4,13 @@
 #
 #   ./run_container.py [-p PORT | -p HOST_PORT:PORT]... [command [arguments]]
 #
+# PORT and HOST_PORT are single ports or ranges FIRST-LAST of the same length, e.g. -p 8080-8090
+# (ports 8080..8090), -p 9080-9090:8080-8090, -p 8080:8090 (one port: 8080 of the host, 8090 of
+# the container).
+#
 # Ports of the container are published to the host only on systems without host network of the
 # container (Windows, macOS), when the container is created. Published ports, later ones replace
-# earlier ones with the same port of the container:
+# earlier ones with the same port of the container or of the host:
 #   1. DEFAULT_PORTS (default ports of the workspace),
 #   2. ports of the project: file utils/run_container.toml (example: tools/run_container.toml),
 #   3. options -p.
@@ -45,18 +49,29 @@ def run(cmd):
 def get_output(cmd):
     return subprocess.check_output(cmd, text=True).strip()
 
-def parse_port(value):
-    """Published port "PORT" or "HOST_PORT:PORT" (or number): (port of host, port of container)."""
+def parse_range(text):
+    """Port "PORT" or range "FIRST-LAST": list of ports, None: invalid."""
+    limits = text.split("-")
+    if len(limits) > 2 or not all(p.isascii() and p.isdigit() and 1 <= int(p) <= 65535 for p in limits):
+        return None
+    return list(range(int(limits[0]), int(limits[-1]) + 1)) or None
+
+def parse_ports(value):
+    """Published ports "PORT" or "HOST_PORT:PORT" (or number), ports can be ranges "FIRST-LAST":
+    list of (port of host, port of container)."""
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         raise ValueError(f"invalid port {value!r}")
-    parts = str(value).split(":")
-    if len(parts) > 2 or not all(p.isascii() and p.isdigit() and 1 <= int(p) <= 65535 for p in parts):
-        raise ValueError(f"invalid port {str(value)!r} (expected PORT or HOST_PORT:PORT, 1..65535)")
-    return int(parts[0]), int(parts[-1])
+    parts = [parse_range(p) for p in str(value).split(":")]
+    if len(parts) > 2 or None in parts:
+        raise ValueError(f"invalid port {str(value)!r} (expected PORT or HOST_PORT:PORT, 1..65535, "
+                         "range: FIRST-LAST)")
+    if len(parts[0]) != len(parts[-1]):
+        raise ValueError(f"invalid port {str(value)!r} (ranges of the host and of the container have different length)")
+    return list(zip(parts[0], parts[-1]))
 
 def port_argument(value):
     try:
-        return parse_port(value)
+        return parse_ports(value)
     except ValueError as err:
         raise argparse.ArgumentTypeError(str(err))
 
@@ -70,7 +85,7 @@ def config_ports():
             ports = tomllib.load(f).get("ports", [])
         if not isinstance(ports, list):
             raise ValueError("ports: list expected")
-        return [parse_port(p) for p in ports]
+        return [parse_ports(p) for p in ports]
     except ImportError:
         sys.exit(f"[error] {CONTAINER_CONFIG}: Python 3.11 or newer is needed (or remove the file and use -p)")
     except (OSError, ValueError) as err:
@@ -79,7 +94,9 @@ def config_ports():
 def published_ports(args_ports):
     """Ports to publish: dictionary {port of container: port of host}."""
     ports = {}
-    for host, cont in [parse_port(p) for p in DEFAULT_PORTS] + config_ports() + args_ports:
+    for host, cont in sum([parse_ports(p) for p in DEFAULT_PORTS] + config_ports() + args_ports, []):
+        # port of the host can be used only once
+        ports = {c: h for c, h in ports.items() if h != host}
         ports[cont] = host
     return ports
 
@@ -152,7 +169,8 @@ parser = argparse.ArgumentParser(
     epilog=f"Ports of the project which are always needed belong to {CONTAINER_CONFIG} "
            "(example: tools/run_container.toml).")
 parser.add_argument("-p", "--publish", metavar="[HOST_PORT:]PORT", type=port_argument, action="append", default=[],
-                    help="publish port of the container to the host when the container is created (can be repeated; "
+                    help="publish port or range of ports (8080-8090) of the container to the host when the container "
+                         "is created (can be repeated; "
                          "Windows and macOS only, on Linux the container uses the network of the host)")
 parser.add_argument("command", nargs=argparse.REMAINDER, help="command and its arguments (default: interactive shell)")
 args = parser.parse_args()
@@ -160,6 +178,8 @@ command = args.command[1:] if args.command[:1] == ["--"] else args.command
 
 host_network = platform.system() == "Linux"
 ports = {} if host_network else published_ports(args.publish)
+if host_network and args.publish:
+    print("[warning] option -p is ignored: the container uses the network of the host, all its ports are available")
 
 exists = container_name in containers_list()
 
@@ -215,6 +235,8 @@ if not exists:
         display_env = os.environ.get("DISPLAY", "host.docker.internal:0")
         container_dir = "/workspace"
 
+    if ports:
+        print("Published ports (host:container): " + ", ".join(f"{host}:{cont}" for cont, host in ports.items()))
     for cont, host in ports.items():
         cmd += ["-p", f"{host}:{cont}"]
 

@@ -484,6 +484,7 @@ Other ports of a project (e.g. a panel of its second simulator) are listed in
 or given by options before the command:
 ```
 ./run_container.py -p 8081 -p 8090:8080   # port 8081, panel at port 8090 of the host
+./run_container.py -p 8081-8090           # range of ports 8081..8090
 ```
 `run_container.py` prints a warning when an existing container does not publish
 them (it has to be removed and created again). On Linux ports are ignored.
