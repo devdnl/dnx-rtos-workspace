@@ -294,7 +294,8 @@ Configuration of a project for a selected board is stored in a single BSP file
   default `example`) and includes its `project.mk`,
 - `AGENTS.md` – rules of the workspace for AI coding agents, details of its
   parts are in `AGENTS.md` of `kernel`, `packages/dnx`, `sim-env` and `tools`,
-  rules of the user project in `projects/<name>/AGENTS.md` and `utils/AGENTS.md`.
+  rules of the user project in `projects/<name>/AGENTS.md` and `utils/AGENTS.md`
+  (template to copy: files of the workspace are read only in a project).
 
 ### Projects
 Each project is a directory `projects/<name>` (paths of the project in this
@@ -539,6 +540,9 @@ options: `tools/workspace_sync.toml`):
   (`dst`, e.g. a workspace appset as a base of an appset of the project),
 - configuration: `tools/config_sync.sh` with BSP files of the project that
   restore its configuration (optional).
+
+Copy also `utils/AGENTS.md` of the workspace to the project: it tells AI agents
+that they work in a project and must not change files of the workspace.
 
 Destinations and the kernel that are symbolic links in the project (shared
 directories) are skipped; relative paths of the definition resolve symbolic

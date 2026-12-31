@@ -13,7 +13,7 @@ file and takes precedence over it in its directory.
 | File                         | Read before work on                                      |
 |------------------------------|----------------------------------------------------------|
 | `projects/<name>/AGENTS.md`  | the project `<name>` (if the file exists)                |
-| `utils/AGENTS.md`            | scripts and tools of the user project (if the file exists) |
+| `utils/AGENTS.md`            | **anything in a repository of a user project** (`utils/workspace_sync.toml` exists): files of the workspace are read only there |
 | `packages/dnx/AGENTS.md`     | programs and libraries of dnx RTOS, libc, users          |
 | `sim-env/AGENTS.md`          | POSIX simulator, board and device models, simulator tests |
 | `tools/AGENTS.md`            | build system, `target_*.mk`, appset modes, drvset        |
@@ -22,9 +22,11 @@ file and takes precedence over it in its directory.
 In a repository of a project based on the workspace the files of the workspace are
 copied by `tools/workspace_sync.py`: do not add rules of the project to them, they
 would be overwritten. Every project can have its own `projects/<name>/AGENTS.md`
-(template: `projects/example/AGENTS.md`), rules of its scripts and tools belong to
-`utils/AGENTS.md`; both files belong to the project and are not changed by the
-synchronization.
+(template: `projects/example/AGENTS.md`). `utils/AGENTS.md` tells agents that they
+work in a project, which files of the workspace must not be changed, and describes
+scripts and tools of the project (template to copy: `utils/AGENTS.md` of the
+workspace, not used in the workspace itself). Both files belong to the project and
+are not changed by the synchronization.
 
 ## What this repository is
 
@@ -136,7 +138,8 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   linker-script generator, BSP import/export, simulator tests (`simtest.py`)
   and board panel (`simpanel.py`). Scripts of the user project go to `utils/`,
   not here (`tools/README.md`).
-- `utils/` — scripts and tools of the user project, optional `AGENTS.md`.
+- `utils/` — scripts and tools of the user project, `AGENTS.md` (template for
+  repositories of projects).
 - `guide/` — user guides of features spanning the kernel, programs and PC tools
   (`crypt.md`: LUKS1 volumes, `fwcrypt.md`: encrypted firmware files; index
   `guide/README.md`). New guides of this kind go here (listed in the index);

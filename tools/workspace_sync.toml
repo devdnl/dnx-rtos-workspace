@@ -72,7 +72,9 @@ src = "Makefile"
 
 # rules of the workspace for AI agents (other AGENTS.md files are in tools,
 # packages/dnx and sim-env). The file is overwritten: move own rules from
-# AGENTS.md of the project to projects/<name>/AGENTS.md or utils/AGENTS.md first
+# AGENTS.md of the project to projects/<name>/AGENTS.md or utils/AGENTS.md first.
+# utils/AGENTS.md of the workspace is a template: copy it once to utils/ of the
+# project (files of the workspace must not be changed there by agents).
 [[sync]]
 src = "AGENTS.md"
 
