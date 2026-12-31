@@ -164,7 +164,10 @@ script stops the container, unless the container was already running (e.g. an
 interactive shell in another terminal), then only the command is run. Only the project directory is mounted, plus the
 workspace and kernel directories of `utils/workspace_sync.toml` (`path`) outside
 the project, at the paths seen by `tools/workspace_sync.py`; an existing
-container without them gets a warning (remove it to create it again). The image
+container without them gets a warning (remove it to create it again). Ports
+published on Windows/macOS: defaults of the script, `utils/run_container.toml` of
+the project (example `tools/run_container.toml`) and options `-p` before the
+command; do not add ports of a project to the script. The image
 needs network access to Docker Hub,
 developer.arm.com and sourceforge.net.
 

@@ -43,9 +43,10 @@
     02 TC cold junction temperature (16-bit, 0.0625 or 0.25 C)
     03 raw ADC data (24-bit two's complement, EMF / LSB of the resolution)
     04 STATUS: 7 burst complete, 6 TH update (both cleared by write of 0),
-       5 short circuit (MCP9601), 4 input range (TH out of the range of the
-       thermocouple type or ADC overflow: TH is not updated; MCP9601 also open
-       circuit), 3..0 alert 4..1 status
+       5 short circuit (MCP9601), 4 input range (EMF, i.e. TD, out of the range
+       of the thermocouple type or ADC overflow: TH and TD are not updated; TH
+       out of the range: TH is not updated; MCP9601 also open circuit), 3..0
+       alert 4..1 status
     05 thermocouple sensor configuration: 6..4 type (K, J, T, N, S, E, B, R),
        2..0 filter coefficient
     06 device configuration: 7 cold junction resolution (0.0625 / 0.25 C),
@@ -605,8 +606,8 @@ function DEV:convert(with_cold)
         local mv = code * lsb / 1000
         local range = RANGES[tc]
         local td = not overflow and temperature(tc, mv)
-        if not td then
-            st = st | 0x10
+        if not td or td < range[1] or td > range[2] then
+            st = st | 0x10 -- EMF out of the range: TH and TD are not updated
         else
             self.regs.td = to_reg16(td)
             local th = temperature(tc, mv + emf(tc, tcold))
@@ -692,10 +693,8 @@ function DEV:start()
     elseif mode == 2 then
         self.mode = "burst"
         self.burst_left = 1 << ((self.regs.device >> 2) & 7)
-    elseif mode == 0 then
-        self.mode = "normal"
     else
-        return -- 11: no change
+        self.mode = "normal"
     end
     if not self.timing then
         return
@@ -790,8 +789,14 @@ function DEV:write_register(ptr, v)
         self.filter = nil
     elseif ptr == 0x06 then
         local old = r.device
+        local keep = v & 3 == 3 -- 11: mode is not changed
+        if keep then
+            v = (v & 0xFC) | (old & 3)
+        end
         r.device = v
-        if (v & 3) == 2 or (v & 3) ~= (old & 3) or (v & 0xE0) ~= (old & 0xE0) then
+        local burst = (v & 3) == 2 and not keep
+        local resolution = (v & 0xE0) ~= (old & 0xE0) and not (keep and self.mode == "shutdown")
+        if burst or (v & 3) ~= (old & 3) or resolution then
             self:start()
         end
     elseif ptr >= 0x08 and ptr <= 0x0B then

@@ -174,6 +174,17 @@ test("Input range: type T above 400 C, TH not updated", function()
     expect(temp(0, TH) == 100, "TH " .. temp(0, TH))
 end)
 
+test("Input range: EMF of type S below the range (TD < 250 C), TH and TD not updated", function()
+    wr(0, SENSOR, "\x40") -- type S
+    set_temp(0, 300, 25)
+    expect(reg8(0, STATUS) & 0x10 == 0 and near(temp(0, TH), 300, 1), "TH " .. temp(0, TH))
+    set_temp(0, 260, 25) -- TH in the range, TD 242 C
+    expect(reg8(0, STATUS) & 0x10 ~= 0, string.format("input range not set: 0x%02X", reg8(0, STATUS)))
+    expect(near(temp(0, TH), 300, 1), "TH updated " .. temp(0, TH))
+    wr(0, SENSOR, "\x00")
+    set_temp(0, 100, 22.5)
+end)
+
 test("Status: TH update cleared by write of 0, set by conversion", function()
     expect(reg8(0, STATUS) & 0x40 ~= 0, "TH update not set")
     wr(0, DEVICE, "\x01") -- shutdown: no conversion between write and read
@@ -216,6 +227,19 @@ test("Shutdown and burst mode (2 samples, 12 bits), burst complete", function()
     wr(0, DEVICE, "\x00")
     conversions(0)
     wr(0, STATUS, "\x00")
+end)
+
+test("Device configuration, mode 11: resolution is changed, mode is not changed", function()
+    wr(0, DEVICE, "\x63") -- 12 bits
+    conversions(0, 2)
+    expect(reg8(0, DEVICE) & 0xE0 == 0x60, string.format("configuration 0x%02X", reg8(0, DEVICE)))
+    wr(0, DEVICE, "\x01")
+    local c0 = tonumber(query("mcp 0 conv"))
+    wr(0, DEVICE, "\x03")
+    T.msleep(CONV)
+    expect(tonumber(query("mcp 0 conv")) == c0, "conversions in shutdown after mode 11")
+    wr(0, DEVICE, "\x00")
+    conversions(0)
 end)
 
 test("Alert 1: comparator, rising, active high, hysteresis (PE5)", function()

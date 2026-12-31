@@ -20,21 +20,32 @@
     reset       system output pin connected to RST (optional, active low: the
                 chip is reset and does not respond while the pin is low, the
                 pin is followed from the first change done by the system)
+    irq         GPIO pin driven by the IRQ output (optional, active low, common
+                for UARTs)
     revid       revision ID (default: MAX3107 0xA1, MAX3109 0xC1; MAX3108 has
                 no revision ID)
 
   Registers of UART 0x00..0x1E (datasheet names), reset values 0 except DIVLSB
-  = 0x01 and CLKSource = 0x18 (ExtClock, PLLBypass). Implemented: RHR/THR
-  (FIFOs), LSR (RxOverrun, CTS state; read clears RxOverrun), MODE1
-  (RxDisabl, TxDisabl, TrnscvCtrl), MODE2 (RST: soft reset of UART while set,
+  = 0x01, CLKSource = 0x18 (ExtClock, PLLBypass), ISR = 0x60 and FIFOTrgLvl =
+  0xFF. Implemented: RHR/THR (FIFOs), IRQEn, ISR, LSRIntEn, LSR (RTimeout,
+  RxOverrun, CTS state; read clears RxOverrun), MODE1 (RxDisabl, TxDisabl,
+  TrnscvCtrl, MAX3107: IRQSel), MODE2 (RST: soft reset of UART while set,
   FIFORst, Loopback), LCR (word length, stop bits, parity), FlowLvl, FlowCtrl
-  (AutoRTS, AutoCTS), TxFIFOLvl, RxFIFOLvl, BRGConfig, DIVLSB, DIVMSB (baud rate
+  (AutoRTS, AutoCTS), FIFOTrgLvl, RxTimeOut, TxFIFOLvl, RxFIFOLvl, BRGConfig, DIVLSB, DIVMSB (baud rate
   generator, 2x and 4x modes), CLKSource (ExtClock, Crystal; MAX3109: register
   of UART 0 is used by both UARTs), STSInt (ClockReady when crystal is
   selected). Register 0x1F: MAX3107 RevID; MAX3109 write: GlobalCommand (0xCE
   enables, 0xCD disables extended registers: RevID at 0x05 by SPI, 0x25 by
-  I2C), read: GlobalIRQ (0xFF). Other registers are stored without effect;
-  EchoSuprs, IrDA inversion and interrupts have no effect.
+  I2C), read: GlobalIRQ (bit n is 0: interrupt of UART n). Other registers are
+  stored without effect; EchoSuprs, IrDA inversion have no effect.
+
+  Interrupts: bits of ISR are set by events and cleared by its read: LSRErrInt
+  (RTimeout or RxOverrun enabled by LSRIntEn is set), RxTrigInt and TxTrigInt
+  (FIFO filled to the level of FIFOTrgLvl), TFifoEmptyInt, RxEmptyInt, CTSInt;
+  STSInt and SpCharInt are not modeled. RTimeout: no character is received nor
+  read for the time of RxTimeOut characters while RX FIFO is not empty, cleared
+  by the next character or read of FIFO. IRQ is low while an ISR bit enabled by
+  IRQEn of any UART is set (MAX3107: when MODE1 IRQSel is set).
 
   SPI (mode 0 or 3): command byte (bit 7: 1 write, 0 read; bits 6..5: UART;
   bits 4..0: register) and data, the register address is incremented after
@@ -86,12 +97,17 @@ local TYPES = {
 }
 
 local RHR = 0x00
+local IRQEN = 0x01
+local ISR = 0x02
+local LSRINTEN = 0x03
 local LSR = 0x04
 local STSINT = 0x08
 local MODE1 = 0x09
 local MODE2 = 0x0A
 local LCR = 0x0B
+local RXTIMEOUT = 0x0C
 local FLOWLVL = 0x0F
+local FIFOTRGLVL = 0x10
 local TXFIFOLVL = 0x11
 local RXFIFOLVL = 0x12
 local FLOWCTRL = 0x13
@@ -100,6 +116,11 @@ local DIVLSB = 0x1C
 local DIVMSB = 0x1D
 local CLKSOURCE = 0x1E
 local REG_1F = 0x1F
+
+-- bits of ISR and IRQEn
+local INT_LSR, INT_RXTRIG, INT_TXTRIG, INT_TXEMPTY, INT_RXEMPTY, INT_CTS = 0x01, 0x08, 0x10, 0x20, 0x40, 0x80
+-- bits of LSR and LSRIntEn
+local LSR_TIMEOUT, LSR_OVERRUN = 0x01, 0x02
 
 local function bit(v, n)
     return (v >> n) & 1 == 1
@@ -114,6 +135,7 @@ function M.new(opts)
     c.mode = { [0] = true, [3] = true } -- supported SPI modes
     c.clock = opts.clock or 3686400
     c.revid = opts.revid or t.revid
+    c.irq_pin = opts.irq
     c.ports = {}
     assert(c.clock > 0, "max310x: invalid clock")
     for n = 0, t.ports - 1 do
@@ -142,6 +164,27 @@ function CHIP:reset()
     for _, u in pairs(self.ports) do
         u:reset()
     end
+    self:update_irq()
+end
+
+-- IRQ output (active low)
+function CHIP:update_irq()
+    if not self.irq_pin then
+        return
+    end
+    local level = true
+    for _, u in pairs(self.ports) do
+        if u:pending() then
+            level = false
+        end
+    end
+    if self.type == "max3107" and not bit(self.ports[0].regs[MODE1], 7) then
+        level = true -- IRQSel: output disabled
+    end
+    if level ~= self.irq_level then
+        self.irq_level = level
+        gpio.set(self.irq_pin, level)
+    end
 end
 
 -- UART: reset values of registers, empty FIFOs
@@ -152,8 +195,12 @@ function UART:reset()
     end
     self.regs[DIVLSB] = 0x01
     self.regs[CLKSOURCE] = 0x18
+    self.regs[FIFOTRGLVL] = 0xFF
+    self.isr = INT_TXEMPTY | INT_RXEMPTY
     self.rx, self.tx = {}, {}
     self.overrun = false
+    self.timeout = false -- RTimeout
+    self.rx_time = nil -- time of the last received or read character
     self.rts_active = true
     self.tx_time = nil
     self:stop_timer()
@@ -164,8 +211,42 @@ function UART:register(addr)
 end
 
 function UART:set_cts(active)
-    self.cts = active and true or false
+    active = active and true or false
+    if active ~= self.cts then
+        self.cts = active
+        self:event(INT_CTS)
+    end
     self:service()
+end
+
+-- interrupts --------------------------------------------------------------------
+function UART:pending()
+    return self.isr & self.regs[IRQEN] ~= 0
+end
+
+function UART:event(bits)
+    self.isr = self.isr | bits
+    self.chip:update_irq()
+end
+
+-- bit of LSR is set
+function UART:lsr_event(lsr_bit)
+    if self.regs[LSRINTEN] & lsr_bit ~= 0 then
+        self:event(INT_LSR)
+    end
+end
+
+-- character is received or read from RX FIFO
+function UART:rx_activity()
+    self.rx_time = host.time_ms()
+    self.timeout = false
+end
+
+-- time until RTimeout [ms], nil: not counted
+function UART:timeout_left()
+    local n = self.regs[RXTIMEOUT]
+    local ct = n > 0 and #self.rx > 0 and not self.timeout and self:char_time()
+    return ct and (self.rx_time + n * ct - host.time_ms()) or nil
 end
 
 function UART:rts()
@@ -229,8 +310,14 @@ function UART:rx_push(byte)
     end
     if #self.rx >= FIFO_SIZE then
         self.overrun = true
+        self:lsr_event(LSR_OVERRUN)
     else
         self.rx[#self.rx + 1] = byte
+        self:rx_activity()
+        if #self.rx == (self.regs[FIFOTRGLVL] >> 4) * 8 then
+            self:event(INT_RXTRIG)
+        end
+        self:start_timer()
     end
     self:update_rts()
 end
@@ -280,6 +367,9 @@ function UART:service()
             break
         end
         local byte = table.remove(self.tx, 1)
+        if #self.tx == 0 then
+            self:event(INT_TXEMPTY)
+        end
         self.tx_time = (#self.tx > 0) and (self.tx_time + ct) or nil
         if bit(self.regs[MODE2], 5) then
             self:rx_push(byte) -- Loopback
@@ -287,10 +377,18 @@ function UART:service()
             out[#out + 1] = string.char(byte)
         end
     end
-    if #self.tx > 0 and self:can_transmit() then
+    local left = self:timeout_left()
+    if left and left <= 0 then
+        self.timeout, left = true, nil
+        self:lsr_event(LSR_TIMEOUT)
+    end
+    local transmit = #self.tx > 0 and self:can_transmit()
+    if not transmit then
+        self.tx_time = nil
+    end
+    if transmit or left then
         self:start_timer()
     else
-        self.tx_time = nil
         self:stop_timer()
     end
     if #out > 0 then
@@ -324,7 +422,12 @@ function UART:peek(addr)
     if addr == RHR then
         return self.rx[1] or 0
     elseif addr == LSR then
-        return (self.regs[LSR] & 0x7D) | (self.overrun and 0x02 or 0) | (self.cts and 0 or 0x80)
+        return (self.regs[LSR] & 0x7C)
+            | (self.timeout and LSR_TIMEOUT or 0)
+            | (self.overrun and LSR_OVERRUN or 0)
+            | (self.cts and 0 or 0x80)
+    elseif addr == ISR then
+        return self.isr
     elseif addr == TXFIFOLVL then
         return #self.tx
     elseif addr == RXFIFOLVL then
@@ -344,7 +447,8 @@ function UART:read_reg(addr, i2c)
         if chip.type == "max3107" then
             return chip.revid
         elseif chip.type == "max3109" then
-            return 0xFF -- GlobalIRQ: no interrupts (active low)
+            -- GlobalIRQ: active low
+            return (chip.ports[0]:pending() and 0 or 1) | (chip.ports[1]:pending() and 0 or 2)
         end
         return 0
     end
@@ -353,10 +457,19 @@ function UART:read_reg(addr, i2c)
     if addr == RHR then
         if #self.rx > 0 then
             table.remove(self.rx, 1)
+            self:rx_activity()
             self:update_rts()
+            if #self.rx == 0 then
+                self:event(INT_RXEMPTY)
+            else
+                self:start_timer()
+            end
         end
     elseif addr == LSR then
         self.overrun = false
+    elseif addr == ISR then
+        self.isr = 0
+        chip:update_irq()
     end
     return v
 end
@@ -379,16 +492,20 @@ function UART:write_reg(addr, v)
     if addr == RHR then
         if #self.tx < FIFO_SIZE then
             self.tx[#self.tx + 1] = v
+            if #self.tx == (self.regs[FIFOTRGLVL] & 0x0F) * 8 then
+                self:event(INT_TXTRIG)
+            end
             self:start_timer()
         end
         return
-    elseif addr == TXFIFOLVL or addr == RXFIFOLVL then
+    elseif addr == TXFIFOLVL or addr == RXFIFOLVL or addr == ISR then
         return -- read only
     end
     if addr == MODE2 then
         if bit(v, 0) then -- soft reset: registers have reset values while RST is set
             self:reset()
             self.regs[MODE2] = v
+            chip:update_irq()
             return
         end
         if bit(v, 1) then -- FIFORst
@@ -398,7 +515,8 @@ function UART:write_reg(addr, v)
     end
     self.regs[addr] = v
     self:update_rts()
-    if #self.tx > 0 then
+    chip:update_irq()
+    if #self.tx > 0 or #self.rx > 0 then
         self:start_timer()
     end
 end

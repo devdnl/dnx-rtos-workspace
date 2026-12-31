@@ -27,18 +27,19 @@
                   gives no scale (SDTHR is determined experimentally), the
                   model compares BEMF / VDIV with SDTHR * sdthr_lsb
 
-  SPI (mode 0 and 3 - the datasheet uses mode 3, the phase is not modeled;
+  SPI (mode 0 or 3: SDATI latched on the rising edge, phase is not modeled;
   SCS active high: attach with cs_active_high, in dnx RTOS
   cs_reverse=1): 16-bit frame, MSB first: bit 15 R/W (1: read), bits 14..12
   address, bits 11..0 data. Read: SDATO shifts out 0000 and the 12 bits of the
   register in the same frame. Write: SDATO is 0, the register is written when
   SCS goes low after exactly 16 bits (other lengths are ignored). SPI is
-  ignored while RESET is active, it works in sleep.
+  ignored while RESET is active, it works in sleep. RESET does not function
+  in sleep (SLEEPn low): it takes effect when SLEEPn goes high.
 
   Registers (power-up values): 0 CTRL C10h (11..10 DTIME, 9..8 ISGAIN 5/10/
   20/40, 7 EXSTALL, 6..3 MODE full step (71%) .. 1/256 step, 2 RSTEP (write
-  1: one step, reads 0), 1 RDIR, 0 ENBL), 1 TORQUE 1FFh (10..8 SMPLTH, 7..0
-  TORQUE), 2 OFF 030h (8 PWMMODE, 7..0 TOFF), 3 BLANK 080h (8 ABT, 7..0
+  1: one step, reads 0), 1 RDIR, 0 ENBL), 1 TORQUE 1FFh (10..8 SMPLTH,
+  bit 10 is write only and reads 0, 7..0 TORQUE), 2 OFF 030h (8 PWMMODE, 7..0 TOFF), 3 BLANK 080h (8 ABT, 7..0
   TBLANK), 4 DECAY 110h (10..8 DECMOD, 7..0 TDECAY), 5 STALL 040h (11..10
   VDIV /32 /16 /8 /4, 9..8 SDCNT 1, 2, 4, 8 steps, 7..0 SDTHR), 6 DRIVE A59h,
   7 STATUS (7 STDLAT, 6 STD, 5 UVLO, 4 BPDF, 3 APDF, 2 BOCP, 1 AOCP, 0 OTS;
@@ -91,7 +92,7 @@ local DEV = {}
 DEV.__index = DEV
 
 local DEFAULTS = { [0] = 0xC10, 0x1FF, 0x030, 0x080, 0x110, 0x040, 0xA59, 0x000 }
-local READ_MASK = { [0] = 0xFFB, 0x7FF, 0x1FF, 0x1FF, 0x7FF, 0xFFF, 0xFFF, 0x0FF }
+local READ_MASK = { [0] = 0xFFB, 0x3FF, 0x1FF, 0x1FF, 0x7FF, 0xFFF, 0xFFF, 0x0FF }
 local ISGAIN = { [0] = 5, 10, 20, 40 }
 local VDIV = { [0] = 32, 16, 8, 4 }
 local SDCNT = { [0] = 1, 2, 4, 8 }
@@ -121,9 +122,10 @@ function M.new(opts)
     d.mode = { [0] = true, [3] = true } -- SPI mode (phase is not modeled)
     d.uv = d.vm < 6.3
     d.ot = false
-    d.in_reset = d.pins.reset ~= nil and gpio.get(d.pins.reset)
     d.asleep = d.pins.sleep ~= nil and not gpio.get(d.pins.sleep)
+    d.in_reset = false
     d:reset_state()
+    d:check_reset()
     if d.pins.step then
         gpio.on_change(d.pins.step, function(level)
             if level then
@@ -132,22 +134,29 @@ function M.new(opts)
         end)
     end
     if d.pins.reset then
-        gpio.on_change(d.pins.reset, function(level)
-            d.in_reset = level
-            if level then
-                d:reset_state()
-            end
+        gpio.on_change(d.pins.reset, function()
+            d:check_reset()
             d:update_pins()
         end)
     end
     if d.pins.sleep then
         gpio.on_change(d.pins.sleep, function(level)
             d.asleep = not level
+            d:check_reset()
             d:update_pins()
         end)
     end
     d:update_pins()
     return d
+end
+
+-- state of RESET pin, it does not function in sleep
+function DEV:check_reset()
+    local active = self.pins.reset ~= nil and gpio.get(self.pins.reset) and not self.asleep
+    if active and not self.in_reset then
+        self:reset_state()
+    end
+    self.in_reset = active
 end
 
 -- registers and indexer to the power-up state

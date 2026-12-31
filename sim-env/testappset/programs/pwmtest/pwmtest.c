@@ -1,7 +1,7 @@
 /*==============================================================================
 @file    pwmtest.c
 
-@author  
+@author
 
 @brief   ioctl requests of PWM driver in simulator. Program is started by
          sim-env/tests/pwm.lua, which checks settings of the channel seen by the
@@ -50,7 +50,7 @@ GLOBAL_VARIABLES_SECTION {
 /*==============================================================================
   Exported object definitions
 ==============================================================================*/
-PROGRAM_PARAMS(pwmtest, STACK_DEPTH_LOW);
+PROGRAM_PARAMS(pwmtest, STACK_SIZE_1K);
 
 /*==============================================================================
   Function definitions

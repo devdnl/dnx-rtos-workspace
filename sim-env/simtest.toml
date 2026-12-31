@@ -85,6 +85,7 @@ group = "board"
 [[test]]
 name = "board: owfs"
 cmd = "lua owfs.lua"
+timeout = 120
 requires = ["board"]
 group = "board"
 

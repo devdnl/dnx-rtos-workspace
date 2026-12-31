@@ -56,18 +56,18 @@
     (50.01, 22.27, 11.29, 5.80, 3.07, 1.71, 1.04 ms); turbo mode 40, 90, 180,
     350, 660, 1200, 2000 SPS (25.01, 11.14, 5.65, 2.90, 1.54, 0.86, 0.52 ms).
     CR2.DRDY is set when a conversion completes and cleared when its data are
-    read; DCNT = 1 puts the conversion counter byte before the data.
+    read; DCNT = 1 puts the conversion counter byte before the data, the
+    counter is cleared when DCNT is changed from 0 to 1.
     A WREG restarts a conversion that is in progress (single-shot restarts it,
     continuous restarts the current conversion), as the datasheet specifies.
     General call (address 0x00) byte 06h resets the device (soft reset), other
     bytes are not acknowledged.
 
-  Approximated / not modeled (the firmware uses none of them): offset, gain
-  and noise errors; the PGA input range limits and the burn-out current
+  Approximated / not modeled: offset, gain and noise errors; the PGA input range limits and the burn-out current
   sources (BCS) have no effect on the codes; the IDAC routing is stored only;
   data integrity output (CRC[1:0] = 01 inverted, 10 CRC16) is stored but only
-  the plain conversion data are emitted; the DRDY pin is not driven (the NC
-  polls CR2.DRDY); the I2C timeout and the exact start latencies (28.5/105
+  the plain conversion data are emitted; the DRDY pin is not driven (only
+  CR2.DRDY); the I2C timeout and the exact start latencies (28.5/105
   tCLK); reserved MUX setting 15 and reserved data rates behave as 0 V and the
   slowest rate of the mode.
 
@@ -147,8 +147,6 @@ function M.new(opts)
     for pin = 0, 3 do
         d.inputs[pin] = (opts.inputs and opts.inputs[pin]) or 0.0
     end
-
-    d.general_call = opts.general_call ~= false
 
     d:power_cycle()
 
@@ -262,6 +260,15 @@ function DEV:sync()
         return
     end
     local now = host.time_ms()
+    if self.continuous and not self.pdown_pending then
+        -- results of conversions overwritten before this access are not computed
+        local skip = math.floor((now - self.conv_end) / self:conv_ms())
+        if skip > 0 then
+            self.nconv = self.nconv + skip
+            self.counter = (self.counter + skip) & 0xFF
+            self.conv_end = self.conv_end + skip * self:conv_ms()
+        end
+    end
     while self.conv_end and (now >= self.conv_end) do
         local t = self.conv_end
         self.nconv = self.nconv + 1
@@ -473,12 +480,12 @@ function DEV:write(byte)
         local n = self.wreg_addr
         local addr = n
 
+        if addr == 2 and (byte & ~self.regs[3]) & 0x40 ~= 0 then
+            self.counter = 0 -- DCNT 0 -> 1
+        end
         self.regs[addr + 1] = byte & ((addr == 2) and 0x7F or ((addr == 3) and 0xFC or 0xFF))
 
         if addr == 2 then
-            if (byte & 0x40) == 0 then
-                self.counter = 0
-            end
             if ((byte >> 4) & 3) ~= 0 then
                 warn_once(self, "crc", "data integrity output (CRC/inverted data) is not emitted")
             end
@@ -539,9 +546,7 @@ function DEV:attach(bus, address)
         error(string.format("ads112c04: invalid address %s (0x40..0x4F)", tostring(address)), 2)
     end
     i2c.attach(bus, address, self)
-    if self.general_call then
-        general_call.join(bus, self, "ads112c04")
-    end
+    general_call.join(bus, address, self, "ads112c04")
     return self
 end
 

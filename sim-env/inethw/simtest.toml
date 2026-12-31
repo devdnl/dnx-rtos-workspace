@@ -16,3 +16,8 @@ timeout = 300
 name = "w5500: network"
 cmd = "lua w5500_sock.lua"
 timeout = 300
+
+[[test]]
+name = "w5500: network (INTn)"
+cmd = "lua w5500_sock.lua irq"
+timeout = 300

@@ -37,7 +37,8 @@
     250 (0xFA)    AGC: 0 strong field .. 255 weak field
     251 (0xFB)    diagnostics: bit 0 OCF (offset compensation finished,
                   set), 1 COF (CORDIC overflow: angle and magnitude not
-                  valid), 2 COMP low (strong field, AGC = 0), 3 COMP high
+                  valid, the angle register keeps the last valid value,
+                  magnitude reads 0), 2 COMP low (strong field, AGC = 0), 3 COMP high
                   (weak field, AGC = 255)
     252, 253      magnitude bits 13..6 and 5..0
     254, 255      angle bits 13..6 and 5..0, angle = position - zero
@@ -83,6 +84,7 @@ function M.new(opts)
     d.faults = {}
     d.pins = (opts.a2 and 2 or 0) | (opts.a1 and 1 or 0)
     d:load_otp()
+    d.last_angle = 0 -- angle register before CORDIC overflow
     d.prog = 0
     d.ptr = 0
     return d
@@ -110,12 +112,26 @@ function ENC:set_speed(rpm)
     self.speed = rpm
 end
 
+-- CORDIC overflow: angle and magnitude not valid
+function ENC:overflow()
+    return self.faults.cof or self.field < 2
+end
+
 function ENC:set_field(mt)
+    self:keep_angle()
     self.field = mt
+end
+
+-- angle register keeps the last valid value in CORDIC overflow
+function ENC:keep_angle()
+    if not self:overflow() then
+        self.last_angle = self:angle()
+    end
 end
 
 function ENC:set_fault(name, on)
     assert(name == "cof", "as5048b: unknown fault " .. tostring(name))
+    self:keep_angle()
     self.faults[name] = on and true or nil
 end
 
@@ -150,6 +166,8 @@ end
 function ENC:power_cycle()
     self:load_otp()
     self.prog = 0
+    self.prog_enabled = false
+    self.last_angle = 0
     self:move()
 end
 
@@ -172,7 +190,7 @@ end
 function ENC:diagnostics()
     local agc = self:agc()
     local v = 0x01 -- OCF
-    if self.faults.cof or self.field < 2 then
+    if self:overflow() then
         v = v | 0x02
     end
     if agc == 0 then
@@ -249,9 +267,9 @@ end
 function ENC:select(read)
     self.first = not read
     if read then
-        local cof = self.faults.cof or self.field < 2
+        local cof = self:overflow()
         self.sample = {
-            angle = cof and 0 or self:angle(),
+            angle = cof and self.last_angle or self:angle(),
             mag = cof and 0 or self:magnitude(),
             agc = self:agc(),
             diag = self:diagnostics(),

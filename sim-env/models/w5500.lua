@@ -23,6 +23,7 @@
 
   Options of new():
     reset       GPIO pin connected to RSTn (low: chip in reset), optional
+    int         GPIO pin driven by INTn, optional
     link        link state at start (default true, 100 Mbps full duplex)
     segment     Ethernet segment (default "lan", see eth.attach())
 
@@ -31,9 +32,10 @@
   socket registers of 8 sockets, buffer sizes Sn_RXBUF_SIZE/Sn_TXBUF_SIZE,
   commands OPEN, LISTEN, CONNECT, DISCON, CLOSE, SEND, RECV, interrupts of Sn_IR
   (CON, DISCON, RECV, TIMEOUT, SEND_OK), Sn_TX_FSR, Sn_RX_RSR, pointers (RX/TX
-  memory address wraps in the socket buffer).
+  memory address wraps in the socket buffer). INTn is low while an interrupt of
+  a socket enabled by Sn_IMR and SIMR is pending.
 
-  Not modeled: INTn pin, keep alive, SEND_MAC of unicast, SEND_KEEP,
+  Not modeled: common interrupts (IR, IMR), INTLEVEL, keep alive, SEND_MAC of unicast, SEND_KEEP,
   retransmission registers (timeouts are timeouts of netdev), PPPoE, WOL.
 
   Methods:
@@ -99,6 +101,7 @@ function M.new(opts)
     c.segment = opts.segment
     c.tx_frames, c.rx_frames, c.dropped = 0, 0, 0
     c.igmp = ""
+    c.int_pin = opts.int
     c:reset()
     if opts.reset then
         c.reset_pin = opts.reset
@@ -139,6 +142,7 @@ function CHIP:reset()
     end
     self.servers = {} -- TCP port -> server of netdev
     self.dev = nil
+    self:update_int()
 end
 
 function CHIP:set_link(on)
@@ -190,6 +194,18 @@ end
 
 function CHIP:interrupt(s, bits)
     self.sock[s][0x02] = self.sock[s][0x02] | bits
+    self:update_int()
+end
+
+-- INTn pin (active low)
+function CHIP:update_int()
+    if self.int_pin then
+        local level = self:sir() & self.common[0x18] == 0
+        if level ~= self.int_level then
+            self.int_level = level
+            gpio.set(self.int_pin, level)
+        end
+    end
 end
 
 -- socket interrupt register (SIR)
@@ -585,6 +601,9 @@ function CHIP:access(byte)
             end
             if addr <= 0x38 then
                 self.common[addr] = byte
+                if addr == 0x18 then -- SIMR
+                    self:update_int()
+                end
             end
         elseif addr == 0x2E then
             v = self:phycfgr()
@@ -601,10 +620,14 @@ function CHIP:access(byte)
             if write then
                 if addr == 0x02 then
                     r[0x02] = r[0x02] & ~byte -- Sn_IR: write 1 clears
+                    self:update_int()
                 elseif addr == 0x01 then
                     self:command(s, byte)
                 elseif addr <= 0x2F and addr ~= 0x03 then
                     r[addr] = byte
+                    if addr == 0x2C then -- Sn_IMR
+                        self:update_int()
+                    end
                 end
             else
                 if addr == 0x20 or addr == 0x26 then

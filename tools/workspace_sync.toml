@@ -70,6 +70,12 @@ exclude = ["boards/myboard.lua"]      # own board of the simulator
 [[sync]]
 src = "Makefile"
 
+# rules of the workspace for AI agents (other AGENTS.md files are in tools,
+# packages/dnx and sim-env). The file is overwritten: move own rules from
+# AGENTS.md of the project to projects/<name>/AGENTS.md or utils/AGENTS.md first
+[[sync]]
+src = "AGENTS.md"
+
 # appsets of the example project of the workspace as a base of appsets of the
 # project (projects/<name>), own programs of the project in the appset are kept
 [[sync]]

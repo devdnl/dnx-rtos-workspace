@@ -33,8 +33,8 @@ Directories:
   `ads8332` (SPI 16-bit 8-channel ADC ADS8332/ADS8331), `dac5571` (I2C 8-bit
   DAC), `mcp960x` (I2C thermocouple converter MCP9600/9601), `as5048b` (I2C
   14-bit magnetic rotary encoder), `a1335` (I2C/SPI Hall angle sensor), see
-  [Sensors and converters](#sensors-and-converters), `ads1100` and `ads1110`
-  (I2C 16-bit delta-sigma ADCs) with the helper module `i2c_general_call`
+  [Sensors and converters](#sensors-and-converters), `ads1100`, `ads1110`
+  and `ads112c04` (I2C 16-bit delta-sigma ADCs) with the helper module `i2c_general_call`
   (general call address 0x00 shared by models of a bus), `drv8711` (SPI stepper motor driver with indexer, see
   [DRV8711](#drv8711)), `ds28ec20` (1-Wire 20 Kb EEPROM, see
   [1-Wire](#1-wire)),
@@ -335,36 +335,51 @@ The driver refuses (`EINVAL`) a configuration which needs `prescaler` greater th
 
 ### irq
 External interrupt lines of the system (`IRQ` driver of the simulator:
-`IRQ:0`, lines 0..15 = EXTI lines 0..15). The simulator does not generate
-interrupts: every line is a counter of pulses kept by the board model, which the
-system reads with `IOCTL_IRQ__GET_COUNTER` (e.g. the tachometer of a fan or a
-blower). The trigger configuration (`IOCTL_IRQ__CONFIGURE`,
-`IOCTL_IRQ__CONFIGURE_STR`) is stored and accepted; `IOCTL_IRQ__TRIGGER` is
-refused (`ENOTSUP`), `IOCTL_IRQ__CATCH` waits for the counter to change (line
-counting in the board) or times out (`ETIME`).
+`IRQ:0`, lines 0..15 = EXTI lines 0..15). A GPIO pin is connected to the line by
+the board script, as by the configuration of EXTI in the microcontroller: a line
+has one pin and its number is the number of the pin (line 3: `PA3`, `PB3`, ...).
 
 | Function | Description |
 |----------|-------------|
+| `irq.connect(name, line, pin)` | connect pin to the line (instead of the previous one), `nil`: disconnect |
 | `irq.counter(name, line)` | number of pulses counted on the line |
 | `irq.set_counter(name, line, count)` | set the counter (0..4294967295) of the line |
 
-`line` is the minor number of the `IRQ` driver (`driver_init("IRQ", 0, <line>,
-"/dev/...")`). A tachometer increments the counter at the pulse rate of the
-device (pulses per second = rpm / 60 * pulses per revolution); the board sets
-it at every change:
+`line` is the minor number of the `IRQ` driver. Edges of the level seen by the
+system are counted, driven by the board (`gpio.set()`, device models) or by an
+output of the system; the trigger set by the system (`IOCTL_IRQ__CONFIGURE`,
+`IOCTL_IRQ__CONFIGURE_STR`) selects falling, rising or both edges, a `disabled`
+line does not count. Example - button of the panel on PA3 (active low):
 ```lua
-local n = 0
-host.timer(10, function()
-    n = n + 2                                  -- 1200 pulses/s = 3600 rpm, 2 pulses/rev
-    irq.set_counter("IRQ:0", 7, n)
-end, true)
+irq.connect("IRQ:0", 3, "PA3")
+panel.input("BUTTON", "PA3", {active_low = true})
 ```
 In dnx RTOS:
 ```
-modprobe -i IRQ 0 7 /dev/tacho
+modprobe -i IRQ 0 3 /dev/button -c trigger=falling
+```
+`IOCTL_IRQ__CATCH` waits for a pulse or times out (`ETIME`). As in the hardware
+drivers, a pulse counted before the call is pending (many pulses are reported
+once), pulses of a `disabled` line are ignored, level triggers are not supported
+(`ENOTSUP`) and `IOCTL_IRQ__TRIGGER` triggers the line by software.
+
+Drivers which use the line themselves (`_IRQ_DDI_attach()` of `irq_ddi.h`, e.g.
+`MAX310X`, `W5500`) select the pin in their configuration (`irq_port`, `irq_pin`), so
+`irq.connect()` is not needed. Their callbacks are called by a thread in the
+critical section, up to about 1 ms after the edge.
+
+Fast signals, e.g. the tachometer of a fan, need no pin: the board sets the
+counter (pulses per second = rpm / 60 * pulses per revolution), an increase is a
+pulse for each enabled trigger, a lower value (cleared counter) is not:
+```lua
+local n = 0
+host.timer(10, function()
+    n = n + 2                                  -- 200 pulses/s = 6000 rpm, 2 pulses/rev
+    irq.set_counter("IRQ:0", 7, n)
+end, true)
 ```
 `tests/irq.lua` tests the driver with `boards/test.lua` (program `irqtest` of
-`sim-env/testappset` reads the counter and waits for a change).
+`sim-env/testappset` reads the counter and waits for a pulse).
 
 ### dci
 Frames of camera models read by the system (`DCI` driver of the simulator,
@@ -484,7 +499,7 @@ other format are unreadable) or handled by the board:
 ```lua
 local max310x = require("models.max310x")
 
-local chip = max310x.new{type = "max3109", clock = 3686400, reset = "PA30"}:attach("SPI:1", "PA29")
+local chip = max310x.new{type = "max3109", clock = 3686400, reset = "PA30", irq = "PB12"}:attach("SPI:1", "PA29")
 chip:uart(0):connect_uart("UART:4")           -- /dev/ttyS4 of the system
 chip:uart(1):on_transmit(function(data) print("TX", data) end)
 chip:uart(1):receive("hello")                 -- data received by UART 1
@@ -496,8 +511,9 @@ modprobe -i SPI 1 11 /dev/spi-max3109 -c cs_port=0,cs_pin=29
 modprobe -i MAX310X 0 0 /dev/ttyM0 -c path=/dev/spi-max3109,chip=max3109,clock=3686400,baud=115200
 modprobe -i MAX310X 0 1 /dev/ttyM1 -c baud=9600
 ```
-The IRQ pin of the chip is not modeled (the IRQ driver is not in the
-simulator), so the driver works periodically. `tests/max310x.lua` tests the
+The driver reads the chip periodically or uses the IRQ pin of the chip (option
+`irq` of the model, configuration `irq_port=1,irq_pin=12`): interrupts of RX FIFO
+level, RX timeout, TX FIFO empty and others are modeled. `tests/max310x.lua` tests the
 driver with `boards/test.lua` (MAX3107, MAX3108 and MAX3109 on SPI and I2C).
 
 ### NOR flash
@@ -534,8 +550,9 @@ stack of netdev: TCP and UDP modes of all 8 sockets (OPEN, LISTEN, CONNECT,
 DISCON, CLOSE, SEND, RECV, interrupt flags `Sn_IR` and `SIR`, TCP window and
 datagrams limited by RX memory of the socket), ARP and ping reply, multicast of
 UDP mode (group selected by `Sn_DIPR`, IGMP report and leave) and IPRAW mode (ping
-reply of the chip is disabled when ICMP socket is opened). INTn pin and keep alive
-are not modeled.
+reply of the chip is disabled when ICMP socket is opened), INTn pin (option `int`,
+driver configuration `irq_port`, `irq_pin` in the socket mode). Keep alive is not
+modeled.
 The chip is connected to the Ethernet of the simulator (`eth.attach()`,
 option `segment`), so it talks to other device models (netdev):
 ```lua
@@ -643,9 +660,14 @@ the drivers see the resolution and quirks of the hardware:
   resolution (12..16 bits) and conversion time, PGA, continuous and single
   conversion mode, ST/DRDY (new data flag, set by a read of the configuration
   register), clipping, general call reset.
+- `models/ads112c04.lua`: ADS112C04 (I2C 0x40..0x4F): configuration registers,
+  commands, input multiplexer, gain, references, data rates with the conversion
+  time, single-shot and continuous mode, DRDY, conversion counter, temperature
+  sensor; data integrity bytes (CRC) are not modeled.
 - `models/i2c_general_call.lua`: general call address 0x00 of a bus shared by
-  the models (ADS1100, ADS1110): each data byte goes to all of them (method
-  `on_general_call(byte)`), acknowledged when any of them acknowledges it.
+  the models (ADS1100, ADS1110, ADS112C04): each data byte goes to all of them (method
+  `on_general_call(byte)`), acknowledged when any of them acknowledges it. Devices detached
+  from the bus do not answer.
 ```lua
 local dac = dac5571.new{vdd = 3.3}:attach("I2C:2", 0x4C)
 local adc = ads8332.new{vref = 4.096, convst = "PE1", eoc = "PE2", reset = "PE3"}:attach("SPI:4", "PE0")
@@ -738,7 +760,7 @@ READ MEMORY (CRC16 of each page), PF flag (incomplete address or byte, power
 cycle), register page (block protection: write or EPROM mode, block and
 register page locks, user EEPROM, manufacturer ID), RESUME and overdrive ROM
 commands, optional host file (`file = "ds28ec20.bin"`). `models/ow_eeprom.lua`
-is the simpler common model of DS2431, DS2433 and DS28EC20 memories.
+is the model of DS2431 and DS2433 memories.
 ```lua
 local m = ds28ec20.new{serial = 0x0000000E0001}:attach(ow)
 m:protect(2, "write")              -- block 2 (pages 16..23)

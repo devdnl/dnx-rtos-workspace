@@ -2,7 +2,8 @@
   Board used by automatic tests (tools/simtest.py, test programs tests/gpio.lua,
   tests/i2c.lua, tests/i2cee.lua, tests/spi.lua, tests/spiee.lua,
   tests/sdcard.lua, tests/norflash.lua, tests/onewire.lua, tests/onewire_ds2482.lua, tests/owfs.lua, tests/w5500.lua, tests/inet2.lua, tests/adc.lua, tests/ds2482.lua, tests/mcp23s17.lua, tests/uart.lua,
-  tests/net.lua, tests/ads8332.lua, tests/mcp960x.lua, tests/a1335.lua, tests/as5048b.lua,
+  tests/pwm.lua, tests/irq.lua, tests/ads112c04.lua,
+  tests/ads8332.lua, tests/mcp960x.lua, tests/a1335.lua, tests/as5048b.lua,
   tests/dac5571.lua, tests/ds28ec20.lua, tests/ads1100.lua, tests/ads1110.lua,
   tests/drv8711.lua, tests/net.lua).
 
@@ -14,6 +15,7 @@
     PA2  -> PA12  T flip-flop (toggled by rising edge of PA2)
 
   I2C:0:
+    0x00  general call of ADS112C04 converter (06h: reset)
     0x18  DS2482-100, 1-Wire bus "a": DS18B20 sensors 1..7 (6: parasite
           power, 7: family 0x10), sensor 8 is connected by test (hot-plug),
           tests/ds2482.lua
@@ -21,7 +23,7 @@
     0x1C  DS2482-800 (ONEWIRE driver, tests/onewire_ds2482.lua, owfs.lua):
           channel 0: DS18B20 sensor 1, channel 3: sensors 2 and 3 (3: parasite
           power), channel 5: EEPROMs DS2431, DS2433, DS28EC20
-          (models/ow_eeprom.lua, memories 1..3), other channels without
+          (models/ow_eeprom.lua, models/ds28ec20.lua, memories 1..3), other channels without
           devices; control commands "ow8 temp <n> <C>", "ow8 attach <n>",
           "ow8 detach <n>", "ow8 short <ch> <0|1>", "ow8 fault <n> crc
           <count of reads>", "ow8 powercycle <n>", "owm protect <n> <page> <write|eprom|none>",
@@ -43,7 +45,8 @@
     0x50  24C256 (I2CEE driver and eefs)
     0x51  24C32 (raw access tests)
   I2C:1:
-    0x2C  MAX3107, chip 1 (crystal 1.8432 MHz, tests/max310x.lua)
+    0x2C  MAX3107, chip 1 (crystal 1.8432 MHz, IRQ -> PB13,
+          tests/max310x.lua)
     0x2D  MAX3107 with wrong revision ID 0x00 (chip detection test)
     0x6C  MAX3109, chip 3 (UART 1 at 0x5C, external clock 3.6864 MHz)
     0x50  24C02
@@ -110,7 +113,7 @@
     PB6   SST26VF016 NOR flash 2 MiB, block protection set at power-up
     PB7   no device (NOR flash detection test)
     PB9   W5500 Ethernet controller (W5500 driver, tests/w5500.lua,
-          tests/inet2.lua), RSTn <- PB10, connected to Ethernet segment "lan2"
+          tests/inet2.lua), RSTn <- PB10, INTn -> PB11, connected to Ethernet segment "lan2"
           (192.168.78.0/24, separated from the network of /dev/eth):
           192.168.78.50 netdev (ping, UDP echo port 7 in upper case, TCP echo
           port 7), 192.168.78.51 netdev (ping); control commands "w5500 link
@@ -122,7 +125,8 @@
           erases> <page programs>"
   SPI:1:
     PA16  74HC595 (CS = RCLK), outputs QA..QH -> PA20..PA27
-    PA29  MAX3109, chip 0 (external clock 3.6864 MHz), RST <- PA30, serial
+    PA29  MAX3109, chip 0 (external clock 3.6864 MHz), RST <- PA30, IRQ
+          -> PB12, serial
           lines of UARTs -> UART:4, UART:5, tests/max310x.lua; control commands
           "max310x <chip> <uart> format" ("<baud> <data bits> <parity> <stop
           bits>" or "none"), "max310x <chip> <uart> reg <addr>" (register
@@ -186,14 +190,14 @@
   (hex), "ds28 <n> copies", "ds28 <n> od" (0|1), "ds28 <n> mid <hex>", "ds28
   <n> fault <crc|mute> <0|1>", "ds28 <n> power", "ds28 <n> new" (erased chip);
   "ads1100 <0|1>" ("<output> <configuration hex> <conversions>"), "ads1100
-  <n> in <volts>", "ads1100 <n> vdd <volts>", "ads1100 init" (power-up
-  state and inputs of both converters); "ads1110" ("<output> <configuration
+  <n> in <volts>", "ads1100 <n> vdd <volts>", "ads1100 <n> attach|detach",
+  "ads1100 init" (power-up state and inputs of both converters); "ads1110" ("<output> <configuration
   hex> <conversions>"), "ads1110 in <volts>", "ads1110 init" (power-up state,
   input: VOUT of DAC5571 1); "ads112c04 init" (power-up state and inputs),
   "ads112c04 in <pin> <volts>", "ads112c04 temp <C>", "ads112c04 avdd
   <volts>", "ads112c04 ref <volts>", "ads112c04 reg <0..3>" (hex),
   "ads112c04 output", "ads112c04 conv", "ads112c04 drdy", "ads112c04
-  pd", "ads112c04 cnt", "ads112c04" (describe)
+  pd", "ads112c04 cnt", "ads112c04 attach|detach", "ads112c04" (describe)
   SPI:5:
     PF0   DRV8711 stepper motor driver (SCS active high, mode 0, RSENSE 0.1
           Ohm, 200 steps per revolution): STEP <- PF1, DIR <- PF2, RESET <- PF3,
@@ -213,9 +217,11 @@
   (settings of channel: "<on|off> <frequency> <duty>"), "pwm log [clear|count]"
   (changes of PWM:0 channel 1: "<value>/<reload + 1>" or "off")
 
-  IRQ (IRQ driver, tests/irq.lua): counter of a line; control commands
-  "irq <line> set <count>", "irq <line> run <0|1>" (line counts 100 pulses
-  per second while running), "irq <line>" (counter of the line)
+  IRQ (IRQ driver, tests/irq.lua): PG9 -> line 9 (system output), PG1 ->
+  inverter -> PG8 -> line 8; control commands "irq <line>" (counter of the
+  line), "irq <line> set <count>", "irq <line> run <0|1>" (line counts 100
+  pulses per second while running), "irq <line> connect <pin|none>", "irq
+  <line> drive <pin> <0|1|z> ..." (levels of pin driven by the board)
 
   Panel (tools/simtest.py, test of panel protocol, tests/panel.lua):
     P_OUT  shows PA18 (system output)
@@ -356,7 +362,7 @@ end
 local owm = {
     ow_eeprom.new({ type = "ds2431", serial = 0x0000000D0001 }),
     ow_eeprom.new({ type = "ds2433", serial = 0x0000000D0002 }),
-    ow_eeprom.new({ type = "ds28ec20", serial = 0x0000000D0003 }),
+    ds28ec20.new({ serial = 0x0000000D0003, spu = true }),
 }
 for _, m in ipairs(owm) do
     m:attach(ow8.channel[6])
@@ -930,6 +936,7 @@ end
 OW_COMMANDS.owm = function(what, n, a, b)
     local m = assert(owm[tonumber(n)], "owm: memory " .. tostring(n))
     if what == "protect" then
+        -- page of DS2431, block of 8 pages of DS28EC20
         m:protect(assert(tonumber(a), "page"), b ~= "none" and b or nil)
     elseif what == "read" then
         local s = m:read(assert(tonumber(a), "address"), assert(tonumber(b), "length"))
@@ -937,7 +944,7 @@ OW_COMMANDS.owm = function(what, n, a, b)
             return string.format("%02X", c:byte())
         end))
     elseif what == "fill" then
-        local size = ({ ds2431 = 128, ds2433 = 512, ds28ec20 = 2560 })[m.type]
+        local size = ({ 128, 512, 2560 })[tonumber(n)]
         m:write(0, string.rep(string.char(tonumber(a, 16)), size))
     elseif what == "copies" then
         return tostring(m:copies())
@@ -1030,9 +1037,13 @@ OW_COMMANDS.pwm = function(n, arg)
     end
 end
 
--- IRQ driver (counter of a line set by this board), tests/irq.lua
+-- IRQ driver (GPIO pins connected to lines, counters set by this board), tests/irq.lua
+gpio.connect("PG1", "PG8", true)
+irq.connect("IRQ:0", 8, "PG8")
+irq.connect("IRQ:0", 9, "PG9")
+
 local irq_run = {}
-OW_COMMANDS.irq = function(line, what, a)
+OW_COMMANDS.irq = function(line, what, a, ...)
     line = assert(tonumber(line), "irq: line")
     if what == "set" then
         irq.set_counter("IRQ:0", line, assert(math.tointeger(tonumber(a)), "irq: count"))
@@ -1048,8 +1059,20 @@ OW_COMMANDS.irq = function(line, what, a)
             end
         else
             local t = irq_run[line]
-            if t then t:stop() end
+            if t then
+                t:stop()
+            end
             irq_run[line] = nil
+        end
+    elseif what == "connect" then
+        irq.connect("IRQ:0", line, a ~= "none" and a or nil)
+    elseif what == "drive" then
+        for _, v in ipairs({ ... }) do
+            if v == "z" then
+                gpio.release(a)
+            else
+                gpio.set(a, v == "1")
+            end
         end
     elseif what == nil then
         return tostring(irq.counter("IRQ:0", line))
@@ -1062,7 +1085,7 @@ end
 -- W5500 Ethernet controller (W5500 driver), tests/w5500.lua, tests/inet2.lua: Ethernet
 -- segment "lan2" (192.168.78.0/24) with netdev models 192.168.78.50 (ping, UDP echo port 7
 -- in upper case, TCP echo port 7) and 192.168.78.51 (ping)
-local eth_w5500 = w5500.new({ reset = "PB10", segment = "lan2" }):attach("SPI:0", "PB9")
+local eth_w5500 = w5500.new({ reset = "PB10", int = "PB11", segment = "lan2" }):attach("SPI:0", "PB9")
 local net2 = netdev.new({ ip = "192.168.78.50", segment = "lan2" }):attach()
 netdev.new({ ip = "192.168.78.51", segment = "lan2" }):attach()
 local net2_udp = net2:udp(7)
@@ -1273,8 +1296,8 @@ hc595.new({ outputs = { "PA20", "PA21", "PA22", "PA23", "PA24", "PA25", "PA26", 
 
 -- MAX310x: chips of tests/max310x.lua, chip with wrong revision ID
 local max310x_chips = {
-    [0] = max310x.new({ type = "max3109", clock = 3686400, reset = "PA30" }):attach("SPI:1", "PA29"),
-    [1] = max310x.new({ type = "max3107", clock = 1843200 }):attach("I2C:1", 0x2C),
+    [0] = max310x.new({ type = "max3109", clock = 3686400, reset = "PA30", irq = "PB12" }):attach("SPI:1", "PA29"),
+    [1] = max310x.new({ type = "max3107", clock = 1843200, irq = "PB13" }):attach("I2C:1", 0x2C),
     [2] = max310x.new({ type = "max3108", clock = 3686400 }):attach("SPI:1", "PA31"),
     [3] = max310x.new({ type = "max3109", clock = 3686400 }):attach("I2C:1", 0x6C),
 }
@@ -1488,9 +1511,10 @@ OW_COMMANDS.ds28 = function(n, what, a, b)
 end
 
 -- I2C:2: ADS1100 converters (input of 0: output of DAC5571 0)
+local ADS1100_ADDR = { [0] = 0x49, [1] = 0x4B }
 local adcs1100 = {
-    [0] = ads1100.new({ vdd = 3.3 }):attach("I2C:2", 0x49),
-    [1] = ads1100.new({ vdd = 5.0 }):attach("I2C:2", 0x4B),
+    [0] = ads1100.new({ vdd = 3.3 }):attach("I2C:2", ADS1100_ADDR[0]),
+    [1] = ads1100.new({ vdd = 5.0 }):attach("I2C:2", ADS1100_ADDR[1]),
 }
 
 local function ads1100_init()
@@ -1518,6 +1542,10 @@ OW_COMMANDS.ads1100 = function(n, what, a)
         d:set_input(assert(tonumber(a), "ads1100: voltage"))
     elseif what == "vdd" then
         d:set_vdd(assert(tonumber(a), "ads1100: voltage"))
+    elseif what == "attach" then
+        d:attach("I2C:2", ADS1100_ADDR[tonumber(n)])
+    elseif what == "detach" then
+        i2c.detach("I2C:2", ADS1100_ADDR[tonumber(n)])
     else
         error("ads1100: unknown command " .. tostring(what))
     end
@@ -1567,6 +1595,10 @@ OW_COMMANDS.ads112c04 = function(what, a, b)
         return adc112:describe()
     elseif what == "init" then
         ads112c04_init()
+    elseif what == "attach" then
+        adc112:attach("I2C:0", 0x40)
+    elseif what == "detach" then
+        i2c.detach("I2C:0", 0x40)
     elseif what == "in" then
         adc112:set_input(assert(math.tointeger(tonumber(a)), "ads112c04: pin"), assert(tonumber(b), "ads112c04: volts"))
     elseif what == "temp" then

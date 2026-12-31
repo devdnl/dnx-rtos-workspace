@@ -15,9 +15,6 @@
     timing      conversion time of the chip (default true): 1 / data rate
                 (240, 60, 30, 15 SPS); false: single conversion is finished
                 at once, continuous mode converts at each access
-    general_call  answer the general call address 0x00 of the bus (default
-                true, shared with other models, models/i2c_general_call.lua),
-                see below
 
   Addresses: 0x48..0x4F (ADS1110A0..A7, marking ED0..ED7, address 1001aaa set
   at the factory).
@@ -83,7 +80,6 @@ function M.new(opts)
     local d = setmetatable({}, DEV)
     d:set_input(opts.input or 0)
     d.timing = opts.timing ~= false
-    d.general_call = opts.general_call ~= false
     d.nconv = 0
     d:power_cycle()
     return d
@@ -262,9 +258,7 @@ function DEV:attach(bus, address)
         error(string.format("ads1110: invalid address %s (0x48..0x4F)", tostring(address)), 2)
     end
     i2c.attach(bus, address, self)
-    if self.general_call then
-        general_call.join(bus, self, "ads1110")
-    end
+    general_call.join(bus, address, self, "ads1110")
     return self
 end
 

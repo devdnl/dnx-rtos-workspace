@@ -475,6 +475,18 @@ too, at the paths seen by `tools/workspace_sync.py` (a link to the workspace
 next to the project works in the container); a container created before has to
 be removed to get them (`run_container.py` prints a warning).
 
+On Windows and macOS the container has no host network, so ports have to be
+published when the container is created. The default ports of the workspace are
+always published: 2345 (gdbserver) and 8080 (board panel of the simulator).
+Other ports of a project (e.g. a panel of its second simulator) are listed in
+`utils/run_container.toml` of the project (example `tools/run_container.toml`)
+or given by options before the command:
+```
+./run_container.py -p 8081 -p 8090:8080   # port 8081, panel at port 8090 of the host
+```
+`run_container.py` prints a warning when an existing container does not publish
+them (it has to be removed and created again). On Linux ports are ignored.
+
 ### Select board
 Import the BSP file of the selected board to the `config` directory of its
 project (BSP file `projects/<name>/bsp/<board>.bsp` is imported to
@@ -842,8 +854,8 @@ debugger stops the whole simulator including the tick. `Ctrl+\` terminates the
 simulator, gdbserver and the debug session.
 
 On Windows and macOS the container has no host network: `run_container.py`
-publishes the gdbserver port 2345 when the container is created (a container
-created before has to be removed). The gdb of the host started by Eclipse has to
+publishes the gdbserver port 2345 when the container is created (other
+`SIM_GDB_PORT`: see [Build environment](#build-environment)). The gdb of the host started by Eclipse has to
 support the target i386-linux (e.g. `gdb-multiarch`; gdb of MinGW usually
 supports only Windows programs), or gdb of the container is used in its shell
 (`gdb build/example/dnx-sim`, `target remote :2345`). When the source paths of the
@@ -867,7 +879,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `board: i2cee`   | I2CEE driver and eefs on 24C256 model (`sim-env/tests/i2cee.lua`) |
 | `board: spi`     | SPI test (`sim-env/tests/spi.lua`): CS selection, bit order, mode, 74HC595 |
 | `board: spiee`   | SPIEE driver and eefs on 25LC256 model (`sim-env/tests/spiee.lua`) |
-| `board: max310x` | MAX310X driver on MAX3107/3108/3109 models (SPI, I2C, two UARTs of MAX3109): loopback, buffers of driver, serial lines to UARTs, baud rates, flow control, invalid configuration, chip detection, release (`sim-env/tests/max310x.lua`) |
+| `board: max310x` | MAX310X driver on MAX3107/3108/3109 models (SPI, I2C, two UARTs of MAX3109): loopback, buffers of driver, serial lines to UARTs, baud rates, flow control, invalid configuration, chip detection, IRQ pins, release (`sim-env/tests/max310x.lua`) |
 | `board: dac5571` | DAC5571 models on I2C:2 (`sim-env/tests/dac5571.lua`): output voltage, read back, fast update by more pairs of bytes, single byte ignored, power-down modes, broadcast address 0x48 |
 | `board: ads8332` | ADS8332 model on SPI:4 (`sim-env/tests/ads8332.lua`, `dnx.spi`): first frame after reset, manual channel select and CONVST, CFR read/write, INT polarity, auto trigger, auto channel select with TAG, DAC5571 outputs on channels 6 and 7, daisy chain, nap and deep power-down, software reset, SPI mode 2 |
 | `board: mcp960x` | MCP9600 and MCP9601 models on I2C:2 (`sim-env/tests/mcp960x.lua`): device ID, TH/TD/TC and raw ADC data (NIST ITS-90 thermocouple functions), thermocouple type, input range, status flags, digital filter, shutdown and burst mode, alert outputs (comparator, interrupt, hysteresis), open and short circuit detection |
@@ -875,18 +887,18 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `board: a1335` | A1335 models on SPI:4 and I2C:2 (`sim-env/tests/a1335.lua`, `dnx.spi`): ANG, STA, ERR, XERR, TSEN, FIELD registers, field error flags, idle/run mode, extended access to SRAM and EEPROM (access code), soft and hard reset, invalid SPI frames |
 | `board: ds28ec20` | DS28EC20 models on DS2482-100 at I2C:2 (`sim-env/tests/ds28ec20.lua`, `dnx.onewire`, owfs): scratchpad with CRC16, copy authorization, PF and BS flags, extended read memory, block protection (write, EPROM, lock), register page, manufacturer ID, owfs files, faults |
 | `board: ads1100` | ADS1100 models on I2C:2 (`sim-env/tests/ads1100.lua`): power-up state, continuous conversions, data rates and gains (resolution, clipping), single conversion (ST/BSY, power-down), input from DAC5571 with VDD reference, general call reset |
-| `board: ads1110` | ADS1110 model on I2C:2 (`sim-env/tests/ads1110.lua`): power-up state, continuous conversions with ST/DRDY (new data, data read before), data rates and gains (resolution, clipping), single conversion (power-down), input from DAC5571 with internal 2.048 V reference, general call reset shared with ADS1100 |
-| `board: ads112c04` | ADS112C04 model on I2C:0 (`sim-env/tests/ads112c04.lua`): power-up state, WREG/RREG registers and reserved bits, RESET and general call reset, single-shot conversion and DRDY/RDATA, conversion time of the data rate (20 SPS and 1000 SPS), differential input, gain 2, full-scale clipping, references (internal, AVDD), multiplexer (single-ended, monitor, shorted), temperature sensor (14-bit left justified), continuous mode with data counter, POWERDOWN and wake-up, WREG restarting an ongoing conversion |
+| `board: ads1110` | ADS1110 model on I2C:2 (`sim-env/tests/ads1110.lua`): power-up state, continuous conversions with ST/DRDY (new data, data read before), data rates and gains (resolution, clipping), single conversion (power-down), input from DAC5571 with internal 2.048 V reference, general call reset shared with ADS1100 (also detached ADS1100) |
+| `board: ads112c04` | ADS112C04 model on I2C:0 (`sim-env/tests/ads112c04.lua`): power-up state, WREG/RREG registers and reserved bits, RESET and general call reset (no ACK of detached device), single-shot conversion and DRDY/RDATA, conversion time of the data rate (20 SPS and 1000 SPS), differential input, gain 2, full-scale clipping, references (internal, AVDD), multiplexer (single-ended, monitor, shorted), temperature sensor (14-bit left justified), continuous mode with data counter, POWERDOWN and wake-up, WREG restarting an ongoing conversion |
 | `board: drv8711` | DRV8711 model on SPI:5 (`sim-env/tests/drv8711.lua`, `dnx.spi`, GPIO port F): registers, indexer (STEP/DIR, RDIR, RSTEP, full step to 1/256 step), winding currents and ITRIP, stall detection (internal and external), faults and FAULTn, SLEEPn, RESET |
 | `board: norflash` | NORFLASH driver on NOR flash models (W25Q16 with SFDP, MX25L8005 without SFDP in deep power-down, W25Q256 with 4-byte address, protected SST26VF016): detection, program without erase, skipped identical data, unaligned writes, unprotect, flatfs (`sim-env/tests/norflash.lua`) |
 | `board: onewire` | ONEWIRE driver on 1-Wire master model on UART:6 with DS18B20 sensors (`sim-env/tests/onewire.lua`, luadnx `dnx.onewire`): reset, SEARCH ROM, ALARM SEARCH, MATCH ROM, strong pull-up of parasite sensor, hot-plug, shorted line |
 | `board: onewire ds2482` | ONEWIRE driver on DS2482-800 (channels of one chip) and DS2482-100 (`sim-env/tests/onewire_ds2482.lua`): search by triplet, strong pull-up (SPU), alarm search, channel switching, `owscan`, shorted line, invalid configuration |
-| `board: owfs` | owfs on DS2482-800 and UART masters (`sim-env/tests/owfs.lua`): directories of devices, common files, temperature (parasite power), cache and `uncached`, simultaneous conversion, resolution, alarm thresholds and `alarm`, hot-plug, mount options (`retries` with CRC errors, `resolution` stored in EEPROM); EEPROMs DS2431, DS2433, DS28EC20 (`sim-env/models/ow_eeprom.lua`): memory and pages, partial write of rows, protection of pages and blocks (write protect, EPROM mode) |
+| `board: owfs` | owfs on DS2482-800 and UART masters (`sim-env/tests/owfs.lua`): directories of devices, common files, temperature (parasite power), cache and `uncached`, simultaneous conversion, resolution, alarm thresholds and `alarm`, hot-plug, mount options (`retries` with CRC errors, `resolution` stored in EEPROM); EEPROMs DS2431, DS2433 (`sim-env/models/ow_eeprom.lua`) and DS28EC20 (`sim-env/models/ds28ec20.lua`): memory and pages, partial write of rows, protection of pages and blocks (write protect, EPROM mode) |
 | `board: w5500`   | W5500 driver (MACRAW) on W5500 model connected to Ethernet segment `lan2` of the simulator (`sim-env/tests/w5500.lua`, luadnx `dnx.eth`): ARP, ICMP and UDP echo of netdev model, RX memory wrap, MAC filter, link state, restart |
 | `board: inet2`   | second network `inet1` of the TCP/IP stack on W5500 (segment `lan2`) next to `inet` on `/dev/eth`, both configured by `netmgr` (`sim-env/tests/inet2.lua`): network configured when its interface file is created, ping and TCP echo through both interfaces, routing by destination, link loss and recovery of W5500 |
 | `board: adc`     | ADC driver of the simulator, voltages of channels set by the board (`sim-env/tests/adc.lua`, luadnx `dnx.adc`): read of file, resolution, oversampling, sample time, reference voltage, temperature sensor |
 | `board: pwm`     | PWM driver of the simulator, settings of channels seen by the board (`sim-env/tests/pwm.lua`): value, limits of duty, configuration common for channels of timer, refused configurations, order of changes, release, ioctl requests (program `pwmtest` of `sim-env/testappset`) |
-| `board: irq`     | IRQ driver of the simulator, pulse counters of the lines kept by the board (`sim-env/tests/irq.lua`): line numbers and trigger configuration, counter set and read, ioctl requests (program `irqtest` of `sim-env/testappset`): counter, configure, invalid arguments, CATCH timeout and wake-up by the board pulses, release |
+| `board: irq`     | IRQ driver of the simulator (`sim-env/tests/irq.lua`): line numbers and trigger configuration, edges of GPIO pins connected to lines (`irq.connect()`: trigger, pins driven by the system and by the board), counters set by the board, ioctl requests (program `irqtest` of `sim-env/testappset`): counter, configure, invalid arguments, software trigger, CATCH (timeout, wake-up, pending pulses, disabled line, killed process), release |
 | `board: sdcard`  | SDSPI driver on SD card models (SDHC, SD v1), ext2 created by `mkext` (`sim-env/tests/sdcard.lua`) |
 | `fstest: ext2 on sdspi` | `fstest` on ext2 file system of the SD card model (SDSPI driver) |
 | `board: panel`   | board panel protocol: socket of `tools/simpanel.py`, output, input and control signals (`sim-env/tests/panel.lua`), LCD frame of `LTDC` driver and touch read from FT5336 model (`sim-env/tests/lcd.lua`) |

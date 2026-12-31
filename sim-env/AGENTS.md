@@ -16,7 +16,8 @@ relative to the workspace.
   terminal foreground and stops on `tcsetattr`), Eclipse `tools/dnx-sim.launch`;
   gdb must pass SIGALRM (tick), SIGUSR1 (task switch), SIG33/SIG34 (musl) and
   SIGQUIT (Ctrl+\ terminates) without stopping (`handle <sig> nostop noprint pass`).
-  On Windows/macOS (no host network) `run_container.py` publishes port 2345.
+  On Windows/macOS (no host network) `run_container.py` publishes port 2345 (other ports:
+  `-p` or `utils/run_container.toml` of the project).
 - Kernel parts: `src/cpu/posix` (`cpuctl.c`, `host/host.c`), FreeRTOS port
   `src/kernel/dnx-ports/GCC/Posix`, drivers `uart/posix`, `gpio/posix`,
   `i2c/posix`, `spi/posix`, `ltdc/posix`, `eth/posix`, `sdmmc/posix` (low level

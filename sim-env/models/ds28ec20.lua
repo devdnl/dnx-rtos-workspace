@@ -1,9 +1,8 @@
 --[[----------------------------------------------------------------------------
   DS28EC20 20 Kb 1-Wire EEPROM model (Analog Devices / Maxim), device of the
   1-Wire bus (models/onewire.lua, master e.g. models/ds2482.lua or
-  models/onewire_uart.lua). models/ow_eeprom.lua contains a simpler model of
-  the same memory (common with DS2431 and DS2433); this model implements all
-  commands and flags of the DS28EC20 datasheet.
+  models/onewire_uart.lua). The model implements all commands and flags of the
+  DS28EC20 datasheet (DS2431 and DS2433: models/ow_eeprom.lua).
 
   Usage:
     local ds28ec20 = require("models.ds28ec20")

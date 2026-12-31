@@ -2,13 +2,18 @@
   Test of TCP/IP stack based on hardware sockets (kernel net/inethw) with W5500
   in the socket mode (models/w5500.lua) executed in dnx RTOS with board
   boards/test.lua: network "inet1" (192.168.78.0/24) with netdev 192.168.78.50.
+  Argument "irq": INTn pin of the chip (PB11) is used, otherwise the driver
+  reads the chip periodically.
 ------------------------------------------------------------------------------]]
 
 local T = require("testlib")
 local dnx = require("dnx")
+local lfs = require("lfs")
 local test, expect = T.test, T.expect
 
 local W5500 = "/dev/eth-w5500"
+local IRQ = arg and arg[1] == "irq"
+local CONFIG = "spi_path=/dev/spi-w5500,reset_port=1,reset_pin=10,backlog=2" .. (IRQ and ",irq_port=1,irq_pin=11" or "")
 local NET = "inet1"
 local SYS = "192.168.78.2"
 local DEV = "192.168.78.50"
@@ -87,8 +92,20 @@ test("Network configured by netmgr (socket mode)", function()
     T.modprobe("I2C", 0, 22, "/dev/i2c-ow-ctl", "address=0x30")
     ctl = assert(io.open("/dev/i2c-ow-ctl", "r+b"))
     ctl:setvbuf("no")
+    if lfs.attributes(W5500) then -- device of the previous test, configuration is changed without the network
+        local out
+        expect(
+            wait_for(function()
+                T.run("ifconfig " .. NET .. " rm") -- netmgr can add the network again
+                local ok
+                ok, out = T.run("modprobe -c " .. W5500 .. " " .. CONFIG)
+                return ok
+            end, 5000),
+            out
+        )
+    end
     control("w5500 link 1")
-    T.modprobe("W5500", 2, 0, W5500, "spi_path=/dev/spi-w5500,reset_port=1,reset_pin=10,backlog=2")
+    T.modprobe("W5500", 2, 0, W5500, CONFIG)
     expect(wait_network(SYS, true), "inet1 not configured")
     expect(control("w5500 sockets") == "00 00 00 00 00 00 00 00", control("w5500 sockets"))
 end)
@@ -363,6 +380,11 @@ test("DHCP lease is renewed", function()
     T.msleep(300)
     local _, out = T.run("ifconfig " .. NET)
     expect(out:find("192.168.78.100", 1, true), out)
+end)
+
+test("Interrupts of INTn pin", function()
+    local n = tonumber(control("irq 11"))
+    expect(IRQ and n > 100 or not IRQ and n == 0, "interrupts: " .. n)
 end)
 
 test("Close", function()

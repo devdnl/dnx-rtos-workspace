@@ -51,7 +51,8 @@
   conversion and deactivated by the falling edge of FS/CS (auto trigger: at
   the end of each frame), EOC is not visible (conversion time). In nap and
   deep power-down conversions are ignored (a warning is printed); wake up:
-  command 1011 (deep power-down also 1111 and reset).
+  command 1011 (sets D3 and D2), write of CFR with D3 = D2 = 1, default mode
+  (1111) and reset.
 
   Methods:
     adc:attach(bus, cs)           connect to SPI bus
@@ -237,6 +238,8 @@ function ADC:write_cfr(v)
         self:power_down("deep")
     elseif v & CFR_NAP_DIS == 0 then
         self:power_down("nap")
+    else
+        self.pd = "active" -- D3 and D2 set to 1: wake up
     end
     self:drive_pin()
 end
@@ -252,6 +255,7 @@ function ADC:command(cmd)
             self.channel_n = cmd
         end
     elseif cmd == 0xB then
+        self.cfr_reg = self.cfr_reg | CFR_NAP_DIS | CFR_DEEP_DIS
         self.pd = "active"
     end
 end

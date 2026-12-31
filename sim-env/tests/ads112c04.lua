@@ -91,7 +91,7 @@ local function rdata(n)
     return string.unpack(">i2", data)
 end
 
--- inputs and registers the firmware writes (CR0 AIN1/AVSS gain 1 PGA bypass,
+-- inputs and registers of most tests (CR0 AIN1/AVSS gain 1 PGA bypass,
 -- CR1 1000 SPS normal single-shot internal reference)
 local function setup_fixed()
     control("ads112c04 init")
@@ -111,8 +111,8 @@ end
 test("Create devices (modprobe -c), power-up state", function()
     T.modprobe("I2C", 0, 22, CTL, "address=0x30")
     ctl = open(CTL)
-    T.modprobe("I2C", 0, 40, DEV, "address=0x40")
-    T.modprobe("I2C", 0, 41, GCALL, "address=0x00")
+    T.modprobe("I2C", 0, 42, DEV, "address=0x40")
+    T.modprobe("I2C", 0, 43, GCALL, "address=0x00")
     control("ads112c04 init")
     for n = 0, 3 do
         expect(rreg(n) == 0, string.format("CR%d after power-up: %02X", n, rreg(n)))
@@ -232,6 +232,21 @@ test("Continuous mode, conversion counter, POWERDOWN", function()
     expect(tonumber(state("conv")) > stopped, "conversions after wake-up")
 end)
 
+test("Conversion counter: starts at 0 when DCNT is set, first conversion 1", function()
+    setup_fixed()
+    for _ = 1, 3 do
+        convert() -- DCNT 0
+    end
+    wreg(2, 0x40)
+    expect(state("cnt") == "0", "counter after DCNT set: " .. state("cnt"))
+    for n = 1, 2 do
+        cmd(0x08)
+        T.msleep(5)
+        local cnt = rdata(3)
+        expect(cnt == n, string.format("counter %d, expected %d", cnt, n))
+    end
+end)
+
 test("WREG restarts an ongoing conversion", function()
     setup_fixed()
     wreg(1, 0x00) -- 20 SPS: 50 ms conversion
@@ -248,11 +263,23 @@ end)
 test("General call reset (06h at address 0x00)", function()
     setup_fixed()
     wreg(1, 0xC0)
-    expect(write(GCALL, string.char(0x06)) or true)
+    expect(write(GCALL, string.char(0x06)), "general call reset not acknowledged")
     for n = 0, 3 do
         expect(rreg(n) == 0, string.format("CR%d after general call reset: %02X", n, rreg(n)))
     end
     expect(state("pd") == "1" and state("conv") == "0", "state after general call reset")
+end)
+
+test("General call is not acknowledged without devices", function()
+    setup_fixed()
+    wreg(1, 0xC0)
+    control("ads112c04 detach")
+    local ok = write(GCALL, string.char(0x06))
+    control("ads112c04 attach")
+    expect(not ok, "general call acknowledged by detached device")
+    expect(rreg(1) == 0xC0, string.format("detached device was reset, CR1: %02X", rreg(1)))
+    expect(write(GCALL, string.char(0x06)), "general call not acknowledged by attached device")
+    expect(rreg(1) == 0, string.format("CR1 after general call reset: %02X", rreg(1)))
 end)
 
 test("Initial state (test can be repeated)", function()

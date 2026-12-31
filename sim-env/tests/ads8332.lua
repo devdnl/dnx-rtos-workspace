@@ -79,6 +79,7 @@ end
 local function convst()
     pe_set(CONVST, false)
     pe_set(CONVST, true)
+    query("ads 0 cfr") -- request is handled by the board after events of pins
 end
 
 -- SPI frames --------------------------------------------------------------------
@@ -263,7 +264,11 @@ test("Nap and deep power-down, wake up command", function()
     expect(conversions(0) == n, "conversion in nap")
     frame(CMD_WAKE)
     expect(query("ads 0 power") == "active", "power after wake up " .. query("ads 0 power"))
+    expect(query("ads 0 cfr") == "7FD", "CFR after wake up command " .. query("ads 0 cfr"))
     expect(convert(3) == 24000, "conversion after wake up")
+    frame(CMD_WR_CFR, 0x7F5) -- nap
+    write_cfr(0x7FD)
+    expect(query("ads 0 power") == "active", "power after D3 set to 1 " .. query("ads 0 power"))
     frame(CMD_WR_CFR, 0x7F9) -- deep power-down
     expect(query("ads 0 power") == "deep", "power " .. query("ads 0 power"))
     frame(CMD_WAKE)

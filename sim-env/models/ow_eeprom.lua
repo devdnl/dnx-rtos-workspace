@@ -1,17 +1,16 @@
 --[[----------------------------------------------------------------------------
-  1-Wire EEPROM model: DS2431 (128 bytes), DS2433/DS24B33 (512 bytes) and
-  DS28EC20 (2560 bytes).
+  1-Wire EEPROM model: DS2431 (128 bytes) and DS2433/DS24B33 (512 bytes).
+  DS28EC20: models/ds28ec20.lua.
 
   Usage:
     local ow_eeprom = require("models.ow_eeprom")
     local m = ow_eeprom.new{type = "ds2431", serial = 0x12AB}:attach(bus)
     m:write(0, "data")                  -- memory content (host side)
     print(m:read(0, 4))
-    m:protect(1, "write")               -- DS2431, DS28EC20: page protection
+    m:protect(1, "write")               -- DS2431: page protection
 
   Options of new():
-    type          "ds2431" (default, family 2D), "ds2433" (family 23),
-                  "ds28ec20" (family 43)
+    type          "ds2431" (default, family 2D), "ds2433" (family 23)
     serial        48-bit serial number (default: next number of module)
     data          initial content of memory (string, rest is 0xFF)
     spu           programming needs strong pull-up of master (default
@@ -20,10 +19,9 @@
                   false: finished at the end of strong pull-up
 
   Memory: data memory followed by registers (DS2431: 0x80..0x8F, protection
-  of pages 0..3 at 0x80..0x83; DS28EC20: 0xA00..0xA1F, protection of
-  blocks of 8 pages at 0xA00..0xA09; DS2433: no registers). Protection byte
-  55h: page is write protected, AAh: EPROM mode (bits are changed only from
-  1 to 0), programmed protection byte is not changed any more.
+  of pages 0..3 at 0x80..0x83; DS2433: no registers). Protection byte 55h:
+  page is write protected, AAh: EPROM mode (bits are changed only from 1 to
+  0), programmed protection byte is not changed any more.
 
   ROM commands: SEARCH ROM (F0), ALARM SEARCH (EC, device does not respond),
   READ ROM (33), MATCH ROM (55), SKIP ROM (CC). Memory commands: WRITE
@@ -38,8 +36,8 @@
     m:attach(bus), m:detach()
     m:read(addr, len)          memory content (string)
     m:write(addr, str)         set memory content
-    m:protect(page, mode)      protection of page (block of DS28EC20):
-                               "write", "eprom", nil (none)
+    m:protect(page, mode)      protection of page (DS2431): "write", "eprom",
+                               nil (none)
     m:rom(), m:rom_string()
     m:copies()                 number of programmed rows
 ------------------------------------------------------------------------------]]
@@ -52,17 +50,8 @@ DEV.__index = DEV
 local next_serial = 1
 
 local TYPES = {
-    ds2431 = { family = 0x2D, size = 128, regs = 16, sp = 8, crc = true, prog = 10, prot = { base = 0x80, pages = 1 } },
+    ds2431 = { family = 0x2D, size = 128, regs = 16, sp = 8, crc = true, prog = 10, prot = 0x80 },
     ds2433 = { family = 0x23, size = 512, regs = 0, sp = 32, crc = false, prog = 5 },
-    ds28ec20 = {
-        family = 0x43,
-        size = 2560,
-        regs = 32,
-        sp = 32,
-        crc = true,
-        prog = 10,
-        prot = { base = 0xA00, pages = 8 },
-    },
 }
 
 local PAGE = 32
@@ -180,7 +169,7 @@ end
 function DEV:protect(page, mode)
     local p = assert(self.t.prot, "ow_eeprom: " .. self.type .. " has no protection")
     local v = (mode == "write") and 0x55 or ((mode == "eprom") and 0xAA or 0x00)
-    self.mem[p.base + (page // p.pages)] = v
+    self.mem[p + page] = v
 end
 
 function DEV:rom()
@@ -206,11 +195,11 @@ function DEV:prot_of(addr)
         return nil
     end
     if addr < self.t.size then
-        return self.mem[p.base + ((addr // PAGE) // p.pages)]
+        return self.mem[p + addr // PAGE]
     end
     -- programmed protection registers are not changed any more
     local v = self.mem[addr]
-    if addr >= p.base and addr < p.base + 16 and (v == 0x55 or v == 0xAA) then
+    if addr >= p and addr < p + 16 and (v == 0x55 or v == 0xAA) then
         return 0x55
     end
     return nil

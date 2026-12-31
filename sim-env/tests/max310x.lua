@@ -249,11 +249,75 @@ test("Detection of chip type", function()
         "UART 1 of MAX3107 accepted")
 end)
 
+-- period of the driver thread with IRQ is 100 ms (only in case of lost interrupt): FIFO is
+-- overrun after 33 ms at 38400 baud when interrupts do not work
+test("IRQ pin (MAX3109 on SPI): both UARTs, data larger than FIFO", function()
+    local irq = CHIP0 .. ",irq_port=1,irq_pin=12"
+    expect(configure(M0, irq .. ",baud=38400,rx_buffer=1024"), "configuration of UART 0 failed")
+    expect(configure(M1, "path=/dev/spi-max3109,baud=38400,rx_buffer=1024"), "configuration of UART 1 failed")
+    run("modprobe -c " .. S4 .. " baud=38400,parity=off,stop_bits=1")
+    run("modprobe -c " .. S5 .. " baud=38400,parity=off,stop_bits=1")
+    local n = tonumber(control("irq 12"))
+    local d4, d5 = pattern(700, 11), pattern(700, 12)
+    local s4, s5, m0, m1 = open(S4), open(S5), open(M0), open(M1)
+    assert(s4:write(d4))
+    assert(s5:write(d5))
+    local r0, r1 = m0:read(#d4), m1:read(#d5)
+    for _, f in ipairs({ s4, s5, m0, m1 }) do
+        f:close()
+    end
+    expect(r0 == d4, "UART 0: data mismatch")
+    expect(r1 == d5, "UART 1: data mismatch")
+    expect(transfer(M0, S4, d5) == d5, "UART 0: transmitted data mismatch")
+    n = tonumber(control("irq 12")) - n
+    expect(n >= 10, "interrupts: " .. n)
+end)
+
+test("IRQ pin: time of single characters (RX timeout interrupt)", function()
+    local t0 = dnx.sys.uptime()
+    for i = 1, 20 do
+        local c = string.char(64 + i)
+        expect(transfer(S4, M0, c) == c, "data mismatch")
+    end
+    local dt = dnx.sys.uptime() - t0
+    expect(dt < 1000, "20 characters received in " .. dt .. " ms")
+end)
+
+test("IRQ pin (MAX3107 on I2C)", function()
+    local cfg = "path=/dev/i2c-max3107,interface=i2c,chip=max3107,clock=1843200,crystal=1,baud=9600,loopback=1"
+    expect(configure(M2, cfg .. ",irq_port=1,irq_pin=13"), "configuration failed")
+    local n = tonumber(control("irq 13"))
+    local data = pattern(300, 13)
+    expect(transfer(M2, M2, data) == data, "data mismatch")
+    expect(tonumber(control("irq 13")) > n, "no interrupts")
+end)
+
+test("IRQ line is used by one driver", function()
+    expect(not T.run("modprobe -i IRQ 0 12 /dev/irq12"), "line of MAX3109 used by IRQ device")
+    T.modprobe("IRQ", 0, 14, "/dev/irq14")
+    expect(not configure(M3, "path=/dev/spi-max3108,chip=max3108,clock=3686400,baud=38400,irq_port=1,irq_pin=14"),
+        "line of IRQ device used by MAX3108")
+    run("modprobe -R /dev/irq14")
+    os.remove("/dev/irq14")
+    -- line is released by configuration of other pin (not connected: driver reads the chip every 100 ms)
+    local cfg = CHIP0 .. ",baud=115200,loopback=1,irq_port=1,irq_pin="
+    expect(configure(M0, cfg .. "15"), "configuration of other pin failed")
+    run("modprobe -i IRQ 0 12 /dev/irq12")
+    run("modprobe -R /dev/irq12")
+    os.remove("/dev/irq12")
+    expect(transfer(M0, M0, "guard") == "guard", "data mismatch without interrupts")
+    expect(configure(M0, cfg .. "12"), "configuration of the previous pin failed")
+    expect(transfer(M0, M0, "interrupt") == "interrupt", "data mismatch")
+end)
+
 test("Release of UARTs", function()
     expect(not T.run("modprobe -r MAX310X 0 0"), "UART 0 released before UART 1")
     run("modprobe -r MAX310X 0 1")
-    run("modprobe -r MAX310X 0 0")
+    run("modprobe -r MAX310X 0 0") -- IRQ pin is used
     expect(not io.open(M0, "r+b"), "released device can be opened")
+    run("modprobe -i IRQ 0 12 /dev/irq12")
+    run("modprobe -R /dev/irq12")
+    os.remove("/dev/irq12")
 end)
 
 T.summary()

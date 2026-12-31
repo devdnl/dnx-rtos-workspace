@@ -1,0 +1,12 @@
+# Example settings of the container of a project (run_container.py). Copy the file
+# to utils/run_container.toml of the project and adjust it (Python 3.11+).
+
+# Ports of the container published to the host, e.g. of the board panels of
+# simulators of the project (SIM_PANEL_PORT): port or "host port:container port".
+# They are added to the default ports of the workspace: 2345 (gdbserver) and
+# 8080 (board panel), an entry with the same container port replaces the default
+# one ("8090:8080": the panel is available at port 8090 of the host). Used only
+# on Windows and macOS (on Linux the container uses the network of the host),
+# when the container is created: after a change remove the container
+# (docker rm <name>), single ports can be added by run_container.py -p <port>.
+ports = [8081]

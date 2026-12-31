@@ -448,11 +448,11 @@ test("EEPROM: protection of page (DS2431) and block (DS28EC20)", function()
     expect(write(p .. "2", "\x0F"), "EPROM: bits 1 to 0")
     expect(not write(p .. "2", "\xF0"), "EPROM: bits 0 to 1")
     expect(pread(p .. "2", 0, 1) == "\x0F", "EPROM page")
-    control("owm protect 3 8 write") -- pages 8..15
+    control("owm protect 3 1 write") -- block 1: pages 8..15
     expect(not write(MNT_M .. "/" .. M3 .. "/pages/page.10", "x"), "page of protected block")
     expect(write(MNT_M .. "/" .. M3 .. "/pages/page.7", "x"), "page before protected block")
     expect(write(MNT_M .. "/" .. M3 .. "/pages/page.16", "y"), "page after protected block")
-    for _, c in ipairs({ "owm protect 1 3 none", "owm protect 1 2 none", "owm protect 3 8 none" }) do
+    for _, c in ipairs({ "owm protect 1 3 none", "owm protect 1 2 none", "owm protect 3 1 none" }) do
         control(c)
     end
 end)
