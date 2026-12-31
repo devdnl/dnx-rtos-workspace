@@ -297,3 +297,8 @@ group = "system"
 name = "crypto: /dev/crypto"
 cmd = "cryptotest"
 group = "system"
+
+[[test]]
+name = "crc: /dev/crc"
+cmd = "lua crc.lua"
+group = "system"

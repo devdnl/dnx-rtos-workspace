@@ -358,6 +358,33 @@
 		["__CUSTOM_LD_SCRIPT__"]="_YES_";
 		["__LD_SCRIPT__"]="STM32H747xIxx";
 	};
+	["config/app-kernel/arch/stm32h7/dci_flags.h"]={
+		["__DCI_BYTES_PER_PIXEL__"]="2";
+		["__DCI_CAM_RES_X__"]="800";
+		["__DCI_CAM_RES_Y__"]="600";
+		["__DCI_CROP_HEIGHT__"]="1";
+		["__DCI_CROP_START_X__"]="0";
+		["__DCI_CROP_START_Y__"]="0";
+		["__DCI_CROP_WIDTH__"]="1";
+		["__DCI_CROP__"]="(0 << 2)";
+		["__DCI_EDM__"]="(0 << 10)";
+		["__DCI_ESS__"]="(0 << 4)";
+		["__DCI_FCRC__"]="(0 << 8)";
+		["__DCI_FEC__"]="0xFF";
+		["__DCI_FEU__"]="0xFF";
+		["__DCI_FSC__"]="0xFF";
+		["__DCI_FSU__"]="0xFF";
+		["__DCI_HSPOL__"]="(0 << 6)";
+		["__DCI_IRQ_PRIORITY__"]="12";
+		["__DCI_JPEG_TRANSFER_SIZE__"]="65536";
+		["__DCI_JPEG__"]="(0 << 3)";
+		["__DCI_LEC__"]="0xFF";
+		["__DCI_LEU__"]="0xFF";
+		["__DCI_LSC__"]="0xFF";
+		["__DCI_LSU__"]="0xFF";
+		["__DCI_PCKPOL__"]="(1 << 5)";
+		["__DCI_VSPOL__"]="(0 << 7)";
+	};
 	["config/app-kernel/arch/stm32h7/gpio_flags.h"]={
 		["__GPIO_PA_PIN_0_AF__"]="0";
 		["__GPIO_PA_PIN_0_MODE__"]="_GPIO_MODE_IN_PD";
@@ -1371,6 +1398,12 @@
 		["__UART_UART9_DMA_BUF_LEN__"]="64";
 		["__UART_UART9_DMA_MODE__"]="_NO_";
 		["__UART_UART9_IRQ_PRIORITY__"]="__CPU_DEFAULT_IRQ_PRIORITY__";
+	};
+	["config/app-kernel/arch/stm32h7/wdg_flags.h"]={
+		["__WDG_CLK_DIVIDER__"]="256";
+		["__WDG_DEVICE_LOCK_AT_OPEN__"]="_YES_";
+		["__WDG_DISABLE_ON_DEBUG__"]="_YES_";
+		["__WDG_RELOAD_VALUE__"]="625";
 	};
 	["config/app-kernel/config.h"]={
 	};
