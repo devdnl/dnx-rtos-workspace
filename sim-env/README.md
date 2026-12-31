@@ -30,6 +30,14 @@ Directories:
   `ov2640` and `ov5640` (OmniVision cameras: SCCB registers of the chip and
   frames sent to the `DCI` driver) with the helper module `camframe` (test
   frames and their JPEG compression), see [Cameras](#cameras),
+  `ads8332` (SPI 16-bit 8-channel ADC ADS8332/ADS8331), `dac5571` (I2C 8-bit
+  DAC), `mcp960x` (I2C thermocouple converter MCP9600/9601), `as5048b` (I2C
+  14-bit magnetic rotary encoder), `a1335` (I2C/SPI Hall angle sensor), see
+  [Sensors and converters](#sensors-and-converters), `ads1100` and `ads1110`
+  (I2C 16-bit delta-sigma ADCs) with the helper module `i2c_general_call`
+  (general call address 0x00 shared by models of a bus), `drv8711` (SPI stepper motor driver with indexer, see
+  [DRV8711](#drv8711)), `ds28ec20` (1-Wire 20 Kb EEPROM, see
+  [1-Wire](#1-wire)),
   the description of options and methods is in
   the model file, see [Writing device models](#writing-device-models),
 - Service manager: when the host directory (`--hostfs host=<dir>`) contains
@@ -283,6 +291,81 @@ modprobe -i ADC 0 0 /dev/adc0 -c resolution=12,oversampling=4
 ```
 `tests/adc.lua` tests the driver with `boards/test.lua`.
 
+### pwm
+PWM outputs of the system (`PWM` driver of the simulator: `PWM:0`..`PWM:13`,
+channels 0..3, timer clock 72 MHz). The signal is not generated: models get the
+settings of the channel (frequency and duty), levels of GPIO pins are not changed
+and `gpio.on_change()` is not called.
+
+| Function | Description |
+|----------|-------------|
+| `pwm.get(name, channel)` | current settings of channel |
+| `pwm.on_change(name, channel, fn)` | call `fn(state, name, channel)` when the system changes settings of channel |
+
+| Field of settings | Description |
+|-------------------|-------------|
+| `enabled` | channel is initialized in the system (`driver_init()`, `modprobe -i`) |
+| `frequency` | frequency in Hz (0: channel is not enabled or `reload` is 0 – the timer does not count) |
+| `duty` | duty 0..1 (0: channel is not enabled) |
+| `value`, `reload`, `prescaler` | numbers set by the system: `duty` = `value` / (`reload` + 1) (maximum 1), `frequency` = 72 MHz / `prescaler` / (`reload` + 1) |
+
+`reload` and `prescaler` are common for channels of the timer, so a change is
+reported for each enabled channel of the timer. `on_change()` functions get each
+change in order (writing the same value is not a change), `pwm.get()` returns the
+newest settings. Example – servo and brightness of the backlight shown by the
+[panel](#board-panel):
+```lua
+pwm.on_change("PWM:0", 0, function(s)
+    if s.frequency > 0 and s.duty > 0 then
+        local pulse = s.duty / s.frequency * 1000                -- ms
+        print(string.format("servo: %.0f degrees", (pulse - 1) * 180))
+    end
+end)
+panel.value("BACKLIGHT", function() return pwm.get("PWM:0", 1).duty * 100 end, {unit = "%"})
+```
+In dnx RTOS (the value is written to the device file as a 16-bit little endian
+number, 1500 of 20000 is a pulse of 1.5 ms):
+```
+modprobe -i PWM 0 0 /dev/pwm-servo -c prescaler=72,reload=19999
+lua -e 'io.open("/dev/pwm-servo", "w"):write(string.pack("<I2", 1500))'
+```
+The driver refuses (`EINVAL`) a configuration which needs `prescaler` greater than
+65536 (`IOCTL_PWM__AUTO_ADJUST` with too low frequency) and frequency 0.
+`tests/pwm.lua` tests the driver with `boards/test.lua`.
+
+### irq
+External interrupt lines of the system (`IRQ` driver of the simulator:
+`IRQ:0`, lines 0..15 = EXTI lines 0..15). The simulator does not generate
+interrupts: every line is a counter of pulses kept by the board model, which the
+system reads with `IOCTL_IRQ__GET_COUNTER` (e.g. the tachometer of a fan or a
+blower). The trigger configuration (`IOCTL_IRQ__CONFIGURE`,
+`IOCTL_IRQ__CONFIGURE_STR`) is stored and accepted; `IOCTL_IRQ__TRIGGER` is
+refused (`ENOTSUP`), `IOCTL_IRQ__CATCH` waits for the counter to change (line
+counting in the board) or times out (`ETIME`).
+
+| Function | Description |
+|----------|-------------|
+| `irq.counter(name, line)` | number of pulses counted on the line |
+| `irq.set_counter(name, line, count)` | set the counter (0..4294967295) of the line |
+
+`line` is the minor number of the `IRQ` driver (`driver_init("IRQ", 0, <line>,
+"/dev/...")`). A tachometer increments the counter at the pulse rate of the
+device (pulses per second = rpm / 60 * pulses per revolution); the board sets
+it at every change:
+```lua
+local n = 0
+host.timer(10, function()
+    n = n + 2                                  -- 1200 pulses/s = 3600 rpm, 2 pulses/rev
+    irq.set_counter("IRQ:0", 7, n)
+end, true)
+```
+In dnx RTOS:
+```
+modprobe -i IRQ 0 7 /dev/tacho
+```
+`tests/irq.lua` tests the driver with `boards/test.lua` (program `irqtest` of
+`sim-env/testappset` reads the counter and waits for a change).
+
 ### dci
 Frames of camera models read by the system (`DCI` driver of the simulator,
 digital camera interface: `DCI:0`..`DCI:3`, major of the driver). A frame is
@@ -526,6 +609,89 @@ wr(0, 0x14, 0xA5)            -- OLATA
 print(rd(0, 0x13))           -- GPIOB
 ```
 
+### Sensors and converters
+Models of measurement chips compute the register values as the chips do, so
+the drivers see the resolution and quirks of the hardware:
+- `models/ads8332.lua`: ADS8332/ADS8331 SAR ADC (SPI mode 1 or 2): 4-bit
+  commands, CFR (default FFFh: auto channel select, manual trigger), result of
+  `floor(V / VREF * 65536)` shifted out in every frame, TAG bits, CONVST and
+  RESET pins, EOC/INT output (polarity), auto trigger (a conversion at each
+  frame), nap and deep power-down, daisy chain (`adc:chain(dev)`), inputs as
+  numbers or functions (e.g. output of a DAC model).
+- `models/dac5571.lua`: DAC5571 (I2C 0x4C/0x4D, broadcast 0x48): pairs of
+  bytes with power-down bits, fast update, `on_change()` and
+  `connect_adc(bus, ch)` to feed an ADC of the system.
+- `models/mcp960x.lua`: MCP9600/9601/96L0x/96RL0x thermocouple converters (I2C
+  0x60..0x67): NIST ITS-90 reference functions of types K, J, T, N, S, E, B,
+  R (`mcp960x.emf()`, `mcp960x.temperature()`), ADC resolution 18..12 bits
+  with the conversion time of the chip, cold junction resolution, digital
+  filter, shutdown and burst mode, four alerts (comparator or interrupt,
+  hysteresis, polarity, pins), MCP9601 open/short circuit detection.
+- `models/as5048b.lua`: AS5048B (I2C 0x40..0x43): 14-bit angle and magnitude,
+  AGC and diagnostics from the field strength, zero position, rotation speed,
+  I2C address register applied after STOP, OTP burn (once) and verify.
+- `models/a1335.lua`: A1335 (I2C 0x0C..0x0F or SPI mode 3): ANG with parity
+  and flags, STA, ERR/XERR (latched, masks), TSEN, FIELD, CTRL commands with
+  keycodes (idle/run, clear flags, soft and hard reset), extended access to
+  SRAM and EEPROM (customer access code), error flags forced by the board.
+- `models/ads1100.lua`: ADS1100 (I2C 0x48..0x4F, reference VDD): output and
+  configuration registers, data rates 128..8 SPS with their resolution (12..16
+  bits) and conversion time, PGA, continuous and single conversion mode
+  (ST/BSY), clipping, general call reset (address 0x00, 06h).
+- `models/ads1110.lua`: ADS1110 (I2C 0x48..0x4F, internal reference 2.048 V):
+  output and configuration registers, data rates 240..15 SPS with their
+  resolution (12..16 bits) and conversion time, PGA, continuous and single
+  conversion mode, ST/DRDY (new data flag, set by a read of the configuration
+  register), clipping, general call reset.
+- `models/i2c_general_call.lua`: general call address 0x00 of a bus shared by
+  the models (ADS1100, ADS1110): each data byte goes to all of them (method
+  `on_general_call(byte)`), acknowledged when any of them acknowledges it.
+```lua
+local dac = dac5571.new{vdd = 3.3}:attach("I2C:2", 0x4C)
+local adc = ads8332.new{vref = 4.096, convst = "PE1", eoc = "PE2", reset = "PE3"}:attach("SPI:4", "PE0")
+adc:set_input(0, 1.25)
+adc:set_input(6, function() return dac:voltage() or 0 end)    -- VOUT -> IN6
+local tc = mcp960x.new{type = "mcp9601", hot = 250, cold = 25, alerts = {"PE5"}}:attach("I2C:2", 0x67)
+tc:set_fault("open")
+local enc = as5048b.new{angle = 30}:attach("I2C:2", 0x40)
+enc:set_speed(60)                                              -- rpm
+local hall = a1335.new{angle = 45}:attach("SPI:4", "PE9")
+hall:set_field(150)                                            -- weak magnet: ML flag
+local adc16 = ads1100.new{vdd = 3.3}:attach("I2C:2", 0x49)     -- ADS1100A1
+adc16:set_input(function() return dac:voltage() or 0 end)
+local adc2v = ads1110.new{input = 1.25}:attach("I2C:2", 0x4A)  -- ADS1110A2
+print(adc2v:output(), adc2v:data_ready())                      -- 20000 true (after 67 ms)
+```
+In dnx RTOS the I2C chips are used by I2C device files with 1-byte sub-address
+(`sub_addr_mode=1`; DAC5571, ADS1100 and ADS1110 without sub-address), the
+SPI chips by `dnx.spi.transceive` (one frame per CS activation).
+`boards/test.lua` connects them to I2C:2, SPI:4 and port E, tests: `tests/ads8332.lua`,
+`tests/dac5571.lua`, `tests/mcp960x.lua`, `tests/as5048b.lua`,
+`tests/a1335.lua`, `tests/ads1100.lua`, `tests/ads1110.lua`.
+
+### DRV8711
+`models/drv8711.lua` is the stepper motor pre-driver with SPI (mode 0, SCS
+active high: `cs_reverse=1` in the configuration of the SPI device): registers
+CTRL..STATUS with power-up values, microstepping indexer (1024 states per
+electrical cycle, home 45 degrees, full step 71% .. 1/256 step, next valid
+state after a change of MODE) driven by STEP/DIR pins or the RSTEP bit,
+winding currents `ITRIP * sin/cos` (ITRIP = 2.75 V * TORQUE / (256 * ISGAIN *
+RSENSE)), mechanical position of the motor, RESET and SLEEPn pins, stall
+detection (back EMF set by the board, sampled at zero-current steps, VDIV,
+SDTHR, SDCNT, STD/STDLAT, STALLn, BEMF pin to an ADC channel, internal and
+external mode), faults (OCP, PDF, overtemperature, UVLO) with FAULTn:
+```lua
+local drv = drv8711.new{step = "PF1", dir = "PF2", reset = "PF3", sleep = "PF4",
+                        fault = "PF5", stall = "PF6", rsense = 0.1}:attach("SPI:5", "PF0")
+drv:connect_bemf("ADC:1", 4)
+drv:set_bemf(0.2 * 32)               -- motor slowed down: stall at the next samples
+drv:on_step(function(pos) print(drv:angle(), drv:currents()) end)
+```
+The model has no scale of SDTHR in the datasheet (it is determined
+experimentally): `BEMF / VDIV` is compared with `SDTHR * sdthr_lsb` (option,
+default 1.8 V / 256). `tests/drv8711.lua` uses the driver by
+`dnx.spi.transceive` (16-bit frames) and GPIO port F.
+
 ### 1-Wire
 1-Wire devices are connected to the 1-Wire bus (`models/onewire.lua`) of the
 master model, the DS2482-100 I2C bridge (`models/ds2482.lua`, addresses
@@ -563,6 +729,22 @@ fails (temperature register is not changed, a warning is printed). Faults:
 `set_fault("crc" | "rom_crc" | "mute", on)` of the sensor, short of the line.
 Other 1-Wire devices or masters (e.g. DS2482-800, bit-banged GPIO master) can
 be written for the same bus interface (described in `models/onewire.lua`).
+
+`models/ds28ec20.lua` is the DS28EC20 20 Kb EEPROM (family 43h) with all
+commands and flags of the datasheet: WRITE/READ SCRATCHPAD with E/S register
+and inverted CRC16, COPY SCRATCHPAD (authorization by TA and E/S, tPROG 10
+ms, AA flag, then alternating 0 and 1), READ MEMORY (sets BS) and EXTENDED
+READ MEMORY (CRC16 of each page), PF flag (incomplete address or byte, power
+cycle), register page (block protection: write or EPROM mode, block and
+register page locks, user EEPROM, manufacturer ID), RESUME and overdrive ROM
+commands, optional host file (`file = "ds28ec20.bin"`). `models/ow_eeprom.lua`
+is the simpler common model of DS2431, DS2433 and DS28EC20 memories.
+```lua
+local m = ds28ec20.new{serial = 0x0000000E0001}:attach(ow)
+m:protect(2, "write")              -- block 2 (pages 16..23)
+m:set_manufacturer_id(0x1234)
+```
+`tests/ds28ec20.lua` uses it by `dnx.onewire` transactions and owfs.
 
 In dnx RTOS the DS2482 is used by the I2C device without sub-address, the
 1-Wire protocol is implemented by the program or driver (`tests/ds2482.lua`

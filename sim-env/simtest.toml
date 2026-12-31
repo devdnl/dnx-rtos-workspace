@@ -34,6 +34,18 @@ requires = ["board"]
 group = "board"
 
 [[test]]
+name = "board: pwm"
+cmd = "lua pwm.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: irq"
+cmd = "lua irq.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
 name = "board: i2c"
 cmd = "lua i2c.lua"
 requires = ["board"]
@@ -91,6 +103,66 @@ group = "board"
 [[test]]
 name = "board: max310x"
 cmd = "lua max310x.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: dac5571"
+cmd = "lua dac5571.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ads8332"
+cmd = "lua ads8332.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: mcp960x"
+cmd = "lua mcp960x.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: as5048b"
+cmd = "lua as5048b.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: a1335"
+cmd = "lua a1335.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ds28ec20"
+cmd = "lua ds28ec20.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ads1100"
+cmd = "lua ads1100.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ads1110"
+cmd = "lua ads1110.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: ads112c04"
+cmd = "lua ads112c04.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: drv8711"
+cmd = "lua drv8711.lua"
 requires = ["board"]
 group = "board"
 

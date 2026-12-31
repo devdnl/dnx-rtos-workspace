@@ -2,7 +2,9 @@
   Board used by automatic tests (tools/simtest.py, test programs tests/gpio.lua,
   tests/i2c.lua, tests/i2cee.lua, tests/spi.lua, tests/spiee.lua,
   tests/sdcard.lua, tests/norflash.lua, tests/onewire.lua, tests/onewire_ds2482.lua, tests/owfs.lua, tests/w5500.lua, tests/inet2.lua, tests/adc.lua, tests/ds2482.lua, tests/mcp23s17.lua, tests/uart.lua,
-  tests/net.lua).
+  tests/net.lua, tests/ads8332.lua, tests/mcp960x.lua, tests/a1335.lua, tests/as5048b.lua,
+  tests/dac5571.lua, tests/ds28ec20.lua, tests/ads1100.lua, tests/ads1110.lua,
+  tests/drv8711.lua, tests/net.lua).
 
   GPIO connections (system outputs -> system inputs):
     PA0  -> PA8   inverter
@@ -36,6 +38,7 @@
     0x24  PN532 NFC controller, P70_IRQ -> PD2, MIFARE Classic 1K card
           (models/nfctag.lua), tests/pn532.lua; control commands "nfc ..."
           (see OW_COMMANDS.nfc)
+    0x40  ADS112C04 ADC (AVDD 3.3 V, AIN1 0.25 V, AIN3 1.0 V), tests/ads112c04.lua
     0x48  LM75 (21.5 C), OS -> PA14, PA3 = 1 heats sensor to 90 C
     0x50  24C256 (I2CEE driver and eefs)
     0x51  24C32 (raw access tests)
@@ -142,9 +145,77 @@
           <y> <0|1>", "eve skipped" (swaps without render), "eve shown" (LCD
           shown in the panel)
 
+  I2C:2 (sensors and converters, control commands of the test control device
+  I2C:0 0x30, see below):
+    0x0C  A1335 angle sensor (I2C interface, angle 200 deg), tests/a1335.lua
+    0x18  DS2482-100, 1-Wire bus: DS28EC20 EEPROMs 1 (serial 0x0000000E0001)
+          and 2 (0x0000000E0002), models/ds28ec20.lua, tests/ds28ec20.lua
+    0x40  AS5048B magnetic rotary encoder (angle 30 deg), tests/as5048b.lua
+    0x00  general call of ADS1100 and ADS1110 converters (06h: reset)
+    0x48  broadcast address of DAC5571 converters
+    0x49  ADS1100A1 converter 0 (VDD 3.3 V), input: VOUT of DAC5571 0,
+          tests/ads1100.lua
+    0x4A  ADS1110A2 converter (internal reference 2.048 V), input: VOUT of
+          DAC5571 1, tests/ads1110.lua
+    0x4B  ADS1100A3 converter 1 (VDD 5 V, input -1.25 V)
+    0x4C  DAC5571 0 (VDD 3.3 V), VOUT -> ADS8332 0 channel 6
+    0x4D  DAC5571 1 (VDD 5 V), VOUT -> ADS8332 0 channel 7, tests/dac5571.lua
+    0x60  MCP9600 thermocouple converter 0 (hot junction 100 C, cold junction
+          22.5 C), ALERT1 -> PE5, ALERT2 -> PE6, tests/mcp960x.lua
+    0x67  MCP9601 thermocouple converter 1 (hot junction 250 C, cold junction
+          25 C), open/short circuit detection
+  SPI:4:
+    PE0   ADS8332 0 (VREF 4.096 V, channels 0..5: 0.5 V * channel), CONVST <-
+          PE1, EOC/INT -> PE2, RESET <- PE3; CDI <- SDO of ADS8332 1 (daisy
+          chain, the same CS and CONVST, channels: 4.0 V - 0.5 V * channel),
+          tests/ads8332.lua
+    PE9   A1335 angle sensor (SPI interface, mode 3, angle 45 deg)
+  control commands: "ads <0|1> in <ch> <volts>", "ads <n> cfr" (hex), "ads <n>
+  conv" (number of conversions), "ads <n> power", "ads init" (inputs and
+  configuration of both converters); "mcp <0|1> temp <hot> [<cold>]", "mcp
+  <n> fault <open|short|none>", "mcp <n> conv", "mcp init" (new converters in
+  power-on state); "enc angle
+  <deg>", "enc speed <rpm>", "enc field <mT>", "enc otp" ("<zero> <address
+  bits> <0|1 burned>"), "enc addr" (hex), "enc power" (power cycle), "enc
+  new" (new chip at 0x40); "a1335 <spi|i2c> angle <deg>", "a1335 <n> speed
+  <rpm>", "a1335 <n> field <G>", "a1335 <n> temp <C>", "a1335 <n> error
+  <name> <0|1>", "a1335 <n> mode", "a1335 <n> eeprom <addr>" (hex), "a1335
+  <n> power"; "dac <0|1>" ("<code> <mode> <volts|hiz>"), "dac <n> updates";
+  "ds28 <1|2> read <addr> <len>" (hex), "ds28 <n> protect <block>
+  <write|eprom|none>", "ds28 <n> lock <blocks|registers>", "ds28 <n> es"
+  (hex), "ds28 <n> copies", "ds28 <n> od" (0|1), "ds28 <n> mid <hex>", "ds28
+  <n> fault <crc|mute> <0|1>", "ds28 <n> power", "ds28 <n> new" (erased chip);
+  "ads1100 <0|1>" ("<output> <configuration hex> <conversions>"), "ads1100
+  <n> in <volts>", "ads1100 <n> vdd <volts>", "ads1100 init" (power-up
+  state and inputs of both converters); "ads1110" ("<output> <configuration
+  hex> <conversions>"), "ads1110 in <volts>", "ads1110 init" (power-up state,
+  input: VOUT of DAC5571 1); "ads112c04 init" (power-up state and inputs),
+  "ads112c04 in <pin> <volts>", "ads112c04 temp <C>", "ads112c04 avdd
+  <volts>", "ads112c04 ref <volts>", "ads112c04 reg <0..3>" (hex),
+  "ads112c04 output", "ads112c04 conv", "ads112c04 drdy", "ads112c04
+  pd", "ads112c04 cnt", "ads112c04" (describe)
+  SPI:5:
+    PF0   DRV8711 stepper motor driver (SCS active high, mode 0, RSENSE 0.1
+          Ohm, 200 steps per revolution): STEP <- PF1, DIR <- PF2, RESET <- PF3,
+          SLEEPn <- PF4, FAULTn -> PF5, STALLn -> PF6, BEMF -> ADC:1 channel 4,
+          tests/drv8711.lua
+  control commands: "drv pos" (microsteps 1/256), "drv angle" (degrees of
+  the motor), "drv el" (electrical angle), "drv cur" ("<AOUT> <BOUT>" A),
+  "drv steps", "drv en" (0|1: outputs enabled), "drv bemf <volts>", "drv vm
+  <volts>", "drv fault <ots|ocp_a|ocp_b|pdf_a|pdf_b> [0|1]", "drv init"
+  (power-up state, VM 24 V, back EMF 0 V)
+
   ADC (ADC driver, tests/adc.lua): ADC:0 channels 0..3: 0 V, 1.65 V, 3.3 V,
   1.0 V, ADC:1 channel 0: 0.5 V, temperature sensors 25 C; control commands
   "adc <n> <channel> <volts>", "adc <n> temp <C>"
+
+  PWM (PWM driver, tests/pwm.lua): control commands "pwm <n> <channel>"
+  (settings of channel: "<on|off> <frequency> <duty>"), "pwm log [clear|count]"
+  (changes of PWM:0 channel 1: "<value>/<reload + 1>" or "off")
+
+  IRQ (IRQ driver, tests/irq.lua): counter of a line; control commands
+  "irq <line> set <count>", "irq <line> run <0|1>" (line counts 100 pulses
+  per second while running), "irq <line>" (counter of the line)
 
   Panel (tools/simtest.py, test of panel protocol, tests/panel.lua):
     P_OUT  shows PA18 (system output)
@@ -179,6 +250,16 @@ local pn532 = require("models.pn532")
 local nfctag = require("models.nfctag")
 local ov2640 = require("models.ov2640")
 local ov5640 = require("models.ov5640")
+local ads8332 = require("models.ads8332")
+local mcp960x = require("models.mcp960x")
+local a1335 = require("models.a1335")
+local as5048b = require("models.as5048b")
+local dac5571 = require("models.dac5571")
+local ds28ec20 = require("models.ds28ec20")
+local ads1100 = require("models.ads1100")
+local ads1110 = require("models.ads1110")
+local ads112c04 = require("models.ads112c04")
+local drv8711 = require("models.drv8711")
 
 gpio.connect("PA0", "PA8", true)
 gpio.connect("PA1", "PA9")
@@ -931,6 +1012,53 @@ OW_COMMANDS.adc = function(n, ch, v)
     return "ok"
 end
 
+-- PWM (PWM driver), tests/pwm.lua
+local pwm_log = {}
+pwm.on_change("PWM:0", 1, function(s)
+    pwm_log[#pwm_log + 1] = s.enabled and string.format("%d/%d", s.value, s.reload + 1) or "off"
+end)
+OW_COMMANDS.pwm = function(n, arg)
+    if n ~= "log" then
+        local s = pwm.get("PWM:" .. n, tonumber(arg))
+        return string.format("%s %.3f %.4f", s.enabled and "on" or "off", s.frequency, s.duty)
+    elseif arg == "clear" then
+        pwm_log = {}
+    elseif arg == "count" then
+        return tostring(#pwm_log)
+    else
+        return table.concat(pwm_log, " ")
+    end
+end
+
+-- IRQ driver (counter of a line set by this board), tests/irq.lua
+local irq_run = {}
+OW_COMMANDS.irq = function(line, what, a)
+    line = assert(tonumber(line), "irq: line")
+    if what == "set" then
+        irq.set_counter("IRQ:0", line, assert(math.tointeger(tonumber(a)), "irq: count"))
+    elseif what == "run" then
+        if a == "1" then
+            if not irq_run[line] then
+                local n = irq.counter("IRQ:0", line)
+                local t = host.timer(10, function()
+                    n = n + 1
+                    irq.set_counter("IRQ:0", line, n)
+                end, true)
+                irq_run[line] = t
+            end
+        else
+            local t = irq_run[line]
+            if t then t:stop() end
+            irq_run[line] = nil
+        end
+    elseif what == nil then
+        return tostring(irq.counter("IRQ:0", line))
+    else
+        error("irq: unknown command " .. tostring(what))
+    end
+    return "ok"
+end
+
 -- W5500 Ethernet controller (W5500 driver), tests/w5500.lua, tests/inet2.lua: Ethernet
 -- segment "lan2" (192.168.78.0/24) with netdev models 192.168.78.50 (ping, UDP echo port 7
 -- in upper case, TCP echo port 7) and 192.168.78.51 (ping)
@@ -1172,6 +1300,338 @@ OW_COMMANDS.max310x = function(c, n, what, a)
         return u:rts() and "1" or "0"
     else
         error("max310x: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2: DAC5571 converters, outputs connected to channels 6 and 7 of ADS8332 0
+local dacs = {
+    [0] = dac5571.new({ vdd = 3.3 }):attach("I2C:2", 0x4C),
+    [1] = dac5571.new({ vdd = 5.0 }):attach("I2C:2", 0x4D),
+}
+
+OW_COMMANDS.dac = function(n, what)
+    local d = assert(dacs[tonumber(n)], "dac: unknown converter " .. tostring(n))
+    if what == "updates" then
+        return tostring(d:updates())
+    end
+    local v = d:voltage()
+    return string.format("%d %s %s", d:code(), d:mode(), v and string.format("%.4f", v) or "hiz")
+end
+
+-- SPI:4: ADS8332 0 (CS PE0) and ADS8332 1 in daisy chain (SDO of 1 -> CDI of 0)
+local ads = {
+    [0] = ads8332.new({ vref = 4.096, convst = "PE1", eoc = "PE2", reset = "PE3" }):attach("SPI:4", "PE0"),
+    [1] = ads8332.new({ vref = 4.096, convst = "PE1" }),
+}
+ads[0]:chain(ads[1])
+
+local function ads_init()
+    ads[0]:reset_state()
+    ads[1]:reset_state()
+    for ch = 0, 5 do
+        ads[0]:set_input(ch, 0.5 * ch)
+    end
+    for ch = 0, 7 do
+        ads[1]:set_input(ch, 4.0 - 0.5 * ch)
+    end
+    for ch = 6, 7 do
+        local d = dacs[ch - 6]
+        ads[0]:set_input(ch, function()
+            return d:voltage() or 0
+        end)
+    end
+end
+ads_init()
+
+OW_COMMANDS.ads = function(n, what, a, b)
+    if n == "init" then
+        ads_init()
+        return
+    end
+    local d = assert(ads[tonumber(n)], "ads: unknown converter " .. tostring(n))
+    if what == "in" then
+        d:set_input(assert(tonumber(a), "ads: channel"), assert(tonumber(b), "ads: voltage"))
+    elseif what == "cfr" then
+        return string.format("%03X", d:cfr())
+    elseif what == "conv" then
+        return tostring(d:conversions())
+    elseif what == "power" then
+        return d:power()
+    else
+        error("ads: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2: MCP9600 (alerts 1, 2 -> PE5, PE6) and MCP9601
+local mcps = {}
+
+-- new converters (power-on state): the previous ones are stopped (shutdown) and detached
+local function mcp_init()
+    for n, m in pairs(mcps) do
+        m:write_register(0x06, 0x01)
+        i2c.detach("I2C:2", n == 0 and 0x60 or 0x67)
+    end
+    mcps[0] = mcp960x.new({ type = "mcp9600", hot = 100, cold = 22.5, alerts = { "PE5", "PE6" } }):attach("I2C:2", 0x60)
+    mcps[1] = mcp960x.new({ type = "mcp9601", hot = 250, cold = 25 }):attach("I2C:2", 0x67)
+end
+mcp_init()
+
+OW_COMMANDS.mcp = function(n, what, a, b)
+    if n == "init" then
+        mcp_init()
+        return
+    end
+    local m = assert(mcps[tonumber(n)], "mcp: unknown converter " .. tostring(n))
+    if what == "temp" then
+        m:set_temperature(assert(tonumber(a), "mcp: temperature"), tonumber(b))
+    elseif what == "fault" then
+        m:set_fault(a ~= "none" and a or nil)
+    elseif what == "conv" then
+        return tostring(m:conversions())
+    else
+        error("mcp: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2: AS5048B
+local enc = as5048b.new({ angle = 30 }):attach("I2C:2", 0x40)
+
+OW_COMMANDS.enc = function(what, a)
+    if what == "angle" then
+        enc:set_angle(assert(tonumber(a), "enc: angle"))
+    elseif what == "speed" then
+        enc:set_speed(assert(tonumber(a), "enc: speed"))
+    elseif what == "field" then
+        enc:set_field(assert(tonumber(a), "enc: field"))
+    elseif what == "otp" then
+        local o = enc:otp()
+        return string.format("%d %d %d", o.zero, o.address, o.burned and 1 or 0)
+    elseif what == "addr" then
+        return string.format("%02X", enc:address())
+    elseif what == "power" then
+        enc:power_cycle()
+    elseif what == "new" then
+        i2c.detach("I2C:2", enc:address())
+        enc = as5048b.new({ angle = 30 }):attach("I2C:2", 0x40)
+    else
+        error("enc: unknown command " .. tostring(what))
+    end
+end
+
+-- A1335: SPI:4 (CS PE9) and I2C:2 0x0C
+local a1335s = {
+    spi = a1335.new({ angle = 45 }):attach("SPI:4", "PE9"),
+    i2c = a1335.new({ angle = 200 }):attach("I2C:2", 0x0C),
+}
+
+OW_COMMANDS.a1335 = function(n, what, a, b)
+    local s = assert(a1335s[n], "a1335: unknown sensor " .. tostring(n))
+    if what == "angle" then
+        s:set_angle(assert(tonumber(a), "a1335: angle"))
+    elseif what == "speed" then
+        s:set_speed(assert(tonumber(a), "a1335: speed"))
+    elseif what == "field" then
+        s:set_field(assert(tonumber(a), "a1335: field"))
+    elseif what == "temp" then
+        s:set_temperature(assert(tonumber(a), "a1335: temperature"))
+    elseif what == "error" then
+        s:set_error(a, b == "1")
+    elseif what == "mode" then
+        return s:mode()
+    elseif what == "eeprom" then
+        return string.format("%08X", s:ext_read(assert(tonumber(a, 16), "a1335: address")))
+    elseif what == "power" then
+        s:power_cycle()
+    else
+        error("a1335: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2 0x18: DS2482-100 with DS28EC20 EEPROMs
+local ow28 = ds2482.new({}):attach("I2C:2", 0x18)
+local DS28_SERIALS = { 0x0000000E0001, 0x0000000E0002 }
+local ds28s = {}
+for n, serial in ipairs(DS28_SERIALS) do
+    ds28s[n] = ds28ec20.new({ serial = serial }):attach(ow28)
+end
+
+OW_COMMANDS.ds28 = function(n, what, a, b)
+    local idx = tonumber(n)
+    local m = assert(ds28s[idx], "ds28: unknown memory " .. tostring(n))
+    if what == "read" then
+        local str = m:read(assert(tonumber(a, 16), "ds28: address"), assert(tonumber(b, 16), "ds28: length"))
+        return (str:gsub(".", function(c)
+            return string.format("%02X", c:byte())
+        end))
+    elseif what == "protect" then
+        m:protect(assert(tonumber(a), "ds28: block"), b ~= "none" and b or nil)
+    elseif what == "lock" then
+        m:lock(a)
+    elseif what == "es" then
+        return string.format("%02X", m:es())
+    elseif what == "copies" then
+        return tostring(m:copies())
+    elseif what == "od" then
+        return m:overdrive() and "1" or "0"
+    elseif what == "mid" then
+        m:set_manufacturer_id(assert(tonumber(a, 16), "ds28: manufacturer ID"))
+    elseif what == "fault" then
+        m:set_fault(a, b == "1")
+    elseif what == "power" then
+        m:power_cycle()
+    elseif what == "new" then
+        m:detach()
+        ds28s[idx] = ds28ec20.new({ serial = DS28_SERIALS[idx] }):attach(ow28)
+    else
+        error("ds28: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2: ADS1100 converters (input of 0: output of DAC5571 0)
+local adcs1100 = {
+    [0] = ads1100.new({ vdd = 3.3 }):attach("I2C:2", 0x49),
+    [1] = ads1100.new({ vdd = 5.0 }):attach("I2C:2", 0x4B),
+}
+
+local function ads1100_init()
+    adcs1100[0]:set_vdd(3.3)
+    adcs1100[0]:set_input(function()
+        return dacs[0]:voltage() or 0
+    end)
+    adcs1100[1]:set_vdd(5.0)
+    adcs1100[1]:set_input(-1.25)
+    for _, d in pairs(adcs1100) do
+        d:power_cycle()
+    end
+end
+ads1100_init()
+
+OW_COMMANDS.ads1100 = function(n, what, a)
+    if n == "init" then
+        ads1100_init()
+        return
+    end
+    local d = assert(adcs1100[tonumber(n)], "ads1100: unknown converter " .. tostring(n))
+    if what == nil then
+        return string.format("%d %02X %d", d:output(), d:config(), d:conversions())
+    elseif what == "in" then
+        d:set_input(assert(tonumber(a), "ads1100: voltage"))
+    elseif what == "vdd" then
+        d:set_vdd(assert(tonumber(a), "ads1100: voltage"))
+    else
+        error("ads1100: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:2: ADS1110 converter (input: output of DAC5571 1)
+local adc1110 = ads1110.new({}):attach("I2C:2", 0x4A)
+
+local function ads1110_init()
+    adc1110:set_input(function()
+        return dacs[1]:voltage() or 0
+    end)
+    adc1110:power_cycle()
+end
+ads1110_init()
+
+OW_COMMANDS.ads1110 = function(what, a)
+    if what == nil then
+        return string.format("%d %02X %d", adc1110:output(), adc1110:config(), adc1110:conversions())
+    elseif what == "in" then
+        adc1110:set_input(assert(tonumber(a), "ads1110: voltage"))
+    elseif what == "init" then
+        ads1110_init()
+    else
+        error("ads1110: unknown command " .. tostring(what))
+    end
+end
+
+-- I2C:0 0x40: ADS112C04 16-bit ADC (AIN1 0.25 V, AIN3 1.0 V)
+local adc112 = ads112c04.new({ avdd = 3.3 }):attach("I2C:0", 0x40)
+
+local function ads112c04_init()
+    adc112:set_avdd(3.3)
+    adc112:set_avss(0.0)
+    adc112:set_reference(2.048)
+    adc112:set_temperature(25)
+    adc112:set_input(0, 0.0)
+    adc112:set_input(1, 0.25)
+    adc112:set_input(2, 0.0)
+    adc112:set_input(3, 1.0)
+    adc112:power_cycle()
+end
+ads112c04_init()
+
+OW_COMMANDS.ads112c04 = function(what, a, b)
+    if what == nil or what == "state" then
+        return adc112:describe()
+    elseif what == "init" then
+        ads112c04_init()
+    elseif what == "in" then
+        adc112:set_input(assert(math.tointeger(tonumber(a)), "ads112c04: pin"), assert(tonumber(b), "ads112c04: volts"))
+    elseif what == "temp" then
+        adc112:set_temperature(assert(tonumber(a), "ads112c04: temperature"))
+    elseif what == "avdd" then
+        adc112:set_avdd(assert(tonumber(a), "ads112c04: volts"))
+    elseif what == "ref" then
+        adc112:set_reference(assert(tonumber(a), "ads112c04: volts"))
+    elseif what == "reg" then
+        return string.format("%02X", adc112:register(assert(math.tointeger(tonumber(a)), "ads112c04: register 0..3")))
+    elseif what == "output" then
+        return tostring(adc112:output())
+    elseif what == "conv" then
+        return tostring(adc112:conversions())
+    elseif what == "drdy" then
+        return adc112:drdy() and "1" or "0"
+    elseif what == "pd" then
+        return adc112:power_down() and "1" or "0"
+    elseif what == "cnt" then
+        return tostring(adc112:data_counter())
+    else
+        error("ads112c04: unknown command " .. tostring(what))
+    end
+end
+
+-- SPI:5: DRV8711 stepper motor driver
+local drv = drv8711
+    .new({
+        step = "PF1",
+        dir = "PF2",
+        reset = "PF3",
+        sleep = "PF4",
+        fault = "PF5",
+        stall = "PF6",
+        rsense = 0.1,
+    })
+    :attach("SPI:5", "PF0")
+drv:connect_bemf("ADC:1", 4)
+
+OW_COMMANDS.drv = function(what, a, b)
+    if what == "pos" then
+        return tostring(drv:position())
+    elseif what == "angle" then
+        return string.format("%.4f", drv:angle())
+    elseif what == "el" then
+        return string.format("%.4f", drv:electrical())
+    elseif what == "cur" then
+        return string.format("%.4f %.4f", drv:currents())
+    elseif what == "steps" then
+        return tostring(drv:steps())
+    elseif what == "en" then
+        return drv:enabled() and "1" or "0"
+    elseif what == "bemf" then
+        drv:set_bemf(assert(tonumber(a), "drv: voltage"))
+    elseif what == "vm" then
+        drv:set_vm(assert(tonumber(a), "drv: voltage"))
+    elseif what == "fault" then
+        drv:set_fault(a, b ~= "0")
+    elseif what == "init" then
+        drv:set_fault("ots", false)
+        drv:set_vm(24)
+        drv:set_bemf(0)
+        drv:power_cycle()
+    else
+        error("drv: unknown command " .. tostring(what))
     end
 end
 

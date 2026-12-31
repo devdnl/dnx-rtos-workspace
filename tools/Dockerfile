@@ -21,6 +21,7 @@ RUN zypper --non-interactive refresh &&\
     dialog\
     srecord\
     minicom minicom-lang\
+    tmux\
     which\
     libtool\
     pkgconf gawk\

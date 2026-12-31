@@ -60,7 +60,7 @@
 		["__ENABLE_HOSTNET__"]="_NO_";
 		["__ENABLE_I2CEE__"]="_YES_";
 		["__ENABLE_I2C__"]="_YES_";
-		["__ENABLE_IRQ__"]="_NO_";
+		["__ENABLE_IRQ__"]="_YES_";
 		["__ENABLE_LOOP__"]="_YES_";
 		["__ENABLE_LTDC__"]="_YES_";
 		["__ENABLE_MAX310X__"]="_YES_";
@@ -69,7 +69,7 @@
 		["__ENABLE_NVM__"]="_NO_";
 		["__ENABLE_ONEWIRE__"]="_YES_";
 		["__ENABLE_PART__"]="_YES_";
-		["__ENABLE_PWM__"]="_NO_";
+		["__ENABLE_PWM__"]="_YES_";
 		["__ENABLE_QSPI__"]="_NO_";
 		["__ENABLE_RTC__"]="_YES_";
 		["__ENABLE_SDMMC__"]="_YES_";

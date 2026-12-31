@@ -1,0 +1,254 @@
+--[[----------------------------------------------------------------------------
+  ADS1100 16-bit self-calibrating delta-sigma ADC model (Texas Instruments),
+  I2C interface, reference = supply voltage (VDD).
+
+  Usage:
+    local ads1100 = require("models.ads1100")
+    local adc = ads1100.new{vdd = 3.3, input = 1.0}:attach("I2C:1", 0x49)  -- ADS1100A1
+    adc:set_input(-0.25)                         -- VIN+ - VIN- (V)
+    adc:set_input(function() return dac:voltage() or 0 end)
+    print(adc:output(), adc:config(), adc:conversions())
+
+  Options of new():
+    vdd         supply voltage = reference (default 3.3 V)
+    input       differential input voltage VIN+ - VIN- (number or function
+                fn() called at each conversion, default 0 V)
+    timing      conversion time of the chip (default true): 1 / data rate
+                (128, 32, 16, 8 SPS); false: single conversion is finished
+                at once, continuous mode converts at each read
+    general_call  answer the general call address 0x00 of the bus (default
+                true, shared with other models, models/i2c_general_call.lua),
+                see below
+
+  Addresses: 0x48..0x4F (ADS1100A0..A7, address 1001aaa set at the factory).
+
+  Read transfer: output register MSB, LSB, configuration register, then FFh.
+  Write transfer: one byte (configuration register), next bytes are not
+  acknowledged and ignored.
+  Configuration register (power-up 8Ch): bit 7 ST/BSY, bits 6..5 reserved
+  (0, written 1s are ignored with a warning), bit 4 SC (1: single
+  conversion, 0: continuous), bits 3..2 DR (00 128 SPS, 01 32 SPS, 10 16 SPS,
+  11 8 SPS), bits 1..0 PGA (gain 1, 2, 4, 8).
+  Output code (two's complement, sign extended): -min_code * PGA * VIN / VDD
+  (rounded down), min_code: 128 SPS -2048 (12 bits), 32 SPS -8192, 16 SPS
+  -16384, 8 SPS -32768 (16 bits); clipped to min_code..-min_code - 1.
+  Continuous mode: ST/BSY reads 1 (writes ignored), the output register is
+  updated after each conversion (a change of DR or PGA restarts the
+  conversion). Single conversion mode: write of ST/BSY = 1 starts a
+  conversion when the device is idle (ignored during conversion), ST/BSY reads
+  1 until the result is in the output register, then the device powers down.
+  Switch from continuous to single mode: the current conversion is finished,
+  then ST/BSY reads 0. The output register is 0 after power-up until the first
+  conversion. Conversions are computed when the device is accessed (the chip
+  has no output pins), with the time of the host.
+  General call (address 0x00, shared with other models of the bus): data byte
+  06h resets the device (as power-up: conversion interrupted, output 0,
+  configuration 8Ch), 04h is acknowledged (no effect), other bytes are not
+  acknowledged; read is not acknowledged.
+
+  Methods:
+    adc:attach(bus, address)    connect to I2C bus (0x48..0x4F)
+    adc:set_input(v), adc:input()   differential input voltage
+    adc:set_vdd(v)              supply (reference) voltage
+    adc:output()                output register (signed)
+    adc:config()                configuration register (ST/BSY as read)
+    adc:conversions()           number of finished conversions
+    adc:busy()                  true: conversion in progress
+    adc:power_cycle()           power-up reset
+------------------------------------------------------------------------------]]
+
+local general_call = require("models.i2c_general_call")
+
+local M = {}
+
+local DEV = {}
+DEV.__index = DEV
+
+local RATES = { [0] = 128, 32, 16, 8 } -- SPS
+local MIN_CODE = { [0] = -2048, -8192, -16384, -32768 }
+local CFG_RESET = 0x8C
+
+function M.new(opts)
+    opts = opts or {}
+    local d = setmetatable({}, DEV)
+    d.vdd = opts.vdd or 3.3
+    assert(type(d.vdd) == "number" and d.vdd > 0, "ads1100: invalid vdd")
+    d:set_input(opts.input or 0)
+    d.timing = opts.timing ~= false
+    d.general_call = opts.general_call ~= false
+    d.nconv = 0
+    d:power_cycle()
+    return d
+end
+
+-- host interface --------------------------------------------------------------
+function DEV:set_input(v)
+    assert(type(v) == "number" or type(v) == "function", "ads1100: voltage or function expected")
+    self.vin = v
+end
+
+function DEV:input()
+    local v = self.vin
+    if type(v) == "function" then
+        v = v()
+    end
+    return tonumber(v) or 0
+end
+
+function DEV:set_vdd(v)
+    assert(type(v) == "number" and v > 0, "ads1100: invalid vdd")
+    self.vdd = v
+end
+
+function DEV:output()
+    self:sync()
+    return (self.out & 0x8000 ~= 0) and (self.out - 0x10000) or self.out
+end
+
+function DEV:config()
+    self:sync()
+    return self:config_value()
+end
+
+function DEV:conversions()
+    self:sync()
+    return self.nconv
+end
+
+function DEV:busy()
+    self:sync()
+    return self.single and self.busy_until ~= nil
+end
+
+function DEV:power_cycle()
+    self.cfg = CFG_RESET & 0x1F
+    self.out = 0
+    self.single = false
+    self.busy_until = nil
+    self:restart()
+end
+
+-- conversions -----------------------------------------------------------------
+function DEV:period()
+    return 1000 / RATES[(self.cfg >> 2) & 3]
+end
+
+function DEV:restart()
+    self.t0 = host.time_ms()
+    self.done = 0 -- conversions of continuous mode since t0
+end
+
+function DEV:convert()
+    local dr = (self.cfg >> 2) & 3
+    local min = MIN_CODE[dr]
+    local gain = 1 << (self.cfg & 3)
+    local code = math.floor(-min * gain * self:input() / self.vdd)
+    code = math.max(min, math.min(-min - 1, code))
+    self.out = code & 0xFFFF
+    self.nconv = self.nconv + 1
+end
+
+-- conversions finished until now
+function DEV:sync()
+    local now = host.time_ms()
+    if self.single then
+        if self.busy_until and (not self.timing or now >= self.busy_until) then
+            self.busy_until = nil
+            self:convert()
+        end
+    elseif not self.timing then
+        self:convert()
+    else
+        local n = math.floor((now - self.t0) / self:period())
+        if n > self.done then
+            self.nconv = self.nconv + (n - self.done - 1) -- conversions not seen (overwritten)
+            self.done = n
+            self:convert()
+        end
+    end
+end
+
+function DEV:config_value()
+    local st = 1
+    if self.single then
+        st = self.busy_until and 1 or 0
+    end
+    return (st << 7) | self.cfg
+end
+
+function DEV:write_config(v)
+    self:sync()
+    if v & 0x60 ~= 0 and not self.warned then
+        self.warned = true
+        print(string.format("ads1100: reserved bits 6..5 of configuration should be 0 (0x%02X)", v))
+    end
+    local old = self.cfg
+    self.cfg = v & 0x1F
+    local single = v & 0x10 ~= 0
+    if single and not self.single then
+        -- continuous -> single: the current conversion is finished
+        self.single = true
+        self.busy_until = self.t0 + (self.done + 1) * (1000 / RATES[(old >> 2) & 3])
+        if not self.timing then
+            self.busy_until = nil
+        end
+    elseif not single and self.single then
+        self.single = false
+        self.busy_until = nil
+        self:restart()
+    elseif not single and (old & 0x0F) ~= (self.cfg & 0x0F) then
+        self:restart() -- new data rate or gain
+    end
+    if self.single and v & 0x80 ~= 0 and not self.busy_until then
+        self.busy_until = host.time_ms() + self:period()
+        if not self.timing then
+            self:sync()
+        end
+    end
+end
+
+-- bus interface ---------------------------------------------------------------
+function DEV:select(read)
+    self.n = 0
+    if read then
+        self:sync()
+        self.rdata = { self.out >> 8, self.out & 0xFF, self:config_value() }
+    end
+    return true
+end
+
+function DEV:write(byte)
+    self.n = self.n + 1
+    if self.n > 1 then
+        return false -- only the first byte is acknowledged
+    end
+    self:write_config(byte)
+    return true
+end
+
+function DEV:read()
+    self.n = self.n + 1
+    return self.rdata[self.n] or 0xFF
+end
+
+-- data byte of general call (address 0x00): 06h reset, 04h acknowledged
+function DEV:on_general_call(byte)
+    if byte == 0x06 then
+        self:power_cycle()
+        return true
+    end
+    return byte == 0x04
+end
+
+function DEV:attach(bus, address)
+    if math.type(address) ~= "integer" or address < 0x48 or address > 0x4F then
+        error(string.format("ads1100: invalid address %s (0x48..0x4F)", tostring(address)), 2)
+    end
+    i2c.attach(bus, address, self)
+    if self.general_call then
+        general_call.join(bus, self, "ads1100")
+    end
+    return self
+end
+
+return M

@@ -22,6 +22,9 @@ GDB_PORT = 2345
 # published to the host on systems without host network of the container (Windows, macOS)
 PANEL_PORT = 8080
 
+# port of the board panel of the NC POSIX simulator (make run-meta-hp600-sim, projects/prtnc)
+NC_PANEL_PORT = 8081
+
 # definition of the workspace synchronization of the project (tools/workspace_sync.py)
 WORKSPACE_SYNC_CONFIG = os.path.join("utils", "workspace_sync.toml")
 
@@ -126,6 +129,7 @@ if not exists:
             "-v", "/dev:/dev",
             "-v", "/etc/localtime:/etc/localtime:ro",
             "-p", f"{GDB_PORT}:{GDB_PORT}",
+            "-p", f"{NC_PANEL_PORT}:{NC_PANEL_PORT}",
         ]
 
     elif system == "Windows":
@@ -135,6 +139,7 @@ if not exists:
         cmd += [
             "-p", f"{GDB_PORT}:{GDB_PORT}",
             "-p", f"{PANEL_PORT}:{PANEL_PORT}",
+            "-p", f"{NC_PANEL_PORT}:{NC_PANEL_PORT}",
         ]
 
     cmd += [

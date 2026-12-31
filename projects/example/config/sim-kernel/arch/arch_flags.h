@@ -632,7 +632,7 @@
 #     end
 #
 #     uC.PERIPH["POSIX"]={"GPIO", "UART", "HOSTDISK", "RTC", "ETH", "I2C", "SPI", "LTDC", "ADC", "SDMMC",
-#                         "DCI", "WDG", "USBD", "USBH", "HOSTNET"}
+#                         "DCI", "WDG", "PWM", "IRQ", "USBD", "USBH", "HOSTNET"}
 # end
 #++*/
 
@@ -966,9 +966,9 @@ __ENABLE_I2CEE__=_YES_
 #     this:SetFlagValue("__ENABLE_IRQ__", "_NO_")
 # end
 #--*/
-#define __ENABLE_IRQ__ _NO_
+#define __ENABLE_IRQ__ _YES_
 #/*
-__ENABLE_IRQ__=_NO_
+__ENABLE_IRQ__=_YES_
 #*/
 
 #/*--
@@ -1076,9 +1076,9 @@ __ENABLE_PART__=_YES_
 #     this:SetFlagValue("__ENABLE_PWM__", "_NO_")
 # end
 #--*/
-#define __ENABLE_PWM__ _NO_
+#define __ENABLE_PWM__ _YES_
 #/*
-__ENABLE_PWM__=_NO_
+__ENABLE_PWM__=_YES_
 #*/
 
 #/*--
