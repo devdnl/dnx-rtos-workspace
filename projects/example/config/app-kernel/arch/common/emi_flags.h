@@ -78,7 +78,7 @@ this:AddItem("No delay", "0")
 this:AddItem("1 HCLK delay", "1")
 this:AddItem("2 HCLK delay", "2")
 --*/
-#define __EMI_SDRAM_RPIPE__ 0
+#define __EMI_SDRAM_RPIPE__ 2
 
 /*--
 this:AddWidget("Combobox", "SDRAM: Burst read mode")
@@ -279,7 +279,7 @@ this:SetToolTip("Value from the SDRAM datasheet [ns]. Round up fractional values
 this:AddWidget("Editline", true, "SDRAM2: Memory regions")
 this:SetToolTip("Edit memory regions: [HEAP|NOHEAP]=<NAME>:<ADDRESS>:<SIZE>,... Example: HEAP=SDRAM:0xC0000000:8388608")
 --*/
-#define __EMI_SDRAM_2_REGIONS__ "HEAP=SDRAM:0xD0000000:8388608"
+#define __EMI_SDRAM_2_REGIONS__ "HEAP=SDRAM:0xD0000000:524288,HEAP=SDRAM:0xD0080000:524288,HEAP=SDRAM:0xD0100000:1048576,HEAP=SDRAM:0xD0200000:2097152,HEAP=SDRAM:0xD0400000:4194304,HEAP=SDRAM:0xD0800000:8388608,HEAP=SDRAM:0xD1000000:16777216"
 
 #endif /* _EMI_FLAGS_H_ */
 /*==============================================================================

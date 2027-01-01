@@ -168,7 +168,7 @@ this:SetToolTip("First fit: heap of program is managed by libc in blocks allocat
                 "by programs, but much slower), e.g. for small microcontrollers or bootloader. "..
                 "All appsets of one system must use the same algorithm.")
 --*/
-#define __LIBC_HEAP_ALGORITHM__ 1
+#define __LIBC_HEAP_ALGORITHM__ 2
 
 /*--
 this:AddWidget("Spinbox", 0, 65536, "Heap spare block max size")

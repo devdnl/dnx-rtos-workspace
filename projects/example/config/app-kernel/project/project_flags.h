@@ -89,16 +89,16 @@ __PROJECT_TOOLCHAIN__=arm-none-eabi-
 # this:AddItem("Raspberry Pi RP23xx (ARM)", "rp23xx")
 # this:AddItem("POSIX simulator (Linux)", "posix")
 #--*/
-#define __CPU_ARCH__ rp23xx
+#define __CPU_ARCH__ stm32h7
 #/*
-__CPU_ARCH__=rp23xx
+__CPU_ARCH__=stm32h7
 #*/
 
 #/*--
 # this:AddWidget("Editline", false, "Oscillator frequency [Hz]")
 # this:SetToolTip("This is a frequency of a connected to the microcontroller external generator or crystal.")
 #--*/
-#define __CPU_OSC_FREQ__ 12000000
+#define __CPU_OSC_FREQ__ 25000000
 
 #/*--
 # this:AddWidget("Editline", false, "Terminal UART")
@@ -110,7 +110,7 @@ __CPU_ARCH__=rp23xx
 # this:AddWidget("Editline", false, "Appset address")
 # this:SetToolTip("Address to appset table.\nThe UINT32_MAX (or 0xFFFFFFFF) value means that application table is localized just after OS section.")
 #--*/
-#define __PROJ_APPSET_TABLE_ADDRESS__ 0x10100000
+#define __PROJ_APPSET_TABLE_ADDRESS__ 0x08100000
 
 #/*--
 # this:AddWidget("Spinbox", 0, 2147483647, "Appset size [B]")
@@ -119,7 +119,7 @@ __CPU_ARCH__=rp23xx
 #                 "as size of appsetfs with the main appset (df). 0: unknown (also for\n"..
 #                 "appset localized just after OS section), the image size is shown.")
 #--*/
-#define __PROJ_APPSET_TABLE_SIZE__ 983040
+#define __PROJ_APPSET_TABLE_SIZE__ 1048576
 
 #endif /* _PROJECT_FLAGS_H_ */
 #/*=============================================================================

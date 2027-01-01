@@ -57,7 +57,7 @@ else
     this:SetFlagValue("__USBD_HIGH_SPEED__", "_NO_")
 end
 --*/
-#define __USBD_HIGH_SPEED__ _NO_
+#define __USBD_HIGH_SPEED__ _YES_
 
 /*--
 this:AddWidget("Spinbox", 0, 4, "Number of virtual serial ports (CDC)")
@@ -94,7 +94,7 @@ this:SetToolTip("Data of one read or write of block device, multiple of 512 byte
                 "Bigger buffer gives faster transfer.\n"..
                 "0: size selected for the microcontroller (STM32F1: 512, STM32F4: 16384, STM32F7/H7: 32768).")
 --*/
-#define __USBD_MSC_BUF_SIZE__ 0
+#define __USBD_MSC_BUF_SIZE__ 32768
 
 #endif /* _USBD_FLAGS_H_ */
 /*==============================================================================

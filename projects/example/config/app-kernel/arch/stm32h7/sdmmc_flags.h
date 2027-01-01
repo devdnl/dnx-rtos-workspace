@@ -50,7 +50,7 @@ this:AddItem("SD", "_SDMMC_TYPE_SD")
 this:AddItem("MMC", "_SDMMC_TYPE_MMC")
 this:AddItem("MMC/SD", "_SDMMC_TYPE_BOTH")
 --*/
-#define __SDMMC_CFG_SDMMC1_TYPE__ _SDMMC_TYPE_BOTH
+#define __SDMMC_CFG_SDMMC1_TYPE__ _SDMMC_TYPE_SD
 
 /*--
 this:AddWidget("Combobox", "SDMMC1 Driver mode")
@@ -75,7 +75,7 @@ this:AddItem("SD", "_SDMMC_TYPE_SD")
 this:AddItem("MMC", "_SDMMC_TYPE_MMC")
 this:AddItem("MMC/SD", "_SDMMC_TYPE_BOTH")
 --*/
-#define __SDMMC_CFG_SDMMC2_TYPE__ _SDMMC_TYPE_BOTH
+#define __SDMMC_CFG_SDMMC2_TYPE__ _SDMMC_TYPE_SD
 
 /*--
 this:AddWidget("Combobox", "SDMMC2 Driver mode")

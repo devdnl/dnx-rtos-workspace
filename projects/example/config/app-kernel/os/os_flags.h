@@ -50,13 +50,13 @@ this:AddWidget("Spinbox", 48, 8192, "Minimal size of task stack [levels]")
 this:SetToolTip("This value determines the lowest possible stack size that can be assigned for the task. "..
                 "The value is a part of entire stack size.")
 --*/
-#define __OS_TASK_MIN_STACK_DEPTH__ 256
+#define __OS_TASK_MIN_STACK_DEPTH__ 64
 
 /*--
 this:AddWidget("Spinbox", 48, 8192, "Size of I/O threads stack [levels]")
 this:SetToolTip("This value determines the size of stack that is used by the file systems, network, etc.")
 --*/
-#define __OS_IO_STACK_DEPTH__ 512
+#define __OS_IO_STACK_DEPTH__ 320
 
 /*--
 this:AddWidget("Combobox", "Stack guard (MPU)")
@@ -84,7 +84,7 @@ this:SetToolTip("Context switch frequency has influence to system response for e
 this:AddWidget("Spinbox", 8, 24, "Maximum number of process threads")
 this:SetToolTip("Number of threads that can be started by process.")
 --*/
-#define __OS_PROCESS_MAX_THREADS__ 16
+#define __OS_PROCESS_MAX_THREADS__ 24
 
 /*--
 this:AddWidget("Combobox", "Sleep on idle")
@@ -92,7 +92,7 @@ this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")
 this:SetToolTip("If this option is selected then system is halted in the idle task (CPU goes to sleep mode). This option can prevent debugging.")
 --*/
-#define __OS_SLEEP_ON_IDLE__ _NO_
+#define __OS_SLEEP_ON_IDLE__ _YES_
 
 /*--
 this:AddWidget("Combobox", "Measure CPU load")
@@ -112,7 +112,7 @@ this:SetToolTip("Counters of interrupts available in the /proc/interrupts file (
                 "interrupt of CPU, the second vector table in flash, names take additional 1-2 KiB of flash.\n"..
                 "RP2040, RP2350: 8 bytes of RAM (separate counters of both cores). Ignored in the simulator.")
 --*/
-#define __OS_MONITOR_IRQ__ 2
+#define __OS_MONITOR_IRQ__ 0
 
 /*--
 this:AddWidget("Combobox", "Time management functions")
@@ -136,7 +136,7 @@ this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")
 this:SetToolTip("This function enables file rename functionality.")
 --*/
-#define __OS_ENABLE_RENAME__ _NO_
+#define __OS_ENABLE_RENAME__ _YES_
 
 /*--
 this:AddWidget("Combobox", "Enable chmod() function")
@@ -187,7 +187,7 @@ this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")
 this:SetToolTip("This option enables assert system assert function. Use only for debug purposes!")
 --*/
-#define __OS_ENABLE_SYS_ASSERT__ _NO_
+#define __OS_ENABLE_SYS_ASSERT__ _YES_
 
 /*--
 this:AddWidget("Combobox", "Enable external drivers (drvset)")
@@ -238,7 +238,7 @@ this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")
 this:SetToolTip("This option enables IPC shared memory (shmget(), shmat()). Network manager (netmgr) uses shared memory.")
 --*/
-#define __OS_ENABLE_SHARED_MEMORY__ _NO_
+#define __OS_ENABLE_SHARED_MEMORY__ _YES_
 
 /*--
 this:AddWidget("Combobox", "Enable System log function")
@@ -254,19 +254,19 @@ this:AddItem("Yes", "_YES_")
 this:AddItem("No", "_NO_")
 this:SetToolTip("If this option is enabled then system is able to run scripts with shebang (#!).")
 --*/
-#define __OS_SYSTEM_SHEBANG_ENABLE__ _NO_
+#define __OS_SYSTEM_SHEBANG_ENABLE__ _YES_
 
 /*--
 this:AddWidget("Spinbox", 8, 1024, "Length of stream buffer [bytes]")
 this:SetToolTip("This value determines a size of buffer used in the particular streams.")
 --*/
-#define __OS_STREAM_BUFFER_LENGTH__ 100
+#define __OS_STREAM_BUFFER_LENGTH__ 256
 
 /*--
 this:AddWidget("Spinbox", 8, 1024, "Length of pipe buffer [bytes]")
 this:SetToolTip("This value determines a size of buffer used in the each pipe (FIFO file).")
 --*/
-#define __OS_PIPE_LENGTH__ 8
+#define __OS_PIPE_LENGTH__ 256
 
 /*--
 this:AddWidget("Spinbox", 4, 1024, "Memory allocation size [bytes]")
@@ -285,21 +285,21 @@ this:SetToolTip("Algorithm of kernel heap.\n"..
                 "block header; control structure at end of each memory region (about 0.5-1.5 KiB),\n"..
                 "bigger code.")
 --*/
-#define __OS_HEAP_ALGORITHM__ 1
+#define __OS_HEAP_ALGORITHM__ 2
 
 /*--
 this:AddWidget("Spinbox", 1, 250, "System log columns")
 this:SetToolTip("This option determine how many characters in row can be stored. " ..
                 "Option is active when system log function is enabled.")
 --*/
-#define __OS_SYSTEM_MSG_COLS__ 64
+#define __OS_SYSTEM_MSG_COLS__ 80
 
 /*--
 this:AddWidget("Spinbox", 1, 65536, "System log size [bytes]")
 this:SetToolTip("This option determine how many bytes are reserved for log buffer. " ..
                 "Option is active when system log function is enabled.")
 --*/
-#define __OS_SYSTEM_LOG_SIZE__ 2048
+#define __OS_SYSTEM_LOG_SIZE__ 4096
 
 /*--
 this:AddWidget("Editline", true, "System log memory region")
@@ -310,7 +310,7 @@ this:SetToolTip("Name of heap memory region of the system log, e.g. SDRAM, SRAM4
                 "the first buffer is released. The first buffer should store all messages\n"..
                 "printed before the region is registered.")
 --*/
-#define __OS_SYSTEM_LOG_REGION__ ""
+#define __OS_SYSTEM_LOG_REGION__ "SDRAM"
 
 /*--
 this:AddWidget("Spinbox", 1, 16777216, "System log size in memory region [bytes]")
@@ -351,7 +351,7 @@ this:SetToolTip("Enable/Disable block overflow check of heap memory.")
 this:AddWidget("Editline", true, "Host name")
 this:SetToolTip("This string configures host name in the e.g. network.")
 --*/
-#define __OS_HOSTNAME__ "rpipico2"
+#define __OS_HOSTNAME__ "stm32h747i-disc1"
 
 /*--
 this:AddWidget("Editline", true, "RTC device path")
@@ -383,7 +383,7 @@ this:SetToolTip("Place of the appset (programs and libc).\n"..
 this:AddWidget("Editline", true, "Initialization program")
 this:SetToolTip("This is the first program started after system startup.")
 --*/
-#define __OS_INIT_PROG__ "initsys --gpio 1 --driver CLK:0:0:/dev/clk --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0 --romfs memory_address=0x101F0000,block_size=0x10000,access=rdonly --units /etc/init-rp2350"
+#define __OS_INIT_PROG__ "initsys --gpio 12 --driver AFM --driver CLK:0:0:/dev/clk --driver DMA:0:0:/dev/DMA --driver EMI --driver UART:0:0:/dev/ttyS0 --driver TTY:0:0:/dev/tty0:input_file=/dev/ttyS0,output_file=/dev/ttyS0 --console /dev/tty0 --units /etc/init-stm32h747"
 
 /*--
 this:AddWidget("Editline", true, "system() shell program")
@@ -400,7 +400,7 @@ this:SetToolTip("Directories (separated by ':') searched for a program that is n
                 "confstr(_CS_PATH), e.g. dsh completes program names from it.\n"..
                 "Empty: no search.")
 --*/
-#define __OS_PROGRAM_PATH__ ""
+#define __OS_PROGRAM_PATH__ "/bin"
 
 /* HEAP alignment depends on selected CPU */
 #define  _HEAP_ALIGN_ _CPU_HEAP_ALIGN_
