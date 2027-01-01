@@ -267,7 +267,9 @@ Configuration of a project for a selected board is stored in a single BSP file
   watchdog driver (5 s, not started at boot), USB device: root shell on USB serial port
   (`initctl start usbcon`, on PC `/dev/ttyACM<n>`), mouse, keyboard and disks (`modprobe -i USBD`),
 - `rp2350.bsp` – Raspberry Pi Pico 2 (RP2350, ARM cores): the same pins and devices as on Pico (units:
-  `romfs/app/init-rp2350`), additionally ADC and hardware random number generator (URANDOM),
+  `romfs/app/init-rp2350`), additionally hardware random number generator (URANDOM) and ADC (channels 0-2:
+  GP26-GP28, 3: GP29, 1/3 of VSYS). Pins of ADC must be in mode `Analog`: an enabled digital input pulls
+  the pin to about 2.2 V (errata RP2350-E9),
 - `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),
   Ethernet (started by hand: `initctl start netmgr`, RAM is too small for network and shell),
   microSD over SPI; programs linked with the kernel (appset mode 1, 256 KB flash),
