@@ -146,6 +146,23 @@ int *_libc_errno_get(void)
 
 //==============================================================================
 /**
+ * @brief  Function return pointer to errno variable (called by newlib).
+ *
+ * @note   Math functions of newlib (e.g. log(), pow(), acos()) set errno by this
+ *         function. The newlib version uses static data (_impure_ptr) that are
+ *         not initialized in the appset (RAM address 0), so errno was written to
+ *         random address.
+ *
+ * @return Errno variable pointer.
+ */
+//==============================================================================
+int *__errno(void)
+{
+        return _libc_errno_get();
+}
+
+//==============================================================================
+/**
  * @brief  Function return application context variable.
  *
  * @return Application context variable pointer.

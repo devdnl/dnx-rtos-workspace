@@ -30,6 +30,12 @@ the main `AGENTS.md`. Paths are relative to the workspace.
   `__LIBC_TMP_DIR__`, default `/tmp`); `tmpfile()` removes the name just after
   creation (ramfs keeps data of removed open file until the last close, as
   POSIX `unlink()`), other file systems remove it at `fclose()`.
+- newlib of the toolchain supplies only `libm`, string functions and `qsort()`.
+  `memcpy()`, `memmove()`, `memset()` are in `libc/source/memcpy.c` (the same
+  code as `kernel/src/lib/memcpy.c`, change both files). `__errno()` called by
+  `libm` is in `concurrent.c`: newlib must not add static data to the appset
+  (`.data` of the appset is not initialized when RAM address is 0). Check with
+  `arm-none-eabi-size` that `data` and `bss` of `<appset>.elf` are 0.
 - Atomic test and set of libc (futex, heap lock: `libc/source/atomic.h`):
   C11 `atomic_flag` (ldrex/strex) on CPUs with `__ARM_FEATURE_LDREX`, kernel
   `SYSCALL_ATOMICTAS` on Cortex-M0+ (compiler generates not atomic code). A
