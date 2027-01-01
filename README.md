@@ -60,7 +60,7 @@ part that was changed, e.g. only the appset during application development.
 - modular driver layer; drivers are initialized at runtime (`driver_init()`,
   `modprobe`),
 - supported CPU families: STM32F1, STM32F3, STM32F4, STM32F7, STM32H7,
-  Raspberry Pi RP2040 (Cortex-M0+) and PC (Linux POSIX simulator, x86),
+  Raspberry Pi RP2040 (Cortex-M0+), RP2350 (Cortex-M33) and PC (Linux POSIX simulator, x86),
 - drivers: GPIO, UART/TTY, SPI, I2C, CAN, ADC, PWM, DMA, RTC, WDG, CRC, SDMMC,
   SD over SPI, QSPI, ETH, ENC28J60, USB device and host, LTDC, DCI, external
   memory controller, I2C/SPI EEPROM, NVM, partitions, memory block, loop, sound,
@@ -265,6 +265,8 @@ Configuration of a project for a selected board is stored in a single BSP file
   GP19 MOSI) with optional SD card (`initctl start mnt`; FAT, ext4, flatfs),
   I2C0 (GP4 SDA, GP5 SCL) and I2C1 (GP6 SDA, GP7 SCL), 100 kHz,
   watchdog driver (5 s, not started at boot),
+- `rp2350.bsp` – Raspberry Pi Pico 2 (RP2350, ARM cores): the same pins and devices as on Pico (units:
+  `romfs/app/init-rp2350`), additionally ADC and hardware random number generator (URANDOM),
 - `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),
   Ethernet (started by hand: `initctl start netmgr`, RAM is too small for network and shell),
   microSD over SPI; programs linked with the kernel (appset mode 1, 256 KB flash),

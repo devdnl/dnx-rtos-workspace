@@ -32,7 +32,7 @@ are not changed by the synchronization.
 
 `dnx-rtos-workspace` is a reference/multi-project workspace for **dnx RTOS** —
 a Unix-like OS layer on top of FreeRTOS for 32-bit microcontrollers (STM32
-F1/F3/F4/F7/H7, RP2040 `rp20xx`). The workspace holds several projects
+F1/F3/F4/F7/H7, RP2040 `rp20xx`, RP2350 `rp23xx`). The workspace holds several projects
 (`projects/<name>/`, selected by `make PROJECT=<name>`, default `example`), each
 builds several flash partitions that can be built and flashed separately. The
 example project (`projects/example`, paths below are relative to it):

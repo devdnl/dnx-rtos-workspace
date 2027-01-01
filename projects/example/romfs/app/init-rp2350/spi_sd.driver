@@ -1,0 +1,8 @@
+# SPI0 device of the SD card (GP16 MISO, GP17 CS, GP18 SCK, GP19 MOSI), used by
+# the card controller; clock: 150 MHz / 8 = 18.75 MHz
+description = SPI of SD card
+module = SPI
+major = 0
+minor = 0
+node = /dev/spi_sd
+config = mode=0,clk_divider=8,msb_first=true,cs_port=0,cs_pin=17
