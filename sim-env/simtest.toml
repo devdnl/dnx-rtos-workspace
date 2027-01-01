@@ -52,6 +52,18 @@ requires = ["board"]
 group = "board"
 
 [[test]]
+name = "board: softi2c"
+cmd = "lua softi2c.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
+name = "board: softspi"
+cmd = "lua softspi.lua"
+requires = ["board"]
+group = "board"
+
+[[test]]
 name = "board: i2cee"
 cmd = "lua i2cee.lua"
 timeout = "fstest"

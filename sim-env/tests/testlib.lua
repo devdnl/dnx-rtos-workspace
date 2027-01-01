@@ -109,6 +109,19 @@ function T.modprobe(module, major, minor, path, config)
     end
 end
 
+-- control device of test board (I2C:0 address 30h): command, returns response
+function T.control(cmd)
+    local path = "/dev/i2c-ow-ctl"
+    T.modprobe("I2C", 0, 22, path, "address=0x30")
+    local f = assert(io.open(path, "r+b"))
+    f:setvbuf("no")
+    assert(f:write(cmd))
+    f:seek("set", 0)
+    local r = assert(f:read(128)):match("^[^%z]*")
+    f:close()
+    return r
+end
+
 -- SPI devices of test board: all CS pins are configured (CS inactive) before
 -- the first transfer, otherwise not configured devices are selected (CS low)
 T.SPI_DEVICES = {

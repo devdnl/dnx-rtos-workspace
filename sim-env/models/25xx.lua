@@ -214,6 +214,16 @@ function EEPROM:transfer(byte)
     return 0xFF
 end
 
+-- byte sent by the next transfer() (bus on GPIO pins: spi.connect())
+function EEPROM:peek()
+    if self.state == "rdsr" then
+        return self:status()
+    elseif self.state == "read" then
+        return self.mem[self.ptr]
+    end
+    return 0xFF
+end
+
 -- whole SPI transfer (board engine): command and address by transfer(), data
 -- of READ/WRITE in bulk
 function EEPROM:transfer_block(data)

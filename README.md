@@ -888,6 +888,8 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `devcfg: uart termios` | UART:1 configured in dnx (baud rate, stop bits) is checked on the host pseudo terminal |
 | `board: gpio`    | GPIO test (`sim-env/tests/gpio.lua`) with board model `sim-env/boards/test.lua` |
 | `board: i2c`     | I2C test (`sim-env/tests/i2c.lua`): EEPROM, PCF8574, LM75 models, not connected device |
+| `board: softi2c` | SOFTI2C driver (I2C master on GPIO pins), levels of pins decoded by the board (`sim-env/tests/softi2c.lua`): 7-bit and 10-bit addresses, repeated START, NACK, EEPROM, I2CEE on SOFTI2C, `i2cdetect`, clock stretching and its timeout, recovery of bus, frequency |
+| `board: softspi` | SOFTSPI driver (SPI master on GPIO pins), levels of pins decoded by the board (`sim-env/tests/softspi.lua`): modes 0..3, bit order, CS active high, full duplex, bus without MISO, SPIEE and SDSPI on SOFTSPI, frequency |
 | `board: i2cee`   | I2CEE driver and eefs on 24C256 model (`sim-env/tests/i2cee.lua`) |
 | `board: spi`     | SPI test (`sim-env/tests/spi.lua`): CS selection, bit order, mode, 74HC595 |
 | `board: spiee`   | SPIEE driver and eefs on 25LC256 model (`sim-env/tests/spiee.lua`) |

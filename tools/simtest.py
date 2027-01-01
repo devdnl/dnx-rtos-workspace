@@ -13,7 +13,7 @@
 #           - partitions (sim-env/tests/part.lua: GPT nodes of PART driver, fdisk on disk 5),
 #           - driver configuration strings (sim-env/tests/devcfg.lua, modprobe -c), UART:1 is
 #             connected to the host pseudo terminal and its configuration is checked by termios,
-#           - board model (sim-env/boards/test.lua): GPIO, I2C, I2CEE/eefs, DS2482/DS18B20 (1-Wire),
+#           - board model (sim-env/boards/test.lua): GPIO, I2C, SOFTI2C, SOFTSPI, I2CEE/eefs, DS2482/DS18B20 (1-Wire),
 #             PN532 NFC (I2C, simulated MIFARE Classic card), SPI, SPIEE/eefs, MCP23S17 (dnx.spi),
 #             DAC5571, ADS8332, MCP960x, AS5048B, A1335, DS28EC20, ADS1100, ADS1110, ADS112C04
 #             and DRV8711 models, PWM and IRQ drivers,

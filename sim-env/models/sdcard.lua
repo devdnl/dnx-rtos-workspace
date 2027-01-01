@@ -315,7 +315,8 @@ function SD:write_data(str)
 end
 
 -- SPI interface
-function SD:transfer(byte)
+-- byte sent by the next transfer() (bus on GPIO pins: spi.connect())
+function SD:peek()
     if self.multi_read and #self.out == 0 then
         if self.multi_read < self.blocks then
             self:data_block(self.multi_read)
@@ -323,6 +324,12 @@ function SD:transfer(byte)
         end
     end
 
+    local s = self.out[1]
+    return s and s:byte(self.out_pos) or 0xFF
+end
+
+function SD:transfer(byte)
+    self:peek() -- next block of multiple block read
     local r = self:pop()
     self:receive(byte)
     return r
