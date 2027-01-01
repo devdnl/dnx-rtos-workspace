@@ -83,7 +83,7 @@
 		["__ENABLE_TTY__"]="_YES_";
 		["__ENABLE_UART__"]="_YES_";
 		["__ENABLE_URANDOM__"]="_YES_";
-		["__ENABLE_USBD__"]="_NO_";
+		["__ENABLE_USBD__"]="_YES_";
 		["__ENABLE_USBH__"]="_NO_";
 		["__ENABLE_W5500__"]="_NO_";
 		["__ENABLE_WDG__"]="_YES_";

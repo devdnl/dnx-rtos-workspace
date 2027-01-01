@@ -1,0 +1,7 @@
+# USB device with one virtual serial port, connector of the board (12 Mbps)
+description = USB device
+module = USBD
+node = /dev/usbd
+config = cdc=1,product=Pico 2
+# not started at boot: initctl start usbcon
+enabled = no

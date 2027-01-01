@@ -1,0 +1,8 @@
+# virtual serial port of the USB device, on PC (Linux): /dev/ttyACM<n>
+description = USB serial port
+module = USBD
+minor = 1
+node = /dev/ttyACM0
+after = usbd
+# not started at boot: initctl start usbcon
+enabled = no

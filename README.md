@@ -264,7 +264,8 @@ Configuration of a project for a selected board is stored in a single BSP file
   `initsys` (units: `romfs/app/init-rp2040`), SPI0 (`/dev/spi_sd`: GP16 MISO, GP17 CS, GP18 SCK,
   GP19 MOSI) with optional SD card (`initctl start mnt`; FAT, ext4, flatfs),
   I2C0 (GP4 SDA, GP5 SCL) and I2C1 (GP6 SDA, GP7 SCL), 100 kHz,
-  watchdog driver (5 s, not started at boot),
+  watchdog driver (5 s, not started at boot), USB device: root shell on USB serial port
+  (`initctl start usbcon`, on PC `/dev/ttyACM<n>`), mouse, keyboard and disks (`modprobe -i USBD`),
 - `rp2350.bsp` – Raspberry Pi Pico 2 (RP2350, ARM cores): the same pins and devices as on Pico (units:
   `romfs/app/init-rp2350`), additionally ADC and hardware random number generator (URANDOM),
 - `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),

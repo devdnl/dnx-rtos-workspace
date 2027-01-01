@@ -1,0 +1,10 @@
+# root shell on the USB serial port, UART is not needed
+description = Root shell on USB serial port
+exec = dsh
+tty = /dev/tty10
+restart = always
+restart_limit = 0
+after = tty10
+# not started at boot, started by hand with the drivers: initctl start usbcon
+# (to start it at each boot remove this line here and in the units: usbd, ttyACM0, tty10)
+enabled = no

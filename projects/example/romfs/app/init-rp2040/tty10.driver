@@ -1,0 +1,9 @@
+# terminal on the USB serial port, used by usbcon.service
+description = Terminal on USB serial port
+module = TTY
+major = 1
+node = /dev/tty10
+config = input_file=/dev/ttyACM0,output_file=/dev/ttyACM0
+after = ttyACM0
+# not started at boot: initctl start usbcon
+enabled = no
