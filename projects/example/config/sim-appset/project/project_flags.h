@@ -75,6 +75,7 @@ __PROJECT_TOOLCHAIN__=i686-unknown-linux-musl-
 #define stm32f7 0x3cb2ba7c
 #define stm32h7 0x56A5cde6
 #define rp20xx  0x60b36426
+#define rp23xx  0x1f7d92c3
 #define posix   0x7a3c51e9
 #/*--
 # this:AddWidget("Combobox", "CPU architecture")
@@ -84,6 +85,7 @@ __PROJECT_TOOLCHAIN__=i686-unknown-linux-musl-
 # this:AddItem("STMicroelectronics STM32F7", "stm32f7")
 # this:AddItem("STMicroelectronics STM32H7", "stm32h7")
 # this:AddItem("Raspberry Pi RP20xx", "rp20xx")
+# this:AddItem("Raspberry Pi RP23xx (ARM)", "rp23xx")
 # this:AddItem("POSIX simulator (Linux)", "posix")
 #--*/
 #define __CPU_ARCH__ posix
@@ -211,6 +213,17 @@ CPUCONFIG_AFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -
 CPUCONFIG_CFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
 CPUCONFIG_CXXFLAGS=-mcpu=cortex-m0plus -mthumb -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
 CPUCONFIG_LDFLAGS=-mcpu=cortex-m0plus -mthumb -mthumb-interwork -nostartfiles
+CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
+endif
+#*/
+#elif (__CPU_ARCH__ == rp23xx)
+#define ARCH_rp23xx
+#/*
+ifeq ($(__CPU_ARCH__), rp23xx)
+CPUCONFIG_AFLAGS=-mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -mfpu=fpv5-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork
+CPUCONFIG_CFLAGS=-mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -mfpu=fpv5-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -D__DNX_ATOMIC_LDREX_SMP__
+CPUCONFIG_CXXFLAGS=-mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -mfpu=fpv5-sp-d16 -ffast-math -fno-finite-math-only -fno-math-errno -mthumb-interwork -D__DNX_ATOMIC_LDREX_SMP__
+CPUCONFIG_LDFLAGS=-mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -mfpu=fpv5-sp-d16 -mthumb-interwork -nostartfiles
 CPUCONFIG_LDFLAGS += -T$(GEN_PROG_DIR)/layout.ld
 endif
 #*/
