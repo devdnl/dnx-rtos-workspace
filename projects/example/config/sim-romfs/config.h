@@ -135,6 +135,21 @@ __ROMFS_PERMISSIONS__="/shadow:0600 /README:0640:0:10"
 #*/
 
 #/*--
+# this:AddWidget("Editline", true, "Excluded files")
+# this:SetToolTip("Files and directories not added to the image: patterns separated by spaces.\n"..
+#                 "Characters: * any text, ? any character, [...] set of characters;\n"..
+#                 "pattern without / matches name of file or directory at any level, pattern with / matches "..
+#                 "path from the root of the image, directory is matched with its content;\n"..
+#                 "!pattern: adds again files excluded by previous patterns (the last matching pattern decides);\n"..
+#                 "characters are encoded as in URL: %20 space, %21 exclamation mark, %25 percent.\n"..
+#                 "Example (units of one board only): \"init-* !init-board1 README\"")
+#--*/
+#define __ROMFS_EXCLUDE_LIST__ "init-*"
+#/*
+__ROMFS_EXCLUDE_LIST__="init-*"
+#*/
+
+#/*--
 # this:AddWidget("Combobox", "Compression")
 # this:AddItem("No", "_NO_")
 # this:AddItem("Yes", "_YES_")

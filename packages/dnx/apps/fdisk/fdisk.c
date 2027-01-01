@@ -121,6 +121,7 @@ GLOBAL_VARIABLES_SECTION {
         scheme_t scheme;
         bool modified;
         u8_t mbr[SECTOR_SIZE];
+        u8_t sector[SECTOR_SIZE]; /* GPT header (buffer is too big for the stack) */
         gpt_header_t hdr;
         gpt_entry_t *entry;
 };
@@ -254,7 +255,7 @@ static void random_guid(u8_t *guid)
 //==============================================================================
 static bool read_gpt(u64_t lba)
 {
-        u8_t sector[SECTOR_SIZE];
+        u8_t *sector = global->sector;
         gpt_header_t *hdr = (gpt_header_t *)sector;
 
         if (disk_io(lba, sector, 1, false) != 0) {
@@ -402,7 +403,7 @@ static int write_table(void)
         global->mbr[510] = 0x55;
         global->mbr[511] = 0xAA;
 
-        u8_t sector[SECTOR_SIZE];
+        u8_t *sector = global->sector;
         gpt_header_t *hdr = (gpt_header_t *)sector;
 
         global->hdr.entries_crc = crc32(global->entry, GPT_ENTRIES * GPT_ENTRY_SIZE);
@@ -410,7 +411,7 @@ static int write_table(void)
 
         /* backup first: primary table is valid until it is written */
         for (int backup = 1; backup >= 0; backup--) {
-                memset(sector, 0, sizeof(sector));
+                memset(sector, 0, SECTOR_SIZE);
                 memcpy(hdr, &global->hdr, sizeof(gpt_header_t));
                 hdr->my_lba = backup ? last : 1;
                 hdr->alt_lba = backup ? 1 : last;

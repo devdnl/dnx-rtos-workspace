@@ -126,7 +126,9 @@ The default configuration targets **stm32h7** (`__CPU_ARCH__` in
   `__ROMFS_FILE_MODE__`, `__ROMFS_DIR_MODE__` and exceptions
   `__ROMFS_PERMISSIONS__` "path:mode[:uid[:gid]] ..." (entries separated by
   spaces, path characters encoded as in URL: `%20` space, `%3A` colon), paths in the image,
-  e.g. `/shadow` of the image mounted in `/etc`; `__ROMFS_SIZE__`: partition
+  e.g. `/shadow` of the image mounted in `/etc`; files not added to the image:
+  `__ROMFS_EXCLUDE_LIST__`, e.g. `init-* !init-rp2040 sim` (only units of one
+  board, the last matching pattern decides), set in BSP files; `__ROMFS_SIZE__`: partition
   size, bigger image fails the build). romfs finds the image in the partition
   by its header: initd gives the whole partition to MEMBLOCK and mounts it
   (erased partition: mount error), `df` shows free space of the partition.

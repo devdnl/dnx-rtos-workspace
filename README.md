@@ -167,6 +167,10 @@ simulator (`#include <build/defs.h>`, `#ifdef MYPROJECT`). A new appset is a new
 `programs/` and `libs/` (`appset/<name>` of the project) and its configuration in `config/` of
 the project (copy of the default configuration `tools/appset/config`). The ROMFS image is built
 the same way by `tools/romfs` from the directory with files of the image (`romfs/app`).
+Files that are not needed on a board (e.g. units of other boards) are excluded by
+`__ROMFS_EXCLUDE_LIST__` of the ROMFS configuration, e.g. `init-* !init-rp2040 sim`: the last
+matching pattern decides, `!` adds files again, so a new directory `init-<board>` does not make
+images of other boards bigger.
 
 Programs of the main appset (`__PROJ_APPSET_TABLE_ADDRESS__`) are started by
 name. More appsets can be programmed in other flash partitions (linked for
@@ -257,7 +261,10 @@ Configuration of a project for a selected board is stored in a single BSP file
 - `stm32h747i-disc1.bsp` – STM32H747I-DISCO board,
 - `stm32h747i-disc1_with_btl.bsp` – STM32H747I-DISCO board with boot loader,
 - `rp2040.bsp` – Raspberry Pi Pico (RP2040): console on UART0 (GP0 TX, GP1 RX, 460800 bps), started by
-  `initsys` (units: `romfs/app/init-rp2040`),
+  `initsys` (units: `romfs/app/init-rp2040`), SPI0 (`/dev/spi_sd`: GP16 MISO, GP17 CS, GP18 SCK,
+  GP19 MOSI) with optional SD card (`initctl start mnt`; FAT, ext4, flatfs),
+  I2C0 (GP4 SDA, GP5 SCL) and I2C1 (GP6 SDA, GP7 SCL), 100 kHz,
+  watchdog driver (5 s, not started at boot),
 - `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),
   Ethernet (started by hand: `initctl start netmgr`, RAM is too small for network and shell),
   microSD over SPI; programs linked with the kernel (appset mode 1, 256 KB flash),

@@ -198,8 +198,9 @@ Programs must not depend on the kernel flag; use the libc flag or the
   and minicom), `mqtt_pub`/`mqtt_sub` (libmqtt, options of mosquitto tools,
   common part `mqtt_pub/mqttcli.h`), `i2cdetect`/`i2cget`/`i2cset` (bus number:
   temporary device file in `/run` by `driver_init()`, root; or device file of
-  the bus; `i2cdetect/i2cbus.h`), `spitool` (full duplex transfer of SPI
-  device), `gpioget`/`gpioset` (pins PA5, port.pin; `gpioget/gpiopin.h`),
+  the bus; `i2cdetect/i2cbus.h`), `i2ctest` (master and slave mode, two buses
+  connected by wires), `spitool` (full duplex transfer of SPI device),
+  `gpioget`/`gpioset` (pins PA5, port.pin; `gpioget/gpiopin.h`),
   `owscan` (1-Wire SEARCH ROM, thermometers `-t`), `memtest` (heap buffer or
   address `-a` with `-f`, bandwidth `-b`), `flashtool` (NORFLASH info, read,
   write with verify, erase, blank, CRC32, dump), `cansend`/`candump` (frames

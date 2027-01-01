@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat siminit mqtt_broker tuidemo dialog usbdevmouse usbinput usbdevkbd syslogd logger logread crond crontab sb rb i2cdetect i2cget i2cset spitool gpioget gpioset owscan memtest flashtool cansend candump mqtt_pub mqtt_sub mdnsd wg fstest fsbench udstest inettest cryptotest dmatest keytest\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat siminit mqtt_broker tuidemo dialog usbdevmouse usbinput usbdevkbd syslogd logger logread crond crontab sb rb i2cdetect i2cget i2cset i2ctest spitool gpioget gpioset owscan memtest flashtool cansend candump mqtt_pub mqtt_sub mdnsd wg fstest fsbench udstest inettest cryptotest dmatest keytest\"";
 		["__PROGRAMS_STACK_LIST__"]="\"\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
@@ -1660,6 +1660,7 @@
 		["__ROMFS_COMPRESSION__"]="_NO_";
 		["__ROMFS_DEDUPLICATION__"]="_NO_";
 		["__ROMFS_DIR_MODE__"]="0555";
+		["__ROMFS_EXCLUDE_LIST__"]="\"init-* sim\"";
 		["__ROMFS_FILE_MODE__"]="0444";
 		["__ROMFS_GID__"]="0";
 		["__ROMFS_NAME__"]="\"romfs\"";

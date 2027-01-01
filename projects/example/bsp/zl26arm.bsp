@@ -25,7 +25,7 @@
 		["__LIBC_TMP_DIR__"]="\"/tmp\"";
 	};
 	["config/app-appset/programs/programs_flags.h"]={
-		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat breakout candump cansend canstat chmod chown crond crontab cryptotest cryptsetup date dd dialog dmatest dstd ed ethstat fdisk find flashtool fsbench fstest ftpd fwcrypt gpioget gpioset grep gzip head hexdump hexed httpsrv i2cdetect i2cget i2cset id inettest initd invaders iostat keytest kill licenses logger login logread lua luac mc md5sum mdnsd memmon memtest mkeefs mkext mkfifo mkflatfs mknod more mqtt_broker mqtt_pub mqtt_sub mv nano nc owscan passwd perf ps rb sb sha256sum shutdown siminit snake sntpd spitool storinit su sudo sync syslogd tail tar tcl telnetd tetris time tmux top touch ttyread tuidemo tuyactl udstest uname uptime usbdevkbd usbdevmouse usbinput wc whoami wg\"";
+		["__PROGRAMS_EXCLUDE_LIST__"]="\"irqstat breakout candump cansend canstat chmod chown crond crontab cryptotest cryptsetup date dd dialog dmatest dstd ed ethstat fdisk find flashtool fsbench fstest ftpd fwcrypt gpioget gpioset grep gzip head hexdump hexed httpsrv i2cdetect i2cget i2cset i2ctest id inettest initd invaders iostat keytest kill licenses logger login logread lua luac mc md5sum mdnsd memmon memtest mkeefs mkext mkfifo mkflatfs mknod more mqtt_broker mqtt_pub mqtt_sub mv nano nc owscan passwd perf ps rb sb sha256sum shutdown siminit snake sntpd spitool storinit su sudo sync syslogd tail tar tcl telnetd tetris time tmux top touch ttyread tuidemo tuyactl udstest uname uptime usbdevkbd usbdevmouse usbinput wc whoami wg\"";
 		["__PROGRAMS_STACK_LIST__"]="\"\"";
 	};
 	["config/app-appset/project/project_flags.h"]={
@@ -1050,6 +1050,7 @@
 		["__ROMFS_COMPRESSION__"]="_YES_";
 		["__ROMFS_DEDUPLICATION__"]="_YES_";
 		["__ROMFS_DIR_MODE__"]="0555";
+		["__ROMFS_EXCLUDE_LIST__"]="\"init-* !init-zl26arm sim README *w5500* allocbench.lua\"";
 		["__ROMFS_FILE_MODE__"]="0444";
 		["__ROMFS_GID__"]="0";
 		["__ROMFS_NAME__"]="\"romfs\"";

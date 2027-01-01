@@ -18,6 +18,8 @@
 #             (make build-sim), skipped by option --no-sim. Units directory of the board in /etc
 #             (option --units of initsys, default /etc/init) is found in the ROMFS directory
 #             (--romfs-dir), other directory has to be selected by option --units of this script.
+#             The directory cannot be excluded from the image (__ROMFS_EXCLUDE_LIST__ of configuration
+#             app-romfs when kernel configuration is app-kernel).
 #
 #         The project is selected by option --project (directory projects/<name>, default
 #         example, PROJECT of environment): kernel configuration config/app-kernel, appset
@@ -39,6 +41,7 @@
 #                            [--no-sim]
 # ==================================================================================================
 import argparse
+import importlib.util
 import os
 import re
 import shlex
@@ -357,6 +360,40 @@ def check_unit_drivers(args, rep):
                       % (name, module, args.bsp or args.config, module.upper()))
 
 
+def check_excluded_units(args, rep):
+    # files of units directory excluded from the image (__ROMFS_EXCLUDE_LIST__, mkfpkg.py -x): configuration
+    # of ROMFS has the name of kernel configuration: app-kernel -> app-romfs
+    rel = os.path.relpath(args.units, args.romfs_dir)
+    if rel.split(os.sep)[0] == os.pardir or not args.config.endswith("kernel"):
+        return
+
+    config = args.config[:-len("kernel")] + "romfs"
+    if args.bsp:
+        flags = read_bsp_flags(args.bsp, os.path.basename(config), "config.h")
+    else:
+        flags = read_flags(os.path.join(config, "config.h"))
+
+    spec = c_string(flags.get("__ROMFS_EXCLUDE_LIST__", '""'))
+    if not spec:
+        return
+
+    tool = os.path.join(WORKSPACE, "kernel", "tools", "mkfpkg.py")
+    loader = importlib.util.spec_from_file_location("mkfpkg", tool)
+    mkfpkg = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(mkfpkg)
+
+    patterns = mkfpkg.parse_exclude_list(spec)
+    files = sorted(name for name in os.listdir(args.units) if os.path.isfile(os.path.join(args.units, name)))
+    excluded = [name for name in files
+                if mkfpkg.is_excluded(os.path.join(rel, name).replace(os.sep, "/"), patterns)]
+
+    if files and len(excluded) == len(files):
+        rep.error("units directory %s is not in the ROMFS image: __ROMFS_EXCLUDE_LIST__ \"%s\"" % (rel, spec))
+    elif excluded:
+        rep.warning("files of units directory %s are not in the ROMFS image (__ROMFS_EXCLUDE_LIST__ \"%s\"): %s"
+                    % (rel, spec, ", ".join(excluded)))
+
+
 def check_units(args, units_dir, rep):
     # directory of the board in /etc is a directory of app-romfs
     if args.units is None:
@@ -374,6 +411,7 @@ def check_units(args, units_dir, rep):
         rep.error("%s: directory not found" % args.units)
         return
 
+    check_excluded_units(args, rep)
     check_unit_drivers(args, rep)
     if args.no_sim:
         return

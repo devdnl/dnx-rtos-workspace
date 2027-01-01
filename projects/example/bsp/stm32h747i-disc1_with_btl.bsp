@@ -1725,6 +1725,7 @@
 		["__ROMFS_COMPRESSION__"]="_NO_";
 		["__ROMFS_DEDUPLICATION__"]="_NO_";
 		["__ROMFS_DIR_MODE__"]="0555";
+		["__ROMFS_EXCLUDE_LIST__"]="\"init-* !init-stm32h747 sim\"";
 		["__ROMFS_FILE_MODE__"]="0444";
 		["__ROMFS_GID__"]="0";
 		["__ROMFS_NAME__"]="\"romfs\"";
