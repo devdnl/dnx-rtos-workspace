@@ -67,9 +67,9 @@ __ROMFS_NAME__="romfs"
 # this:AddWidget("Editline", false, "ROMFS offset address")
 # this:SetToolTip("Start address of ROMFS image in hex file.")
 #--*/
-#define __ROMFS_ADDRESS__ 0x08080000
+#define __ROMFS_ADDRESS__ 0x101F0000
 #/*
-__ROMFS_ADDRESS__=0x08080000
+__ROMFS_ADDRESS__=0x101F0000
 #*/
 
 #/*--
@@ -78,9 +78,9 @@ __ROMFS_ADDRESS__=0x08080000
 #                 "bigger. 0: not checked. The partition is given to the MEMBLOCK driver in initd, "..
 #                 "romfs finds the image by its header and df shows free space of the partition.")
 #--*/
-#define __ROMFS_SIZE__ 0x80000
+#define __ROMFS_SIZE__ 0x10000
 #/*
-__ROMFS_SIZE__=0x80000
+__ROMFS_SIZE__=0x10000
 #*/
 
 #/*--
@@ -144,9 +144,9 @@ __ROMFS_PERMISSIONS__="/shadow:0600"
 #                 "characters are encoded as in URL: %20 space, %21 exclamation mark, %25 percent.\n"..
 #                 "Example (units of one board only): \"init-* !init-board1 README\"")
 #--*/
-#define __ROMFS_EXCLUDE_LIST__ "init-* !init-stm32h747 sim"
+#define __ROMFS_EXCLUDE_LIST__ "init-* !init-rp2350 sim"
 #/*
-__ROMFS_EXCLUDE_LIST__="init-* !init-stm32h747 sim"
+__ROMFS_EXCLUDE_LIST__="init-* !init-rp2350 sim"
 #*/
 
 #/*--

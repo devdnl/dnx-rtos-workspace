@@ -88,9 +88,9 @@ __PROJECT_TOOLCHAIN__=arm-none-eabi-
 # this:AddItem("Raspberry Pi RP23xx (ARM)", "rp23xx")
 # this:AddItem("POSIX simulator (Linux)", "posix")
 #--*/
-#define __CPU_ARCH__ stm32h7
+#define __CPU_ARCH__ rp23xx
 #/*
-__CPU_ARCH__=stm32h7
+__CPU_ARCH__=rp23xx
 #*/
 
 #/*--
@@ -116,7 +116,7 @@ __CPU_FPU_DOUBLE__=_NO_
 # this:AddWidget("Editline", false, "Appset executable address")
 # this:SetToolTip("Start address of application executable section.")
 #--*/
-#define __PROJ_APPSET_TABLE_ADDRESS__ 0x08100000
+#define __PROJ_APPSET_TABLE_ADDRESS__ 0x10100000
 
 #/*--
 # this:AddWidget("Spinbox", 1024, 2147483647, "Appset executable size [B]")
@@ -124,7 +124,7 @@ __CPU_FPU_DOUBLE__=_NO_
 #                 "appset) in bytes. The same value shall be set in the kernel\n"..
 #                 "configuration (size of appsetfs with the main appset).")
 #--*/
-#define __PROJ_APPSET_TABLE_SIZE__ 1048576
+#define __PROJ_APPSET_TABLE_SIZE__ 983040
 
 #/*--
 # this:AddWidget("Editline", false, "Appset RAM address")
@@ -142,7 +142,7 @@ __CPU_FPU_DOUBLE__=_NO_
 #this:AddWidget("Editline", false, "dnx RTOS section address")
 #this:SetToolTip("dnx RTOS section start address.")
 #--*/
-#define __LIBC_DNX_RTOS_ADDRESS__ 0x08000000
+#define __LIBC_DNX_RTOS_ADDRESS__ 0x10000000
 
 #if (__CPU_ARCH__ == stm32f1)
 #define ARCH_stm32f1

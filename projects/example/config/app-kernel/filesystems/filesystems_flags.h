@@ -90,9 +90,9 @@ __ENABLE_PROCFS__=_YES_
 # this:AddExtraWidget("Submenu", "FATFS_CONFIGURE", "fatfs: configure", "filesystems/fatfs_flags.h")
 #--*/
 #include "../filesystems/fatfs_flags.h"
-#define __ENABLE_FATFS__ _YES_
+#define __ENABLE_FATFS__ _NO_
 #/*
-__ENABLE_FATFS__=_YES_
+__ENABLE_FATFS__=_NO_
 #*/
 
 #/*--
@@ -105,9 +105,9 @@ __ENABLE_FATFS__=_YES_
 # this:AddExtraWidget("Submenu", "EEFS_CONFIGURE", "eefs: configure", "filesystems/eefs_flags.h")
 #--*/
 #include "../filesystems/eefs_flags.h"
-#define __ENABLE_EEFS__ _YES_
+#define __ENABLE_EEFS__ _NO_
 #/*
-__ENABLE_EEFS__=_YES_
+__ENABLE_EEFS__=_NO_
 #*/
 
 #/*--
@@ -120,9 +120,9 @@ __ENABLE_EEFS__=_YES_
 # this:AddExtraWidget("Submenu", "EXT4FS_CONFIGURE", "ext4fs: configure", "filesystems/ext4fs_flags.h")
 #--*/
 #include "../filesystems/ext4fs_flags.h"
-#define __ENABLE_EXT4FS__ _YES_
+#define __ENABLE_EXT4FS__ _NO_
 #/*
-__ENABLE_EXT4FS__=_YES_
+__ENABLE_EXT4FS__=_NO_
 #*/
 
 #/*--
@@ -136,9 +136,9 @@ __ENABLE_EXT4FS__=_YES_
 #                 "appsetfs /bin). Programs are started by path or found in the\n"..
 #                 "program search path.")
 #--*/
-#define __ENABLE_APPSETFS__ _YES_
+#define __ENABLE_APPSETFS__ _NO_
 #/*
-__ENABLE_APPSETFS__=_YES_
+__ENABLE_APPSETFS__=_NO_
 #*/
 
 #/*--
@@ -162,9 +162,9 @@ __ENABLE_ROMFS__=_YES_
 # this:AddExtraWidget("Submenu", "FLATFS_CONFIGURE", "flatfs: configure", "filesystems/flatfs_flags.h")
 #--*/
 #include "../filesystems/flatfs_flags.h"
-#define __ENABLE_FLATFS__ _YES_
+#define __ENABLE_FLATFS__ _NO_
 #/*
-__ENABLE_FLATFS__=_YES_
+__ENABLE_FLATFS__=_NO_
 #*/
 
 #/*--

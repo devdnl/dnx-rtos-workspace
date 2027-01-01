@@ -56,7 +56,7 @@ else
     this:SetFlagValue("__USBH_HIGH_SPEED__", "_NO_")
 end
 --*/
-#define __USBH_HIGH_SPEED__ _YES_
+#define __USBH_HIGH_SPEED__ _NO_
 
 /*--
 this:AddWidget("Spinbox", 0, 4, "Number of hubs")
@@ -91,7 +91,7 @@ this:AddWidget("Spinbox", 0, 4, "Number of serial ports")
 this:SetToolTip("CDC-ACM, FTDI, CP210x, CH340/CH341, PL2303.\n"..
                 "0: code of serial ports is not added.")
 --*/
-#define __USBH_SERIAL_PORTS__ 2
+#define __USBH_SERIAL_PORTS__ 0
 
 /*--
 this:AddWidget("Spinbox", 0, 32768, "Receive buffer of serial port")
@@ -99,14 +99,14 @@ this:SetToolTip("Buffer should be a power of 2, "..
                 "at least 512 bytes at high speed, 64 bytes at full speed.\n"..
                 "0: size selected for the microcontroller (STM32F1, RP2040: 256, other: 1024).")
 --*/
-#define __USBH_SERIAL_RX_BUF_SIZE__ 1024
+#define __USBH_SERIAL_RX_BUF_SIZE__ 256
 
 /*--
 this:AddWidget("Spinbox", 0, 32768, "Transmit buffer of serial port")
 this:SetToolTip("Buffer should be a power of 2.\n"..
                 "0: size selected for the microcontroller (STM32F1, RP2040: 256, other: 1024).")
 --*/
-#define __USBH_SERIAL_TX_BUF_SIZE__ 1024
+#define __USBH_SERIAL_TX_BUF_SIZE__ 256
 
 /*--
 this:AddWidget("Spinbox", 0, 8, "Number of HID interfaces (keyboards, mice, gamepads)")
@@ -114,7 +114,7 @@ this:SetToolTip("A keyboard, a mouse or a gamepad has 1 or 2 interfaces, receive
                 "and mouse has up to 3. Recommended value: 4.\n"..
                 "0: code of keyboards, mice and gamepads is not added.")
 --*/
-#define __USBH_HID_INTERFACES__ 4
+#define __USBH_HID_INTERFACES__ 0
 
 #endif /* _USBH_FLAGS_H_ */
 /*==============================================================================

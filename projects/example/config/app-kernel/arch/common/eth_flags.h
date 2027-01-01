@@ -49,13 +49,13 @@ this:SetTitle("Home > Microcontroller > ETH", "The ETH module configuration.")
 this:AddWidget("Spinbox", 3, 256, "Number of RX buffers")
 this:SetToolTip("Each buffer is 1524 bytes long.")
 --*/
-#define __ETH_RXBUFNB__ 48
+#define __ETH_RXBUFNB__ 10
 
 /*--
 this:AddWidget("Spinbox", 2, 256, "Number of Tx buffers")
 this:SetToolTip("Each buffer is 1524 bytes long. STM32H7: number of buffers must be power of 2.")
 --*/
-#define __ETH_TXBUFNB__ 16
+#define __ETH_TXBUFNB__ 4
 
 #define DP83848 0
 #define LAN8700 1
