@@ -25,8 +25,9 @@ The operating system itself lives in the separate
 included here as the `kernel` git submodule. The kernel is licensed under GNU
 GPL version 2: programs using it by system calls (appsets) are not covered by
 the license and drivers and file systems of the drvset partition can be
-proprietary (exception), see `kernel/doc/license.txt`. Applications and
-libraries of the workspace use the MIT license (see [Licenses](#licenses)).
+proprietary (exception), see `kernel/LICENSES/LicenseRef-dnx-RTOS.txt`.
+Applications and libraries of the workspace use the MIT license (see
+[Licenses](#licenses)).
 
 ### Main components
 A complete firmware image built in this workspace consists of up to three
@@ -40,14 +41,20 @@ partition:
 - **application set (appset)** – collection of programs and libraries that run on
   top of the kernel. The appset is linked as a separate image and the kernel finds
   programs through the appset table placed at a configured flash address (or it is
-  linked with the kernel to one image, see [Appset modes](#appset-modes)). There are
-  two appsets in the example project of the workspace (`projects/example`):
+  linked with the kernel to one image, see [Appset modes](#appset-modes)). Appsets
+  of the example project of the workspace (`projects/example`):
   - `appset/app` – regular application set (shell, system tools, servers, etc.),
-  - `appset/btl` – boot loader application set (`bootloader` program).
+  - `appset/btl` – boot loader application set (`bootloader` program),
+  - `appset/mini` – single program used by the test of the appset mode 2.
 - **romfs** – read-only file system image (`app-romfs`) created from the
   `romfs/app` directory of the project at build time. It is a simple way to deliver
   configuration files, scripts, web pages or graphics from the PC to the
   microcontroller.
+
+Optionally, drivers and file systems can be built separately from the kernel and
+placed in their own flash partition (**drvset**, `make build-app-drvset`, e.g.
+drivers of a hardware vendor delivered without sources), see
+`tools/drvset/README.md`.
 
 Because the parts are independent, it is possible to rebuild and flash only the
 part that was changed, e.g. only the appset during application development.
@@ -55,20 +62,26 @@ part that was changed, e.g. only the appset during application development.
 ### Kernel features
 - Unix-like architecture: device files in `/dev`, VFS, mount points, pipes,
   standard streams, multiple program instances,
+- optional users and file permissions (as in Unix systems),
 - interrupts are not masked by the system (the FreeRTOS feature),
 - dynamic memory allocation with simple garbage collector for programs,
 - modular driver layer; drivers are initialized at runtime (`driver_init()`,
   `modprobe`),
 - supported CPU families: STM32F1, STM32F3, STM32F4, STM32F7, STM32H7,
   Raspberry Pi RP2040 (Cortex-M0+), RP2350 (Cortex-M33) and PC (Linux POSIX simulator, x86),
-- drivers: GPIO, UART/TTY, SPI, I2C, CAN, ADC, PWM, DMA, RTC, WDG, CRC, SDMMC,
-  SD over SPI, QSPI, ETH, ENC28J60, USB device and host, LTDC, DCI, external
-  memory controller, I2C/SPI EEPROM, NVM, partitions, memory block, loop, sound,
-  DHT11, encoder timer, zero/urandom, host disk (simulator) and others,
+- drivers: GPIO, UART/TTY, SPI, I2C, CAN, ADC, PWM, DMA, RTC, WDG, CRC, IRQ,
+  SDMMC, SD over SPI, QSPI, ETH, ENC28J60, W5500, USB device and host, LTDC,
+  DCI, external memory controller, software I2C and SPI on GPIO pins, UARTs
+  MAX3107/3108/3109, 1-Wire, I2C/SPI EEPROM, NOR flash, NVM, partitions (GPT,
+  MBR), encrypted volumes (LUKS1), cryptography (`/dev/crypto`), memory block,
+  loop, sound, DHT11, encoder timer, zero/null, urandom, host disk (simulator)
+  and others (table of drivers and architectures: `kernel/README.md`),
 - file systems: ramfs, procfs, romfs, FAT/exFAT (fatfs), EXT2/3/4 (ext4fs),
-  eefs (EEPROM file system), flatfs, hostfs (host directory, simulator), owfs
-  (1-Wire devices, e.g. temperature of DS18B20 sensors),
-- network: TCP/IP (inet: lwIP or hardware sockets of a network chip, e.g. W5500), CAN network (cannet), simple IPC (sipc),
+  eefs (EEPROM file system), flatfs, appsetfs (programs of appsets), hostfs
+  (host directory, simulator), owfs (1-Wire devices, e.g. temperature of DS18B20
+  sensors),
+- network: TCP/IP (inet: lwIP or hardware sockets of a network chip, e.g.
+  W5500), WireGuard VPN, CAN network (cannet), simple serial protocol (sipc),
   Unix domain sockets (uds: socket files with permissions and abstract names).
 
 The minimal hardware requirements are about 64 KiB of flash and 20 KiB of RAM,
@@ -79,47 +92,73 @@ The application appset of the example project (`projects/example/appset/app`) co
 reference set of programs, e.g.:
 
 - shell and terminal: `dsh`, `login`, `tmux`, `more`, `ed` (line editor),
-- full-screen (TUI) programs: `nano` (text editor), `mc` (file manager),
-  `dialog` (dialog boxes from scripts), `tuidemo`,
-- file tools: `ls`, `cat`, `cp`, `rm`, `mkdir`, `touch`, `chmod`, `dd`, `grep`,
-  `hexdump`, `md5sum`, `echo`, `mount`, `umount`, `df`, `sync`, `mkfifo`,
-  `mknod`,
-- storage: `mkext` (ext2/ext3/ext4 formatter without library, e.g. `mkext -e 4
-  -j -i /dev/sd0p2`), `mkeefs`, `mkflatfs` (file system formatters), `fdisk`
-  (GPT and MBR partition table editor, e.g. `fdisk -g -n 0::+64M -c 1:boot
-  -n 0:: -c 2:data /dev/sd0`), `cryptsetup` (encrypted volumes LUKS1 of CRYPT
-  driver, actions and options of Linux cryptsetup, e.g. `cryptsetup open
-  /dev/sd0p2 data` and `mount /dev/mapper/data ...`; `cryptsetup benchmark`
-  shows functions done by hardware; guide: `guide/crypt.md`), `storinit`
-  (storage initialization), `iostat` (block device statistics), `fsbench`
-  (file system performance of directory, e.g. `fsbench -D /dev/sda1 /mnt`),
-- system tools: `initd`, `siminit`, `top`, `free`, `memmon`, `dmesg`, `lsmod`,
-  `modprobe`, `uptime`, `uname`, `date`, `dstd` (daylight saving
-  time), `time`, `perf`, `reboot`, `shutdown`, `licenses` (prints the licenses file of the build),
+- full-screen (TUI) programs: `nano` (text editor), `hexed` (hexadecimal
+  editor), `mc` (file manager), `dialog` (dialog boxes from scripts),
+  `tuidemo`, games: `breakout`, `invaders`, `snake`, `tetris`,
+- file tools: `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `chmod`, `chown`,
+  `dd`, `find`, `grep`, `head`, `tail`, `wc`, `hexdump`, `md5sum`, `sha256sum`,
+  `echo`, `mkfifo`, `mknod`,
+- archives and transfer of files: `tar` (also `.tar.gz`, e.g. export of a whole
+  directory), `gzip`, `rb` and `sb` (YMODEM/XMODEM by terminal or serial port),
+- storage: `mount`, `umount`, `df`, `sync`, `mkext` (ext2/ext3/ext4 formatter
+  without library, e.g. `mkext -e 4 -j -i /dev/sd0p2`), `mkeefs`, `mkflatfs`
+  (file system formatters), `fdisk` (GPT and MBR partition table editor, e.g.
+  `fdisk -g -n 0::+64M -c 1:boot -n 0:: -c 2:data /dev/sd0`), `cryptsetup`
+  (encrypted volumes LUKS1 of CRYPT driver, actions and options of Linux
+  cryptsetup, e.g. `cryptsetup open /dev/sd0p2 data` and `mount
+  /dev/mapper/data ...`; `cryptsetup benchmark` shows functions done by
+  hardware; guide: `guide/crypt.md`), `storinit` (storage initialization),
+  `iostat` (block device statistics), `fsbench` (file system performance of
+  directory, e.g. `fsbench -D /dev/sda1 /mnt`),
+- start of the system and services: `initsys` (service manager: drivers, mounts
+  and services described by unit files, see
+  `packages/dnx/apps/initsys/README.md`), `initctl` (its control, e.g. `initctl
+  status`), `initd`, `siminit`, `crond` and `crontab` (scheduled commands),
+  `syslogd`, `logger` and `logread` (system log in a file, remote server),
+- system tools: `top`, `ps`, `kill`, `free`, `memmon`, `dmesg`, `irqstat`
+  (interrupt statistics), `lsmod`, `modprobe`, `uptime`, `uname`, `date`, `dstd`
+  (daylight saving time), `time`, `reboot`, `shutdown`, `licenses` (prints the
+  licenses file of the build),
+- hardware tools: `i2cdetect`, `i2cget`, `i2cset`, `spitool`, `gpioget`,
+  `gpioset`, `owscan` (1-Wire devices), `flashtool` (flash memory: read, write,
+  verify, erase, CRC), `memtest` (RAM, SDRAM),
 - network: `ifconfig`, `netmgr`, `wg` (WireGuard: keys and status, guide:
-  `guide/wireguard.md`), `ping`, `ethstat`, `canstat`, `httpsrv` (HTTP
-  server with Lua scripting), `ftpd`, `telnetd`, `sntpd`, `mqtt_broker`
+  `guide/wireguard.md`), `ping`, `nc` (TCP/UDP client and server), `ethstat`,
+  `httpsrv` (HTTP server with Lua scripting), `ftpd`, `telnetd`, `sntpd`,
+  `mdnsd` (mDNS responder, name `<host>.local`), `mqtt_broker`, `mqtt_pub`,
+  `mqtt_sub`, `tuyactl` (Tuya devices in the local network)
   (`telnetd`, `ftpd`, `mqtt_broker` and `login` accept accounts of the
   `passwd`/`shadow` files managed by `passwd`, see `packages/dnx/libs/auth/auth.h`;
   lines of the default files can be created on PC by `tools/mkpasswd.py`),
+- CAN: `candump`, `cansend` (format of can-utils), `canstat`,
 - firmware: `fwcrypt` (verifies and decrypts files encrypted and signed on PC by
   `tools/fwcrypt.py`: AES-256-CTR, Ed25519 signature of the encrypted file;
-  library `packages/dnx/libs/fwcrypt` for own update programs and bootloaders),
+  library `packages/dnx/libs/fwcrypt` for own update programs and bootloaders;
+  guide: `guide/fwcrypt.md`),
 - users: `su`, `sudo`, `id`, `whoami`, `chown`, `chmod`, `passwd` (optional users and
   file permissions: kernel `__OS_ENABLE_PERMISSIONS__`, libc
   `__LIBC_PERMISSIONS_ENABLE__`),
 - interpreters: `lua`, `luac`, `tcl`,
 - tests: `fstest` (file systems), `cryptotest` (`/dev/crypto`: known answers,
-  `-b` speed), `udstest` (Unix domain sockets), `inettest`
-  (TCP/IP), `keytest` and `ttyread` (terminal), `perf` (performance
-  measurements and stress tests, e.g. `perf -b stdio` compares buffered and
-  unbuffered file streams),
-- USB: `usbinput` (events of USB keyboard, mouse and gamepad, USBH driver),
-- examples: `usbdevmouse` (USB mouse, HID interface of the USBD driver).
+  `-b` speed), `udstest` (Unix domain sockets), `inettest` (TCP/IP), `dmatest`
+  (DMA), `i2ctest` (I2C master and slave, two connected buses), `keytest` and
+  `ttyread` (terminal), `perf` (performance measurements and stress tests, e.g.
+  `perf -b stdio` compares buffered and unbuffered file streams),
+- USB (guide: `guide/usb.md`): `usbinput` (events of USB keyboard, mouse and
+  gamepad, USBH driver), examples `usbdevmouse` and `usbdevkbd` (USB mouse and
+  keyboard, HID interface of the USBD driver).
 
-The `initd` program is started by the kernel as the first process and is
-responsible for initializing drivers, mounting file systems and starting the
-user programs (in the simulator the `siminit` program is used instead).
+The first process started by the kernel (`__OS_INIT_PROG__` of the kernel
+configuration) is responsible for initializing drivers, mounting file systems
+and starting the user programs. It is:
+- `initsys` – service manager, the same program for all boards: drivers needed by
+  the console and the ROMFS partition are given by its arguments in
+  `__OS_INIT_PROG__`, the rest is described by unit files of the ROMFS image
+  (e.g. `romfs/app/init-stm32h747`). `make initcheck-app` checks this
+  configuration on PC,
+- `initd` – program with the start sequence written in C, specific to the appset
+  (BSP `stm32f746g-disco`),
+- `siminit` – the program used in the simulator.
 
 Programs and libraries shared by appsets and projects are packages placed in
 `packages/<source>/apps/<name>/` (programs) and `packages/<source>/libs/<name>/`
@@ -136,7 +175,7 @@ with `Makefile.in` (`initd`, `siminit`, `bootloader`, `PROG_ROOT_<NAME>` is
 set by the build). All programs of the appset are built except programs listed
 in `__PROGRAMS_EXCLUDE_LIST__` of the appset configuration
 (`config/<appset>/programs/programs_flags.h` of the project).
-Stack depth of programs (main thread or all threads) is changed by
+Stack size of programs (main thread or all threads) is changed by
 `__PROGRAMS_STACK_LIST__` of the same file, see [tools/appset/README.md](tools/appset/README.md).
 
 Packages are added to and removed from an appset by
@@ -170,7 +209,10 @@ the same way by `tools/romfs` from the directory with files of the image (`romfs
 Files that are not needed on a board (e.g. units of other boards) are excluded by
 `__ROMFS_EXCLUDE_LIST__` of the ROMFS configuration, e.g. `init-* !init-rp2040 sim`: the last
 matching pattern decides, `!` adds files again, so a new directory `init-<board>` does not make
-images of other boards bigger.
+images of other boards bigger. The same configuration selects compression of files
+(`__ROMFS_COMPRESSION__`), identical files stored once (`__ROMFS_DEDUPLICATION__`),
+owner and permissions of files (e.g. `__ROMFS_PERMISSIONS__ "/shadow:0600"`) and the
+partition size checked by the build (`__ROMFS_SIZE__`).
 
 Programs of the main appset (`__PROJ_APPSET_TABLE_ADDRESS__`) are started by
 name. More appsets can be programmed in other flash partitions (linked for
@@ -182,13 +224,13 @@ modprobe -i MEMBLOCK 1 0 /dev/appset1 -c memory_address=0x08100000,block_size=52
 mount /dev/appset1 appsetfs /opt/progs
 ls /opt/progs
 /opt/progs/heating
-mount - appsetfs /bin        # programs of the main appset as files (done by initd)
+mount - appsetfs /bin        # programs of the main appset as files (done by initsys, initd)
 ```
 A program is started by path, or by name when it is not found in the main
 appset and the kernel finds it in a directory of the program search path
 (`__OS_PROGRAM_PATH__`, e.g. `"/bin:/opt/progs"`; programs read it by
 `confstr(_CS_PATH)`, `dsh` completes program names from these directories,
-`/bin` is the main appset mounted by `initd`). Program files are
+`/bin` is the main appset mounted by `initsys` and `initd`). Program files are
 empty, read-only and executable. The appset can be unmounted when none of its
 programs is running (`EBUSY` otherwise) and the same appset cannot be mounted
 twice. `df` shows the partition size (memory region of the `MEMBLOCK` device,
@@ -246,8 +288,10 @@ and `stderr` unbuffered, `setvbuf()` selects other mode), `lua`, `zlib`,
 `luadnx` (Lua bindings to dnx RTOS services), `fastlz`, `libmqtt`,
 `http-parser`, `http-multipart-parser`, `fpkg`, `bs` (binary serialization),
 `conf_parser`, `libtui` (text user interface), `llist`, `tinyexpr`, `utcl`,
-`crc`, `chsum`, `md5`, `sha1`, `sha256` and `auth` (user authentication:
-`passwd`/`shadow` files with PBKDF2-SHA256 hashes, limit of failed logins). Libraries are attached to particular appset by
+`crc`, `chsum`, `md5`, `sha1`, `sha256`, `fwcrypt` (encrypted and signed
+firmware files), `tuya` (local protocol of Tuya devices) and `auth` (user
+authentication: `passwd`/`shadow` files with PBKDF2-SHA256 hashes, limit of
+failed logins). Libraries are attached to particular appset by
 makefiles placed in `<appset>/libs` (`<name>.mk`: `LIB_ROOT_<NAME> = $(PACKAGES)/<source>/libs/` and
 `include $(PACKAGES)/<source>/libs/<name>/Makefile.in`), local libraries of the appset are
 directories with `Makefile.in` (e.g. `projects/example/appset/app/libs/liblocal`).
@@ -257,9 +301,10 @@ Configuration of a project for a selected board is stored in a single BSP file
 (`bsp/*.bsp` of the project, keys are paths of its configuration directories
 `config/<name>/...`). BSPs of the example project (`projects/example/bsp`):
 
+- `stm32h747i-disc1.bsp` – STM32H747I-DISCO board, default configuration of the
+  project (`config/app-*`), started by `initsys` (units: `romfs/app/init-stm32h747`),
+- `stm32h747i-disc1_with_btl.bsp` – the same board and units with boot loader,
 - `stm32f746g-disco.bsp` – STM32F746G-DISCO board,
-- `stm32h747i-disc1.bsp` – STM32H747I-DISCO board,
-- `stm32h747i-disc1_with_btl.bsp` – STM32H747I-DISCO board with boot loader,
 - `rp2040.bsp` – Raspberry Pi Pico (RP2040): console on UART0 (GP0 TX, GP1 RX, 460800 bps), started by
   `initsys` (units: `romfs/app/init-rp2040`), SPI0 (`/dev/spi_sd`: GP16 MISO, GP17 CS, GP18 SCK,
   GP19 MOSI) with optional SD card (`initctl start mnt`; FAT, ext4, flatfs),
@@ -272,12 +317,13 @@ Configuration of a project for a selected board is stored in a single BSP file
   the pin to about 2.2 V (errata RP2350-E9),
 - `zl26arm.bsp` – KAMAMI ZL26ARM (STM32F107VC): console on USB serial port (`/dev/ttyACM0`),
   Ethernet (started by hand: `initctl start netmgr`, RAM is too small for network and shell),
-  microSD over SPI; programs linked with the kernel (appset mode 1, 256 KB flash),
+  microSD over SPI; programs linked with the kernel (appset mode 1, 256 KiB flash),
 - `posix-sim.bsp` – POSIX simulator (`config/sim-*`).
 
 ### Workspace structure
 - `guide` – user guides of features spanning the kernel, programs and PC tools
-  (encrypted volumes, encrypted firmware files; see `guide/README.md`),
+  (encrypted volumes, encrypted firmware files, USB, WireGuard; see
+  `guide/README.md`),
 - `packages/dnx/apps` – programs of dnx RTOS shared between appsets and projects,
 - `packages/dnx/libs` – libraries of dnx RTOS shared between appsets and projects,
 - `packages/<source>` – own packages of projects (`apps/`, `libs/`),
@@ -291,12 +337,11 @@ Configuration of a project for a selected board is stored in a single BSP file
   board panel, see `sim-env/README.md`),
 - `tools` – workspace tools: the core of the Makefile (`tools/workspace.mk`;
   targets of partitions are in the projects, e.g. `projects/example/target_*.mk`),
-  build bases of appsets
-  (`tools/appset`) and romfs (`tools/romfs`) with their default
-  configurations, helper scripts (BSP import/export, flashing, OpenOCD,
-  terminal, linker script generator, Docker image, simulator tests
-  `simtest.py`, board panel `simpanel.py`), updated with the workspace (see
-  `tools/README.md`),
+  build bases of appsets (`tools/appset`) and romfs (`tools/romfs`) with their
+  default configurations and of drvset (`tools/drvset`), helper scripts (BSP
+  import/export, flashing, OpenOCD, terminal, linker script generator, Docker
+  image, simulator tests `simtest.py`, tests on real boards `hiltest.py`, board
+  panel `simpanel.py`), updated with the workspace (see `tools/README.md`),
 - `utils` – scripts and tools of the user project (not changed by the
   workspace), optionally with own `AGENTS.md`,
 - `build` – outputs of projects (`build/<project>/`: binaries and build
@@ -322,6 +367,7 @@ document, e.g. `config/app-kernel`, are relative to it):
   (`libs/`), e.g. `appset/app`, `appset/btl`,
 - `romfs/<name>/` – content of romfs images, e.g. `romfs/app`,
 - `dist/` – files added to the application FPKG update package,
+- `drvset/` – drivers and file systems of the drvset partition (optional),
 - `bsp/` – board support packages of the project,
 - `AGENTS.md` – rules of the project for AI coding agents (optional), a
   supplement to the main `AGENTS.md`, which belongs to the workspace and is
@@ -378,13 +424,14 @@ workspace (the top-level `Makefile` of the workspace includes `project.mk` of
 the selected project, `PROJECT_DIR` is its directory): macros (`build_kernel`,
 `build_appset`, `build_sim_kernel`, `build_sim_appset`, `build_romfs`,
 `build_drvset`, `check_drvset`, `merge_hex`, `dist_files`, `dist_pack`,
-`licenses_report`, `install_hex`, `config_*`, ...), `help`, `clean`,
-`test-drvset`. Targets of the partitions belong to the project, they are
-defined by the macros of the core. The reference project `example` has them in
-files included by its `project.mk`:
+`licenses_report`, `install_hex`, `config_*`, `edit_appset`, ...), `help`,
+`clean`, `workspace-sync`, `test-drvset`. Targets of the partitions belong to
+the project, they are defined by the macros of the core. The reference project
+`example` has them in files included by its `project.mk`:
 - `projects/example/target_app.mk` – application (`app-kernel`, `app-appset`,
   `app-romfs`, update package from `dist`, drvset partition):
-  `build-app*`, `install-app*`, `config-app-*`, `initcheck-app`, `appset-rungens`; directories
+  `build-app*`, `clean-app-appset`, `install-app*`, `config-app-*`, `edit-app-appset`,
+  `initcheck-app`, `appset-rungens`; directories
   `APP_APPSET_DIR`, `APP_ROMFS_DIR`, `APP_DIST_DIR`, `DRVSET_DIR`, configuration names
   `APP_KERNEL_CONFIG`, `APP_APPSET_CONFIG`, `APP_ROMFS_CONFIG`,
 - `projects/example/target_btl.mk` – boot loader (`btl-kernel`, `btl-appset`):
@@ -394,10 +441,10 @@ files included by its `project.mk`:
   `install`,
 - `projects/example/target_sim.mk` – POSIX simulator (`sim-kernel`, `sim-appset`,
   `sim-romfs`, other appsets `SIM_APPSETS`, drvset partition
-  `SIM_DRVSET_DIR`): `build-sim*`, `run-sim`, `run-sim-example`,
-  `config-sim-*`; directories `SIM_APPSET_DIR`, `SIM_ROMFS_DIR`,
-- `projects/example/target_test_sim.mk` – tests in the simulator: `test-sim` (needs
-  `target_sim.mk`).
+  `SIM_DRVSET_DIR`): `build-sim*`, `run-sim`, `run-sim-example`, `attach-sim`,
+  `config-sim-*`, `edit-sim-appset`; directories `SIM_APPSET_DIR`, `SIM_ROMFS_DIR`,
+- `projects/example/target_test_sim.mk` – tests in the simulator: `test-sim`,
+  `test-sim-mini`, `test-sim-inethw` (needs `target_sim.mk`).
 
 A new project copies the files of `projects/example` it needs (e.g.
 `project.mk` and `target_app.mk`, the project `hil` has its own copy of
@@ -435,10 +482,13 @@ before `include` (names of simulator configurations `SIM_KERNEL_CONFIG`,
 outputs of all projects, copies of HIL tests `build/hil-run/` and their logs
 `build/hil-logs/`). Configurations are `$(CONFIG_ROOT)/<config>` (default
 `$(PROJECT_DIR)/config`), outputs are in `$(TARGET_DIR_NAME)` (default
-`build/$(PROJECT)`). Macros: `build_kernel <config>`, `build_appset <appset directory>
-<config> <board name> <project options>`, `build_sim_kernel <config>`, `build_sim_appset <appset directory>
-<config directory> <build name> <program table symbol>`, `build_romfs
-<directory> <config>`, `initcheck <kernel config> <appset directory> <romfs directory>`
+`build/$(PROJECT)`). Macros (details in comments of `tools/workspace.mk`):
+`build_kernel <config>`, `build_appset <appset directory> <config> <board name>
+<project options>`, `build_sim_kernel <config>`, `build_sim_appset <appset
+directory> <config directory> <build name> <program table symbol>` (more
+arguments of these four macros are needed only by [appset modes](#appset-modes)
+1 and 2), `build_romfs <directory> <config>`, `project_make <project> <targets>
+<variables>`, `initcheck <kernel config> <appset directory> <romfs directory>`
 (check of the start configuration of initsys by `tools/initcheck.py`),
 `build_drvset <drvset directory> <kernel config> <drvset config> <build name>`,
 `check_drvset <drvset directory> <kernel config> <drvset config> <build name>
@@ -448,7 +498,8 @@ name>` (update package `$(PROJECT)-<name>.fpkg` from
 `$(TARGET_DIR_NAME)/<name>-dist`), `licenses_report <output name> <title> <files
 lists> <appset directories>`, `clean_kernel`, `clean_appset <config>`,
 `clean_romfs <config>`, `install_hex <file in build directory>`,
-`config_kernel|config_appset|config_romfs <config>`.
+`config_kernel|config_appset|config_romfs|config_drvset <config>`,
+`edit_appset <appset directory>`.
 
 ## Getting started
 
@@ -465,8 +516,9 @@ git submodule update --init
 
 ### Build environment
 The recommended way is to use the prepared Docker image that contains all needed
-tools (ARM GCC toolchain, i686 musl toolchain for the simulator, OpenOCD,
-srecord, Python, Lua, dialog, minicom, dosfstools, e2fsprogs, etc.):
+tools (GNU Arm Embedded toolchain 10.3-2021.10, i686 musl toolchain for the
+simulator, OpenOCD, srecord, Python, Lua, dialog, minicom, dosfstools, e2fsprogs,
+cryptsetup, gdb, clang-format, StyLua, etc.):
 ```
 cd tools
 ./build_docker_image.py
@@ -575,7 +627,10 @@ make config-app-appset
 make config-app-romfs
 make config-btl-kernel
 make config-btl-appset
+make config-sim-kernel      # simulator, also config-sim-appset, config-sim-romfs
 ```
+Programs and libraries of appsets are selected by `make edit-app-appset`,
+`edit-btl-appset` and `edit-sim-appset` (see [Application set](#application-set)).
 
 A configuration can include own definitions of the project: optional file
 `project_config.h` in the configuration directory (`config/<name>/`) is
@@ -645,13 +700,15 @@ the system), and printed by program `licenses` (`licenses [file] | more`).
 ### Flash
 Start OpenOCD (target is selected according to the kernel configuration
 `config/app-kernel` of the project `PROJECT`, other configuration as argument)
-and then install selected image:
+and then install selected image. ST-LINK is used for STM32 microcontrollers, a
+CMSIS-DAP probe (e.g. Raspberry Pi Debug Probe) for RP2040 and RP2350:
 ```
 ./tools/runocd.sh       # in separate terminal
 make install-app        # or: install, install-btl, install-app-kernel,
                         #     install-app-appset, install-app-romfs
 ```
-The system terminal can be opened by `./tools/terminal.sh [/dev/ttyUSBx]`.
+The system terminal can be opened by `./tools/terminal.sh [/dev/ttyUSBx]`
+(minicom or screen, 460800 bps).
 
 ### POSIX simulator (Linux)
 dnx RTOS can be started on PC as a Linux program (FreeRTOS POSIX port, 32-bit
@@ -699,9 +756,9 @@ in the Docker image on x86_64 hosts) as a static executable, so it can be
 started also outside the container. Program options:
 ```
 build/example/dnx-sim [--ram <KiB>] [--disk <n>=<file>[:ro]] [--hostfs <name>=<dir>]
-              [--uart <n>=pty[:<link>]|<device>] [--tap <name>]
+              [--uart <n>=pty[:<link>]|<device>|board|stdio] [--tap <name>]
               [--usbip [<ip>:]<port>] [--usbip-attach [<ip>:]<port>[/<busid>]]
-              [--board <script> [--panel <socket>]] [--uptime <ms>]
+              [--board <script> [--panel <socket>]] [--drvset <file>] [--uptime <ms>]
 make run-sim SIM_OPTS="--hostfs host=."
 ```
 - `--ram` sets size of RAM (in KiB),
@@ -713,8 +770,9 @@ make run-sim SIM_OPTS="--hostfs host=."
   `/dev/sdX1`.., named GPT partitions as `/dev/sdX-<name>`, FAT and ext4
   file systems are mounted in `/mnt/sdXn` (disk without
   partition table: `/mnt/sdX1`), e.g. `--disk 1=sd.img`; other file systems can be mounted
-  manually, e.g. `mount /dev/sdb1 flatfs /mnt/flatfs`; disks 4..7 are not
-  initialized by `siminit`, the driver can emulate hardware constraints of
+  manually, e.g. `mount /dev/sdb1 flatfs /mnt/flatfs`; disks 4..9 are not
+  initialized by `siminit` (a disk can be also the card of the `SDMMC` driver: key
+  `host_disk`), the driver can emulate hardware constraints of
   block devices, e.g. `modprobe -i HOSTDISK 4 0 /dev/blk -c
   block_size=512,buffer_align=32` (the kernel block layer splits unaligned
   requests and uses bounce buffers),
@@ -723,14 +781,17 @@ make run-sim SIM_OPTS="--hostfs host=."
   `host://<name>[/subdir]`, e.g. `mount host://www hostfs /mnt/www`,
   `mount host://www/sub/dir hostfs /mnt ro`; `siminit` mounts directory `host`
   in `/host`,
-- `--uart` connects `UART<n>` (`/dev/ttyS<n>`, n = 0..3) to the new pseudo
+- `--uart` connects `UART<n>` (`/dev/ttyS<n>`, n = 0..15) to the new pseudo
   terminal (its path is printed at start, optional `<link>` is a symbolic link
   to it, e.g. `--uart 1=pty:/tmp/ttyDNX1`, then `picocom /tmp/ttyDNX1`) or to
   the host serial port (e.g. `--uart 2=/dev/ttyUSB0`, baud rate, parity and
   stop bits are configured by UART `ioctl()`); not connected UART drops
   transmitted data (also when PTY is not opened by any program); the
   simulator terminal is connected to `UART0` (`/dev/ttyS0`) by default,
-  `--uart 0=pty` moves the system console to PTY,
+  `--uart 0=pty` moves the system console to PTY, `--uart <n>=stdio` connects
+  the simulator terminal to other UART, `--uart <n>=board` connects the UART to
+  the board model (UARTs not selected by this option can be used by the model
+  too),
 - `--usbip` makes the USB device of the system (`USBD` driver) available by the
   USB/IP protocol (TCP, default address 127.0.0.1). Linux connects it as an
   ordinary USB device, e.g. for simulator option `--usbip 3240`:
@@ -757,8 +818,8 @@ make run-sim SIM_OPTS="--hostfs host=."
   ```
 
 - `--tap` connects the `ETH` driver (`/dev/eth`) to the host TAP interface,
-  `siminit` starts `netmgr` with `/etc/netmgr.conf` (static address
-  192.168.77.2/24, gateway 192.168.77.1, file `romfs/app/netmgr.conf`;
+  `siminit` starts `netmgr` with `/etc/sim/netmgr.conf` (static address
+  192.168.77.2/24, gateway 192.168.77.1, file `romfs/app/sim/netmgr.conf`;
   additional networks are defined by sections `[interface:<name>]` and
   `[IP:<name>]`, e.g. `inet1` on W5500 of the test board),
 - `--board` loads the board model – Lua script which describes hardware
@@ -774,6 +835,9 @@ make run-sim SIM_OPTS="--hostfs host=."
   e.g. `make run-sim PANEL=1 SIM_OPTS="--board sim-env/boards/example.lua"`
   and `http://localhost:8080`; pages are defined in `sim-env/panel/` and
   `projects/<name>/sim-env/panel/` (see `sim-env/README.md`),
+- `--drvset` connects the image of the drvset partition (`make build-sim-drvset`,
+  `build/example/sim-drvset.bin`), its drivers and file systems are registered at
+  start, see `tools/drvset/README.md`,
 - `--uptime` sets the initial system time (uptime) in milliseconds, e.g.
   `--uptime 4294900000` starts about 1 minute before 32-bit millisecond
   counters wrap (2^32 ms = 49.7 days: lwIP time, timeouts of programs stored in
@@ -834,8 +898,9 @@ raw sockets do not know TTL of received packets (`ping` prints `ttl=0`).
 In the simulator this stack can use sockets of the host (driver `HOSTNET`), so
 neither the chip nor TAP interface is needed:
 ```
-make run-sim KERNEL_FLAGS="__ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_"
+make run-sim KERNEL_FLAGS="__ENABLE_TCPIP_HW_SOCKETS__=_YES_ __ENABLE_HOSTNET__=_YES_ __ENABLE_WIREGUARD__=_NO_"
 ```
+(WireGuard of the simulator configuration needs lwIP, so it is disabled.)
 Ports of the system are available on 127.0.0.1 of the host increased by 10000
 (e.g. telnet 10023). `KERNEL_FLAGS` changes flags only for this build. Tests:
 `make test-sim-inethw`.
@@ -891,13 +956,18 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `licenses: file and SBOM` | program `licenses` prints the licenses file of the build (`build/example/sim-licenses.txt.gz` in `/host`: components, license texts), `build/example/sim.spdx` has all fields of packages and texts of `LicenseRef-*` licenses |
 | `devcfg: config strings` | driver configuration strings (`sim-env/tests/devcfg.lua`, `modprobe -c`): PART, FBRIDGE, UART, MEMBLOCK, invalid values |
 | `devcfg: uart termios` | UART:1 configured in dnx (baud rate, stop bits) is checked on the host pseudo terminal |
+| `kernel: CPU load` | CPU load of idle system, of one process and of processes shorter than 1 second, averages (`sim-env/tests/cpuload.lua`) |
 | `board: gpio`    | GPIO test (`sim-env/tests/gpio.lua`) with board model `sim-env/boards/test.lua` |
 | `board: i2c`     | I2C test (`sim-env/tests/i2c.lua`): EEPROM, PCF8574, LM75 models, not connected device |
 | `board: softi2c` | SOFTI2C driver (I2C master on GPIO pins), levels of pins decoded by the board (`sim-env/tests/softi2c.lua`): 7-bit and 10-bit addresses, repeated START, NACK, EEPROM, I2CEE on SOFTI2C, `i2cdetect`, clock stretching and its timeout, recovery of bus, frequency |
 | `board: softspi` | SOFTSPI driver (SPI master on GPIO pins), levels of pins decoded by the board (`sim-env/tests/softspi.lua`): modes 0..3, bit order, CS active high, full duplex, bus without MISO, SPIEE and SDSPI on SOFTSPI, frequency |
 | `board: i2cee`   | I2CEE driver and eefs on 24C256 model (`sim-env/tests/i2cee.lua`) |
+| `board: ds2482` | DS2482-100 and DS18B20 models on I2C:0, 1-Wire protocol implemented by the test (`sim-env/tests/ds2482.lua`): SEARCH ROM and ALARM SEARCH, conversion, parasite power with strong pull-up, hot-plug, CRC errors, shorted line |
+| `board: pn532` | PN532 NFC controller model on I2C:0 with simulated cards (`sim-env/tests/pn532.lua`): frames, commands, MIFARE Classic (authentication, read, write, value blocks, access bits) and Ultralight, card removal, faults |
 | `board: spi`     | SPI test (`sim-env/tests/spi.lua`): CS selection, bit order, mode, 74HC595 |
 | `board: spiee`   | SPIEE driver and eefs on 25LC256 model (`sim-env/tests/spiee.lua`) |
+| `board: mcp23s17` | two MCP23S17 models with one CS on SPI:2 (`sim-env/tests/mcp23s17.lua`, `dnx.spi`): hardware addresses, inputs and outputs, pull-ups, sequential and byte mode, interrupts, RESET pin |
+| `board: uart`    | UARTs connected to board models (`sim-env/tests/uart.lua`): echo, transmission time, frame format, NMEA GPS model (sentences, PMTK commands, change of baud rate) |
 | `board: max310x` | MAX310X driver on MAX3107/3108/3109 models (SPI, I2C, two UARTs of MAX3109): loopback, buffers of driver, serial lines to UARTs, baud rates, flow control, invalid configuration, chip detection, IRQ pins, release (`sim-env/tests/max310x.lua`) |
 | `board: dac5571` | DAC5571 models on I2C:2 (`sim-env/tests/dac5571.lua`): output voltage, read back, fast update by more pairs of bytes, single byte ignored, power-down modes, broadcast address 0x48 |
 | `board: ads8332` | ADS8332 model on SPI:4 (`sim-env/tests/ads8332.lua`, `dnx.spi`): first frame after reset, manual channel select and CONVST, CFR read/write, INT polarity, auto trigger, auto channel select with TAG, DAC5571 outputs on channels 6 and 7, daisy chain, nap and deep power-down, software reset, SPI mode 2 |
@@ -913,6 +983,13 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `board: onewire` | ONEWIRE driver on 1-Wire master model on UART:6 with DS18B20 sensors (`sim-env/tests/onewire.lua`, luadnx `dnx.onewire`): reset, SEARCH ROM, ALARM SEARCH, MATCH ROM, strong pull-up of parasite sensor, hot-plug, shorted line |
 | `board: onewire ds2482` | ONEWIRE driver on DS2482-800 (channels of one chip) and DS2482-100 (`sim-env/tests/onewire_ds2482.lua`): search by triplet, strong pull-up (SPU), alarm search, channel switching, `owscan`, shorted line, invalid configuration |
 | `board: owfs` | owfs on DS2482-800 and UART masters (`sim-env/tests/owfs.lua`): directories of devices, common files, temperature (parasite power), cache and `uncached`, simultaneous conversion, resolution, alarm thresholds and `alarm`, hot-plug, mount options (`retries` with CRC errors, `resolution` stored in EEPROM); EEPROMs DS2431, DS2433 (`sim-env/models/ow_eeprom.lua`) and DS28EC20 (`sim-env/models/ds28ec20.lua`): memory and pages, partial write of rows, protection of pages and blocks (write protect, EPROM mode) |
+| `board: net`     | network models on `/dev/eth` (`sim-env/tests/net.lua`, programs `ping`, `nc`): ping in both directions, UDP (echo, broadcast, sensor), TCP (echo, transfer in both directions, refused connection) |
+| `board: mdns`    | `mdnsd`: announcement, answers to queries of host name and DNS-SD service, name resolving, goodbye at exit (`sim-env/tests/mdns.lua`) |
+| `board: auth`    | `/dev/urandom`, accounts (`passwd`), logins of `telnetd`, `ftpd` and `mqtt_broker`, separate passwords of services, limit of failed logins (`sim-env/tests/auth.lua`) |
+| `board: services` | `syslogd` (rotation, kernel log), `logger`, `logread`, `crond`, `crontab`, `mqtt_pub` and `mqtt_sub` with `mqtt_broker` (`sim-env/tests/services.lua`) |
+| `board: hwtools` | hardware tools (`sim-env/tests/hwtools.lua`): `i2cdetect`, `i2cget`, `i2cset`, `gpioget`, `gpioset`, `spitool`, `flashtool`, `owscan`, `memtest` |
+| `board: camera`  | DCI driver with OV2640 and OV5640 camera models configured by I2C (`sim-env/tests/camera.lua`): identification, frame size and pixel format, test image, JPEG, power down, reset |
+| `board: bt817`   | BT817 (EVE) display controller model on SPI:3 (`sim-env/tests/bt817.lua`, `dnx.spi`): registers, command FIFO, display list (pixels of the rendered picture), bitmaps, widgets, `CMD_INFLATE`, interrupt, touch, tags |
 | `board: w5500`   | W5500 driver (MACRAW) on W5500 model connected to Ethernet segment `lan2` of the simulator (`sim-env/tests/w5500.lua`, luadnx `dnx.eth`): ARP, ICMP and UDP echo of netdev model, RX memory wrap, MAC filter, link state, restart |
 | `board: inet2`   | second network `inet1` of the TCP/IP stack on W5500 (segment `lan2`) next to `inet` on `/dev/eth`, both configured by `netmgr` (`sim-env/tests/inet2.lua`): network configured when its interface file is created, ping and TCP echo through both interfaces, routing by destination, link loss and recovery of W5500 |
 | `board: adc`     | ADC driver of the simulator, voltages of channels set by the board (`sim-env/tests/adc.lua`, luadnx `dnx.adc`): read of file, resolution, oversampling, sample time, reference voltage, temperature sensor |
@@ -924,6 +1001,7 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `fstest: ramfs`  | `fstest` in `/tmp` |
 | `hostfs: directories` | two host directories (`--hostfs host=... --hostfs aux=...`): mount by name, subdirectory read only, unknown name and `..` rejected (`sim-env/tests/hostfs.lua`) |
 | `fstest: hostfs` | `fstest` in temporary host directory (`/host`) |
+| `perm: users and files` | users and file permissions (`sim-env/tests/perm.lua`): `su`, `sudo`, `passwd`, permissions on ramfs, romfs, flatfs and FAT (mount options), root-only functions, kill of processes of other users |
 | `fstest: fatfs`  | `fstest` on FAT partition of temporary disk image, checked by `fsck.fat` after test |
 | `fstest: ext4fs` | `fstest` on ext4 partition of temporary disk image, checked by `e2fsck` after test |
 | `fstest: flatfs` | partition formatted by `mkflatfs`, then `fstest` |
@@ -937,6 +1015,9 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `fstest: ext4 (mkext)` | `fstest` on the last area of `mkext` test (ext4, journal, 4 KiB blocks), checked by `e2fsck` |
 | `blkdev: constraints` | block layer on host disk with emulated constraints (block size 512 B, buffer alignment 32 B): unaligned requests, bounce buffers (`sim-env/tests/blkdev.lua`) |
 | `fstest: ext2 on blkdev` | `fstest` on ext2 file system of that disk, checked by `e2fsck` after test |
+| `sdmmc: card, configuration` | common part of the SDMMC driver, card is host disk 7 (`sim-env/tests/sdmmc.lua`): configuration strings, initialization of the card again, transfers, file system on the card |
+| `powerfail: power loss` | power loss during write emulated by the HOSTDISK driver (`sim-env/tests/powerfail.lua`): flatfs, ext3 and ext4 with journal interrupted at many points, mounted again and checked; the last image is checked by `e2fsck` |
+| `crc: /dev/crc`  | CRC driver of the simulator (`sim-env/tests/crc.lua`, program `crctest` of `sim-env/testappset`) |
 | `part: GPT, MBR, fdisk` | partition nodes of GPT disk (`/dev/sdb1`, `/dev/sdb-<name>`), `fdisk` on empty disk 5: GPT, names, delete, mounted partition, damaged primary GPT (backup GPT), damaged protective MBR, MBR, disk without partition table (partition 1 is the whole disk), release of disk (`sim-env/tests/part.lua`) |
 | `crypt: luks1` | CRYPT driver and `cryptsetup` on host disk 8 with emulated constraints: format, wrong keys, key slots (added with measured iterations, destroyed), key file of configuration string, unaligned I/O, mounted volume not closed, benchmark (`sim-env/tests/crypt.lua`) |
 | `fstest: ext2 on crypt` | `fstest` on ext2 in that volume; after the tests the volume is checked by libcryptsetup (`crypt: dnx volume in cryptsetup`: key slots, decrypted data checked by `e2fsck`) |
@@ -952,7 +1033,23 @@ test programs are executed in the shell and their `SUMMARY:` lines are checked:
 | `romfs...: links` | image created with `-l` contains links (checked in image by `simtest.py`), link has own mode, UID and GID (`ls`) |
 | `romfs: damaged link` | image with link to itself (CRCs correct): link not readable without check, other files readable, `mount ... validate` fails |
 | `udstest`        | Unix domain sockets |
+| `perf: stress`   | stress tests of threads, heap, synchronization objects and processes (`perf -s`) |
+| `perf: syscall misuse` | system calls with invalid arguments and random misuse |
+| `initsys: ...`   | service manager: dependencies, units of mounted file system, conditions, restart of services, `initctl`, check of units, reboot, shutdown, emergency shell |
+| `wdg: system reset` | watchdog which is not reset restarts the system (separate simulator) |
 | `dsh: pipeline`  | shell pipeline finishes when the writer ends (EOF of pipe) |
+| `tar: ...`       | `tar`: archives created by dnx checked by Python `tarfile`, archives of Python (GNU, pax, gzip) extracted by dnx, list and selected members, pipe between two `tar`, unsafe paths (`..`, `/`) |
+| `tools: ...`     | `find`, `sha256sum`, `head`, `tail` (also `-f`), `wc`, `mv`, `ps`, `kill` compared with Python, `sb` and `rb` (YMODEM) |
+| `hexed: ...`     | hex editor `hexed` controlled by keys: edit, search, undo, fill, save, read-only mode |
+| `tty: ...`       | window size of terminal used by `top`, scroll of `top`, full command lines |
+| `appsets: testappset` | other appset linked with the simulator (`appsettest`): libc, threads, child process, search order of programs, start by path, files of `appsetfs` |
+| `appsets: stack depth` | stack size of programs and threads changed by `__PROGRAMS_STACK_LIST__` (`stacktest`) |
+| `appsetfs: mount/umount` | appset mounted and unmounted from the shell, appset mounted twice refused |
+| `kernel: descriptors` | `desctest` (test appset): types and owners of descriptors, descriptor of closed object |
+| `kernel: socket options` | `sockopttest` (test appset): `setsockopt()`, `getsockopt()` of INET and UDS sockets |
+| `vfs: read/write modes` | `rwmodetest` (test appset): read modes of FIFO, write modes of UART |
+| `drvset: ...`    | drvset partition: example driver, image with incorrect header rejected |
+| `fstest: dsramfs (drvset)` | `fstest` on the file system of the drvset partition |
 | `libc: stdio`    | `stdiotest` (test appset): buffering of regular files, `setvbuf()` modes and user buffer, `fseek()`/`ftell()`, update mode, `ungetc()`, `fgets()`, big blocks, `fflush(NULL)`, flush at return from `main()` and `exit()`, EOF of closed pipe, `flockfile()` with threads |
 | `usbh`           | USB host: pendrive (USB/IP), ext2 and FAT, errors, disconnection, partitions, card reader, serial adapters (CDC-ACM, FTDI, CP210x, CH340, PL2303), keyboard, mouse, gamepad, hubs, all functions of the USBD driver |
 | `usbd`           | USB device: enumeration, serial ports, HID, reconnection, disks (USB/IP) |
@@ -977,8 +1074,17 @@ in `projects/<name>/sim-env` with the list of tests `simtest.toml`, not in
 `sim-env` (see "Models and tests of a project" in `sim-env/README.md`). FAT and ext4 tests require `dosfstools` and
 `e2fsprogs` (installed in the Docker image), otherwise are skipped (ext2 and
 ext3 tests are executed, only `e2fsck` check is skipped). All tests
-take about 7 minutes (most of the time take fstest on eefs, because of small
-blocks of the file system, and fstest on the SD card model over SPI).
+take about 20 minutes (the longest ones are tests of USB host and stress tests),
+so during development only selected tests are usually executed.
+
+Other tests:
+- `make test-sim-inethw` – TCP/IP stack on hardware sockets (`sim-env/inethw`):
+  `inettest` on the HOSTNET driver, W5500 model in the socket mode (polling and
+  INTn pin),
+- `make test-sim-mini` – appset mode 2 (single application),
+- `make test-drvset` – drvset partitions built and checked with a test kernel (no
+  hardware needed),
+- tests on real boards: `tools/hiltest.py`, see `projects/hil/README.md`.
 
 # Memory layout
 There is many possibilities of memory layout configuration. The simplest is when
@@ -1061,11 +1167,11 @@ application set, so the application set occupies the whole second bank.
 | Partition  | Address      | Size     | Sectors | Configuration key |
 |------------|--------------|----------|---------|-------------------|
 | app-kernel | `0x08000000` | 512 KiB  | 0–3     | `config/app-kernel/custom_linker_script.h` (`flash` region) |
-| app-romfs  | `0x08080000` | 512 KiB  | 4–7     | `config/app-romfs/config.h` (`__ROMFS_ADDRESS__`) |
+| app-romfs  | `0x08080000` | 512 KiB  | 4–7     | `config/app-romfs/config.h` (`__ROMFS_ADDRESS__`, `__ROMFS_SIZE__`) |
 | app-appset | `0x08100000` | 1024 KiB | 8–15    | `config/app-appset/project/project_flags.h` (`__PROJ_APPSET_TABLE_ADDRESS__`, `__PROJ_APPSET_TABLE_SIZE__`) |
 
-The romfs size is not configured explicitly; the space available for the image
-is limited by the next partition (512 KiB).
+The size of the romfs partition (`__ROMFS_SIZE__`) is checked by the build: a
+bigger image is an error (0: not checked).
 
 The addresses have to be consistent between parts:
 
@@ -1075,8 +1181,9 @@ The addresses have to be consistent between parts:
   size of `appsetfs` with the main appset),
 - `__LIBC_DNX_RTOS_ADDRESS__` in `config/app-appset/project/project_flags.h`
   must be equal to the kernel address (`0x08000000`),
-- the application mounts romfs from `__ROMFS_ADDRESS__` (`0x08080000`, see
-  `romfs/app/README`).
+- the application mounts romfs from `__ROMFS_ADDRESS__` (`0x08080000`): it is the
+  default address of `initsys`, other address and size are given by its option
+  `--romfs` in `__OS_INIT_PROG__` (see `romfs/app/README`).
 
 The whole flash is programmed by:
 ```
@@ -1125,7 +1232,7 @@ erased and programmed independently.
 | btl-appset | `0x08040000` | 256 KiB | 2–3     | `config/btl-appset/project/project_flags.h` (`__PROJ_APPSET_TABLE_ADDRESS__`, `__PROJ_APPSET_TABLE_SIZE__`) |
 | app-kernel | `0x08080000` | 512 KiB | 4–7     | `config/app-kernel/custom_linker_script.h` (`flash` region) |
 | app-appset | `0x08100000` | 768 KiB | 8–13    | `config/app-appset/project/project_flags.h` (`__PROJ_APPSET_TABLE_ADDRESS__`, `__PROJ_APPSET_TABLE_SIZE__`) |
-| app-romfs  | `0x081C0000` | 256 KiB | 14–15   | `config/app-romfs/config.h` (`__ROMFS_ADDRESS__`) |
+| app-romfs  | `0x081C0000` | 256 KiB | 14–15   | `config/app-romfs/config.h` (`__ROMFS_ADDRESS__`, `__ROMFS_SIZE__`) |
 
 The addresses have to be consistent between parts:
 
@@ -1138,8 +1245,10 @@ The addresses have to be consistent between parts:
   loader, `0x08080000` for the application),
 - the boot loader starts the application from the `app-kernel` address
   (`APP_BASE_ADDRESS` in the `bootloader` program),
-- the application mounts romfs from `__ROMFS_ADDRESS__` (see
-  `romfs/app/README`).
+- the application has to mount romfs from `__ROMFS_ADDRESS__` (`0x081C0000`):
+  the address and size are given by the option `--romfs` of `initsys` in
+  `__OS_INIT_PROG__` of `config/app-kernel` (when `initd` is used: in its source,
+  see `romfs/app/README`).
 
 The RAM (AXI SRAM, SRAM1–4, ITCM, DTCM and backup SRAM) is not partitioned –
 the boot loader and the application use the same regions, because only one of

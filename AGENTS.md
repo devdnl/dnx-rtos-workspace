@@ -267,7 +267,7 @@ both C preprocessor and make**. Rules:
 - Every function has a Doxygen comment framed with `//====…` lines
   (`@brief`, `@param[in]/[out]`, `@return`).
 - Licenses: kernel files use GPL-2.0-only with the note about programs and
-  the drvset exception (`kernel/doc/license.txt`); configuration (`config/`,
+  the drvset exception (`kernel/LICENSES/LicenseRef-dnx-RTOS.txt`); configuration (`config/`,
   also kernel configuration), appset programs, libraries and newer files use
   MIT. Keep the license of the file you edit; ask before choosing a license
   for a new file if unclear.
